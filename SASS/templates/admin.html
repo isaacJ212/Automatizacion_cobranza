@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="es" class="h-full bg-slate-950 text-slate-100">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel de Administración - Doxeo SaaS Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .custom-scroll::-webkit-scrollbar { width: 6px; }
+        .custom-scroll::-webkit-scrollbar-track { background: #0f172a; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.95); opacity: 0.8; }
+            50% { transform: scale(1.15); opacity: 0.4; }
+            100% { transform: scale(0.95); opacity: 0.8; }
+        }
+        .online-ring { animation: pulse-ring 2s infinite ease-in-out; }
+    </style>
+</head>
+<body class="h-full flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
+
+    <!-- ============================================================== -->
+    <!-- MODAL DE ACCESO ADMIN (PASSWORD / PIN)                          -->
+    <!-- ============================================================== -->
+    <div id="adminAuthModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950 p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl p-8 max-w-sm w-full shadow-2xl text-center">
+            <div class="w-14 h-14 bg-indigo-500/10 text-indigo-400 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-indigo-500/20">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+            </div>
+            <h2 class="text-xl font-bold text-white mb-1">Acceso de Administrador</h2>
+            <p class="text-xs text-slate-400 mb-6">Ingresa la clave maestra para gestionar licencias y usuarios.</p>
+            <form onsubmit="verificarAdminPassword(event)" class="space-y-4">
+                <input type="password" id="adminSecretInput" placeholder="Clave de Admin" required
+                    class="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white text-center font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <div id="adminAuthError" class="hidden text-xs text-rose-400 font-medium">Clave incorrecta. Intenta de nuevo.</div>
+                <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-semibold text-white shadow-lg shadow-indigo-600/30 transition">
+                    Entrar al Panel
+                </button>
+            </form>
+            <div class="mt-4">
+                <a href="/" class="text-xs text-slate-500 hover:text-slate-300">← Volver al Acceso de Usuario</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- HEADER ADMIN                                                   -->
+    <!-- ============================================================== -->
+    <header class="border-b border-slate-800 bg-slate-900/60 backdrop-blur sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-rose-600 flex items-center justify-center font-black text-white shadow-md">
+                    🛡️
+                </div>
+                <div>
+                    <h1 class="font-bold text-white text-base">Panel de Control Maestro</h1>
+                    <p class="text-xs text-slate-400">Doxeo SaaS Pro • Gestión de Licencias y Conexiones</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <button onclick="cargarUsuarios()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 transition flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                    Refrescar
+                </button>
+                <a href="/" target="_blank" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition flex items-center gap-1.5">
+                    Abrir SaaS Cliente ↗
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <!-- ============================================================== -->
+    <!-- CUERPO PRINCIPAL                                               -->
+    <!-- ============================================================== -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 flex flex-col gap-6">
+
+        <!-- Métricas Rápidas -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Total Usuarios -->
+            <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl">
+                <span class="text-xs font-semibold uppercase text-slate-400">Total Usuarios</span>
+                <div class="text-3xl font-black text-white mt-2" id="metricTotal">0</div>
+                <p class="text-[11px] text-slate-500 mt-1">Licencias creadas</p>
+            </div>
+
+            <!-- Usuarios Conectados Ahora -->
+            <div class="bg-slate-900 border border-emerald-500/30 rounded-3xl p-5 shadow-xl bg-emerald-950/10">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase text-emerald-400">En Línea Ahora</span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+                </div>
+                <div class="text-3xl font-black text-emerald-400 mt-2" id="metricOnline">0</div>
+                <p class="text-[11px] text-emerald-300/70 mt-1">Sesiones activas en tiempo real</p>
+            </div>
+
+            <!-- Suscripciones Activas -->
+            <div class="bg-slate-900 border border-indigo-500/20 rounded-3xl p-5 shadow-xl">
+                <span class="text-xs font-semibold uppercase text-indigo-400">Suscripciones Vigentes</span>
+                <div class="text-3xl font-black text-indigo-400 mt-2" id="metricActivas">0</div>
+                <p class="text-[11px] text-slate-500 mt-1">Dentro del tiempo de vida</p>
+            </div>
+
+            <!-- Expirados o Desactivados -->
+            <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl">
+                <span class="text-xs font-semibold uppercase text-slate-400">Expirados / Inactivos</span>
+                <div class="text-3xl font-black text-rose-400 mt-2" id="metricExpirados">0</div>
+                <p class="text-[11px] text-slate-500 mt-1">Requieren renovación</p>
+            </div>
+        </div>
+
+        <!-- GENERADOR DE ENLACES CON TIEMPO DE VIDA Y LÍMITE DE DISPOSITIVOS -->
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl">
+            <div class="flex items-center gap-3 mb-5">
+                <div class="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center font-bold">
+                    ➕
+                </div>
+                <div>
+                    <h2 class="text-lg font-bold text-white">Generador de Enlaces con Tiempo de Vida</h2>
+                    <p class="text-xs text-slate-400">Crea un enlace con caducidad exacta y control de dispositivos autorizados</p>
+                </div>
+            </div>
+
+            <form onsubmit="crearNuevoAcceso(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4">
+                <!-- Email Cliente -->
+                <div class="lg:col-span-4">
+                    <label class="block text-xs font-medium text-slate-400 mb-1">Email del Cliente *</label>
+                    <input type="email" id="newEmail" placeholder="cliente@empresa.com" required
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+
+                <!-- Días de Suscripción (Tiempo de Vida) -->
+                <div class="lg:col-span-3">
+                    <label class="block text-xs font-medium text-slate-400 mb-1">Tiempo de Vida (Días) *</label>
+                    <select id="newDias" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <option value="7">7 días (Prueba semanal)</option>
+                        <option value="15">15 días (Quincenal)</option>
+                        <option value="30" selected>30 días (1 mes estándar)</option>
+                        <option value="60">60 días (2 meses)</option>
+                        <option value="90">90 días (Trimestral)</option>
+                        <option value="180">180 días (Semestral)</option>
+                        <option value="365">365 días (1 año completo)</option>
+                    </select>
+                </div>
+
+                <!-- Límite de Dispositivos -->
+                <div class="lg:col-span-2">
+                    <label class="block text-xs font-medium text-slate-400 mb-1">Límite Dispositivos *</label>
+                    <input type="number" id="newLimiteDisp" min="1" max="10" value="1" required
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+
+                <!-- Notas Opcionales -->
+                <div class="lg:col-span-3">
+                    <label class="block text-xs font-medium text-slate-400 mb-1">Notas / Plan</label>
+                    <input type="text" id="newNotas" placeholder="Ej: Plan Pro Mensual"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+
+                <!-- Botón de Generación -->
+                <div class="lg:col-span-12 flex justify-end">
+                    <button type="submit" id="btnCrearAcceso" class="py-2.5 px-6 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm shadow-lg shadow-indigo-600/30 transition flex items-center gap-2">
+                        <span>⚡ Generar Enlace Seguro</span>
+                    </button>
+                </div>
+            </form>
+
+            <!-- Alerta con Enlace Generado -->
+            <div id="linkGeneradoCard" class="hidden mt-5 p-4 rounded-2xl bg-emerald-950/20 border border-emerald-500/40 flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div class="flex items-center gap-3 w-full sm:w-auto">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-lg">
+                        ✅
+                    </div>
+                    <div>
+                        <div class="text-xs text-emerald-300 font-semibold">¡Enlace de acceso generado con éxito!</div>
+                        <div class="font-mono text-sm text-white font-bold" id="linkGeneradoUrl">https://...</div>
+                    </div>
+                </div>
+                <button onclick="copiarEnlaceGenerado()" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition flex items-center justify-center gap-1.5 shadow-md">
+                    📋 Copiar Enlace
+                </button>
+            </div>
+        </div>
+
+        <!-- TABLA EN VIVO DE USUARIOS Y SUSCRIPCIONES -->
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl flex flex-col gap-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                        <span>👥</span> Clientes y Control de Suscripciones
+                    </h2>
+                    <p class="text-xs text-slate-400">Supervisa en tiempo real quién está conectado y el tiempo restante de su plan</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <input type="text" id="filtroUsuarios" oninput="filtrarTabla()" placeholder="Buscar cliente..."
+                        class="px-3.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+            </div>
+
+            <!-- Tabla Responsiva -->
+            <div class="overflow-x-auto rounded-2xl border border-slate-800">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-800/80 uppercase tracking-wider text-slate-400 font-semibold border-b border-slate-800">
+                        <tr>
+                            <th class="py-3 px-4">Estado Conexión</th>
+                            <th class="py-3 px-4">Cliente / Email</th>
+                            <th class="py-3 px-4">Tiempo Restante</th>
+                            <th class="py-3 px-4">Dispositivos</th>
+                            <th class="py-3 px-4">Token / Enlace</th>
+                            <th class="py-3 px-4 text-right">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tablaUsuariosBody" class="divide-y divide-slate-800/60 font-medium">
+                        <tr>
+                            <td colspan="6" class="text-center py-8 text-slate-500">Cargando usuarios...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- ============================================================== -->
+    <!-- SCRIPTS DE ADMINISTRACIÓN Y REAL-TIME                           -->
+    <!-- ============================================================== -->
+    <script>
+        let adminSecret = sessionStorage.getItem('doxeo_admin_secret') || '';
+        let listaUsuarios = [];
+
+        function verificarAdminAuth() {
+            if (!adminSecret) {
+                document.getElementById('adminAuthModal').classList.remove('hidden');
+            } else {
+                cargarUsuarios();
+                // Polling en vivo cada 10 segundos para ver quién se conecta/desconecta
+                setInterval(cargarUsuarios, 10000);
+            }
+        }
+
+        async function verificarAdminPassword(e) {
+            e.preventDefault();
+            const pass = document.getElementById('adminSecretInput').value.trim();
+            if (!pass) return;
+
+            try {
+                const res = await fetch('/api/admin/verify', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ secret: pass })
+                });
+                const data = await res.json();
+                if (data.valid) {
+                    adminSecret = pass;
+                    sessionStorage.setItem('doxeo_admin_secret', pass);
+                    document.getElementById('adminAuthModal').classList.add('hidden');
+                    cargarUsuarios();
+                    setInterval(cargarUsuarios, 10000);
+                } else {
+                    document.getElementById('adminAuthError').classList.remove('hidden');
+                }
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        async function cargarUsuarios() {
+            if (!adminSecret) return;
+            try {
+                const res = await fetch(`/api/admin/users?secret=${encodeURIComponent(adminSecret)}`);
+                if (res.status === 401) {
+                    sessionStorage.removeItem('doxeo_admin_secret');
+                    document.getElementById('adminAuthModal').classList.remove('hidden');
+                    return;
+                }
+                const data = await res.json();
+                listaUsuarios = data.users || [];
+                renderizarTabla(listaUsuarios);
+                actualizarMetricas(listaUsuarios);
+            } catch (err) {
+                console.error("Error cargando usuarios:", err);
+            }
+        }
+
+        function actualizarMetricas(users) {
+            document.getElementById('metricTotal').textContent = users.length;
+            const onlineCount = users.filter(u => u.esta_conectado).length;
+            document.getElementById('metricOnline').textContent = onlineCount;
+            const activasCount = users.filter(u => u.activo && !u.tiempo_restante?.expirado).length;
+            document.getElementById('metricActivas').textContent = activasCount;
+            const expiradosCount = users.filter(u => !u.activo || u.tiempo_restante?.expirado).length;
+            document.getElementById('metricExpirados').textContent = expiradosCount;
+        }
+
+        function renderizarTabla(users) {
+            const tbody = document.getElementById('tablaUsuariosBody');
+            if (users.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-500">No hay usuarios registrados aún. Crea uno arriba.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = users.map(u => {
+                const isOnline = u.esta_conectado;
+                const tiempo = u.tiempo_restante;
+                const isExpirado = tiempo?.expirado;
+                const isActivo = u.activo;
+
+                // Badge de Conexión en Vivo
+                let onlineBadge = isOnline ? 
+                    `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-bold text-[11px]">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> Online Ahora
+                    </span>` :
+                    `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800 text-slate-500 font-medium text-[11px]">
+                        <span class="w-1.5 h-1.5 rounded-full bg-slate-600"></span> Desconectado
+                    </span>`;
+
+                // Badge de Suscripción
+                let subBadge = '';
+                if (!isActivo) {
+                    subBadge = `<span class="px-2 py-0.5 rounded-md bg-rose-500/10 text-rose-400 border border-rose-500/20 font-semibold">Desactivado</span>`;
+                } else if (isExpirado) {
+                    subBadge = `<span class="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-400 border border-amber-500/20 font-semibold">Expirado</span>`;
+                } else {
+                    subBadge = `<span class="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">${tiempo?.texto || 'Activo'}</span>`;
+                }
+
+                const dispTexto = `${u.total_dispositivos || 0} / ${u.limite_dispositivos || 1}`;
+
+                return `
+                    <tr class="hover:bg-slate-800/30 transition">
+                        <td class="py-3.5 px-4">${onlineBadge}</td>
+                        <td class="py-3.5 px-4">
+                            <div class="font-bold text-white">${u.email_cliente}</div>
+                            <div class="text-[11px] text-slate-500">${u.notas || 'Sin notas'}</div>
+                        </td>
+                        <td class="py-3.5 px-4">${subBadge}</td>
+                        <td class="py-3.5 px-4 font-mono">
+                            <span class="${u.total_dispositivos >= u.limite_dispositivos ? 'text-amber-400' : 'text-slate-300'} font-bold">${dispTexto}</span>
+                            <button onclick="resetearDispositivos('${u.id}', '${u.email_cliente}')" title="Resetear Dispositivos (Permitir ingresar en nueva PC)" class="ml-2 text-slate-500 hover:text-indigo-400 text-[10px] underline">
+                                Resetear
+                            </button>
+                        </td>
+                        <td class="py-3.5 px-4">
+                            <div class="flex items-center gap-2">
+                                <span class="font-mono text-indigo-400 font-bold">${u.token}</span>
+                                <button onclick="copiarTexto('${u.invite_url}')" class="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white" title="Copiar Enlace">
+                                    📋
+                                </button>
+                            </div>
+                        </td>
+                        <td class="py-3.5 px-4 text-right">
+                            <div class="flex items-center justify-end gap-1.5">
+                                <button onclick="toggleActivo('${u.id}')" title="${isActivo ? 'Desactivar Usuario' : 'Activar Usuario'}"
+                                    class="p-1.5 rounded-lg ${isActivo ? 'bg-amber-500/10 text-amber-400 hover:bg-amber-500/20' : 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'} transition">
+                                    ${isActivo ? '🛑 Bloquear' : '✅ Habilitar'}
+                                </button>
+                                <button onclick="extenderSuscripcion('${u.id}', 30)" title="Extender +30 Días" class="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500/20 transition">
+                                    +30d
+                                </button>
+                                <button onclick="eliminarUsuario('${u.id}', '${u.email_cliente}')" title="Eliminar" class="p-1.5 rounded-lg bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 transition">
+                                    🗑️
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        async function crearNuevoAcceso(e) {
+            e.preventDefault();
+            const email = document.getElementById('newEmail').value.trim();
+            const dias = parseInt(document.getElementById('newDias').value) || 30;
+            const limiteDisp = parseInt(document.getElementById('newLimiteDisp').value) || 1;
+            const notas = document.getElementById('newNotas').value.trim();
+
+            try {
+                const res = await fetch('/api/admin/users/create', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        secret: adminSecret,
+                        email_cliente: email,
+                        dias_validez: dias,
+                        limite_dispositivos: limiteDisp,
+                        notas: notas
+                    })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    document.getElementById('linkGeneradoCard').classList.remove('hidden');
+                    document.getElementById('linkGeneradoUrl').textContent = data.user.invite_url;
+                    document.getElementById('newEmail').value = '';
+                    document.getElementById('newNotas').value = '';
+                    cargarUsuarios();
+                } else {
+                    alert(data.message || "Error al crear acceso");
+                }
+            } catch (err) {
+                alert("Error creando usuario: " + err);
+            }
+        }
+
+        function copiarEnlaceGenerado() {
+            const url = document.getElementById('linkGeneradoUrl').textContent;
+            copiarTexto(url);
+            alert("¡Enlace copiado! Ya puedes enviarlo a tu cliente.");
+        }
+
+        function copiarTexto(txt) {
+            navigator.clipboard.writeText(txt);
+        }
+
+        async function toggleActivo(userId) {
+            try {
+                await fetch(`/api/admin/users/${userId}/toggle`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ secret: adminSecret })
+                });
+                cargarUsuarios();
+            } catch (e) {}
+        }
+
+        async function resetearDispositivos(userId, email) {
+            if (confirm(`¿Resetear todos los dispositivos vinculados a ${email}? Podrá volver a ingresar desde una nueva PC.`)) {
+                try {
+                    await fetch(`/api/admin/users/${userId}/reset-devices`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ secret: adminSecret })
+                    });
+                    cargarUsuarios();
+                } catch (e) {}
+            }
+        }
+
+        async function extenderSuscripcion(userId, dias) {
+            if (confirm(`¿Extender la suscripción de este usuario por +${dias} días?`)) {
+                try {
+                    await fetch(`/api/admin/users/${userId}/extend`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ secret: adminSecret, dias: dias })
+                    });
+                    cargarUsuarios();
+                } catch (e) {}
+            }
+        }
+
+        async function eliminarUsuario(userId, email) {
+            if (confirm(`¿Seguro que deseas eliminar definitivamente a ${email}? Esta acción no se puede deshacer.`)) {
+                try {
+                    await fetch(`/api/admin/users/${userId}`, {
+                        method: 'DELETE',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ secret: adminSecret })
+                    });
+                    cargarUsuarios();
+                } catch (e) {}
+            }
+        }
+
+        function filtrarTabla() {
+            const query = document.getElementById('filtroUsuarios').value.toLowerCase();
+            const filtrados = listaUsuarios.filter(u => 
+                u.email_cliente.toLowerCase().includes(query) || 
+                (u.notas && u.notas.toLowerCase().includes(query)) ||
+                u.token.toLowerCase().includes(query)
+            );
+            renderizarTabla(filtrados);
+        }
+
+        verificarAdminAuth();
+    </script>
+</body>
+</html>

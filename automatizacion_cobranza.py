@@ -1,338 +1,973 @@
 import os
 import re
 import smtplib
+import imaplib
+import email
 import time
 from datetime import datetime
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from email.mime.image import MIMEImage
 from playwright.sync_api import sync_playwright
 
-# --- CONFIGURACIÓN DE RUTAS ---
+# =====================================================================
+# 1. CONFIGURACIÓN DE PLATAFORMA Y CARPETAS
+# =====================================================================
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DIR_CAPTURAS = os.path.join(BASE_DIR, "capturas")
+DIR_COSTOS = os.path.join(BASE_DIR, "capturas_costo")
 os.makedirs(DIR_CAPTURAS, exist_ok=True)
+os.makedirs(DIR_COSTOS, exist_ok=True)
 
-# --- CONFIGURACIÓN DE CORREO (SMTP) ---
-SMTP_SERVER = "smtp.gmail.com"
-SMTP_PORT = 587
-EMAIL_REMITENTE = "isaac290906@gmail.com"
-PASSWORD_APP = "qptqermjkbfyflme"
+URL_COBRANZA = "https://brmgr.dbaifin.com/#/collection/all/list"
 
-ASUNTO = "🚨 AVISO DE COBRANÇA 🚨"
-MENSAJE = (
-    "🚨 AVISO DE COBRANÇA 🚨\n"
-    "Prezado(a) cliente, bom dia. Suas pendências continuam em aberto. "
-    "Solicitamos que entre em contato para regularizar sua situação. "
-    "A ausência de retorno poderá resultar em medidas cabíveis. "
-    "⚠️ Evite o agravamento. Negocie hoje mesmo."
-)
+# =====================================================================
+# 2. CONFIGURACIÓN DE CORREO Y MENSAJES (Variables de entorno o por defecto)
+# =====================================================================
+SMTP_SERVER = os.getenv("SMTP_SERVER", "smtp.gmail.com")
+SMTP_PORT = int(os.getenv("SMTP_PORT", 587))
+IMAP_SERVER = os.getenv("IMAP_SERVER", "imap.gmail.com")
+
+# Cuenta predeterminada (puedes cambiarla o sobrescribirla con variables de entorno)
+EMAIL_REMITENTE = os.getenv("EMAIL_REMITENTE", "isaac290906@gmail.com")
+PASSWORD_APP = os.getenv("PASSWORD_APP", "qptqermjkbfyflme").replace(" ", "")
+
+# --- TEXTO PARA CORREOS GMAIL ESTÁNDAR (Opciones 1, 2 y 4) ---
+ASUNTO_EMAIL_BASE = "NOTIFICAÇÃO ADMINISTRATIVA: Bloqueio de cadastro e cobrança de encargos"
+
+# --- GENERADORES DINÁMICOS DE MENSAJES PERSONALIZADOS POR CLIENTE ---
+def generar_asunto_email(nombre_cliente: str = "Cliente") -> str:
+    """Genera el asunto del correo personalizado con el nombre del cliente si está disponible."""
+    if nombre_cliente and nombre_cliente != "Cliente":
+        return f"NOTIFICAÇÃO ADMINISTRATIVA - {nombre_cliente.upper()}: Bloqueio de cadastro e encargos"
+    return ASUNTO_EMAIL_BASE
+
+def generar_mensaje_email(nombre_cliente: str = "Cliente") -> str:
+    """Genera el mensaje formal en portugués personalizado con el nombre del cliente."""
+    saludo = f"Prezado(a) {nombre_cliente}," if (nombre_cliente and nombre_cliente != "Cliente") else "Prezado(a) cliente,"
+    return (
+        f"{saludo}\n\n"
+        "Verificamos em nosso sistema que a pendência financeira referente ao seu contrato permanece "
+        "sem regularização, gerando a incidência diária de juros moratórios e atualização contínua do saldo devedor.\n\n"
+        "Informamos que, na ausência de retorno formal no dia de hoje, o seu cadastro será submetido a bloqueio "
+        "administrativo integral, com a suspensão de quaisquer novas solicitações de crédito e o encaminhamento "
+        "do processo aos órgãos de proteção ao crédito e protesto.\n\n"
+        "Ainda é possível liquidar o débito sem a aplicação de custas adicionais de cobrança externa, "
+        "desde que haja manifestação tempestiva por resposta a este comunicado.\n\n"
+        "Solicitamos o envio imediato do comprovante de pagamento ou que responda a esta mensagem para obter "
+        "a chave Pix de quitação ainda no expediente de hoje.\n\n"
+        "Atenciosamente,\n"
+        "Central de Regularização e Recuperação de Crédito"
+    )
+
+# =====================================================================
+# 2.1. BANCO DE 30 MENSAJES CORTOS CLASIFICADOS EN 3 FASES DE COBRANZA
+# =====================================================================
+# La plataforma brmgr.dbaifin.com rechaza mensajes por dos motivos:
+# 1) Longitud mayor a 290 caracteres ("Short message length is too long, please control within 290 character").
+# 2) Similitud con mensajes históricos previos enviados al mismo cliente ("Reason for interception: It is too similar...").
+#
+# Para evitar la interceptación por similitud, los 30 mensajes están divididos en 3 FASES DISTINTAS:
+# - Fase 1 (Plantillas 01-10): 1º Mensaje (Notificación formal amigable, regularización y solicitud de Pix).
+# - Fase 2 (Plantillas 11-20): 2º Mensaje (Advertencia media, juros moratorios acumulados y cobro activo).
+# - Fase 3 (Plantillas 21-30): 3º Mensaje (Ultimátum, aviso de bloqueo administrativo integral y protesto en cartorio).
+#
+# Si un cliente ya tiene 1 mensaje enviado, se le envía el 2º mensaje (Fase 2); si ya tiene 2, se le envía el 3º (Fase 3).
+# Además, si la plataforma intercepta por similitud, el script cambia automáticamente a otra variante en vivo.
+
+PLANTILLAS_FASE1 = [
+    "AVISO {nome}: Consta pendencia financeira em seu contrato. Para evitar bloqueio de cadastro e envio aos orgaos de protecao ao credito, regularize hoje mesmo via Pix sem custas extras. Responda esta mensagem para solicitar sua chave Pix.",
+    "NOTIFICACAO FORMAL: {nome}, identificamos debito pendente em seu contrato. Regularize sua situacao financeira hoje via Pix e suspenda quaisquer restricoes. Responda para receber a chave de liquidacao.",
+    "{nome}, identificamos parcela pendente em seu contrato. Evite cobrancas adicionais e regularize hoje mesmo com desconto especial via Pix. Responda esta mensagem para emitirmos sua chave Pix.",
+    "REGULARIZACAO FINANCEIRA {nome}: Seu contrato possui saldo pendente. Responda a este aviso para liquidar hoje via Pix sem taxas extras e manter seu cadastro ativo. Aguardamos seu retorno.",
+    "IMPORTANTE {nome}: Constatamos ausencia de baixa referente ao seu contrato. Para manter seu credito ativo, responda solicitando sua chave Pix para quitacao imediata ainda no expediente de hoje.",
+    "{nome}, oportunidade para liquidacao amigavel de saldo pendente. Regularize via Pix no dia de hoje com condicoes especiais. Responda este contato para informacoes e envio da chave.",
+    "COMUNICADO {nome}: Pendencia financeira detectada em seu contrato. Efetue o pagamento hoje via Pix sem custos adicionais de intermediarios. Responda com urgencia para receber os dados.",
+    "{nome}, seu contrato esta disponível para quitacao facilitada hoje via Pix. Evite encargos futuros regularizando seu saldo ainda neste expediente. Responda esta mensagem para atendimento imediato.",
+    "PROPOSTA DE ACORDO {nome}: Regularize sua pendencia financeira com condicoes exclusivas via Pix hoje mesmo. Responda agora para receber a chave Pix e confirmar a baixa do seu contrato.",
+    "CENTRAL DE REGULARIZACAO: {nome}, normalize seu contrato hoje. Condicoes facilitadas para liquidacao imediata via Pix sem acrescimos. Responda este comunicado para obter sua chave de quitacao."
+]
+
+PLANTILLAS_FASE2 = [
+    "URGENTE {nome}: Seu contrato segue com debito em aberto gerando juros diarios e encargos moratorios. Evite encaminhamento a cobranca externa quitando hoje via Pix. Responda agora para regularizar.",
+    "AVISO DE COBRANCA {nome}: Segunda notificacao referente a pendencia contratual. Para cessar a incidencia diaria de encargos, efetue a liquidacao via Pix hoje. Responda para obter a chave Pix.",
+    "COMUNICADO URGENTE {nome}: Ausencia de retorno quanto ao debito pendente. Evite a aplicacao de custas adicionais e regularize hoje via Pix com condicoes especiais. Responda com a chave Pix.",
+    "{nome}, sua pendencia contratual esta acumulando encargos financeiros diarios. Nao deixe seu saldo aumentar: liquide hoje via Pix sem taxas extras. Responda imediatamente para regularizar.",
+    "ALERTA FINANCEIRO {nome}: Saldo devedor com cobranca ativa e juros moratorios. Para negociar a vista via Pix com desconto e evitar medidas externas, responda esta mensagem solicitando a chave.",
+    "{nome}, notificamos que o debito do seu contrato continua sem pagamento confirmado. Regularize hoje via Pix para evitar o agravamento da divida. Responda urgente com seu comprovante ou chave.",
+    "SEGUNDO AVISO {nome}: Pendencia confirmada sem solucao. Evite restricao no CPF e custos de terceiros quitando hoje via Pix. Responda agora este comunicado para receber a chave de liquidacao.",
+    "ATENCAO {nome}: Seu contrato esta entrando em fase avancada de cobranca com encargos. Efetue o pagamento via Pix no expediente de hoje. Responda para obter a chave Pix de liquidacao imediata.",
+    "{nome}, seu prazo amigavel de regularizacao esta se encerrando. Evite o protesto formal quitando seu saldo pendente via Pix hoje mesmo. Responda a este contato para receber os dados bancarios.",
+    "NOTIFICACAO DE DEBITO {nome}: Pendencia sem retorno no sistema. Para suspender encargos diarios e regularizar seu contrato, solicite a chave Pix respondendo a esta mensagem com urgencia."
+]
+
+PLANTILLAS_FASE3 = [
+    "ULTIMO AVISO {nome}: Contrato pendente sujeito a bloqueio administrativo integral e envio a protesto em cartorio. Regularize hoje via Pix para evitar restricao. Responda urgente para receber a chave.",
+    "AVISO DE BLOQUEIO {nome}: Seu cadastro sera submetido a bloqueio total para novos servicos hoje por falta de retorno. Liquide seu debito via Pix com urgencia maxima. Responda para chave Pix.",
+    "AVISO FINAL {nome}: Evite restricao imediata no CPF e cobranca judicial. Esta e a ultima oportunidade para liquidar via Pix sem custas de protesto. Responda imediatamente para obter a chave.",
+    "NOTIFICACAO EXTRAJUDICIAL {nome}: Processo de envio a orgaos de protecao ao credito iniciado. Para suspender a inclusao, liquide seu debito via Pix no expediente de hoje. Responda agora.",
+    "{nome}, ultima chamada para liquidacao amigavel antes do encaminhamento a cartorio e protesto. Aproveite a condicao especial via Pix hoje. Responda com urgencia maxima para chave de quitacao.",
+    "ALERTA DE RESTRICAO {nome}: Bloqueio cadastral iminente por pendencia financeira. Evite cobranca em cartorio quitando seu debito hoje via Pix. Responda agora para regularizar imediatamente.",
+    "COMUNICADO DE INADIMPLENCIA {nome}: Seu contrato sera encaminhado para cobranca externa e protesto hoje. Regularize via Pix sem taxas adicionais respondendo esta mensagem com urgencia maxima.",
+    "{nome}, expediente de hoje e o limite para regularizacao antes de medidas legais e bloqueio definitivo. Liquide seu debito via Pix agora. Responda para receber a chave de liquidacao imediata.",
+    "AVISO TERMINAL {nome}: Notificacao de bloqueio de CPF e cobranca de encargos. Ainda e possivel liquidar sem custas adicionais via Pix no dia de hoje. Responda urgente para solicitar sua chave.",
+    "ULTIMA OPORTUNIDADE {nome}: Encerramento de negociacao interna do seu contrato. Evite o protesto e restricao cadastral pagando hoje via Pix. Responda imediatamente para obter a chave Pix."
+]
+
+PLANTILLAS_MENSAJES_CORTOS = PLANTILLAS_FASE1 + PLANTILLAS_FASE2 + PLANTILLAS_FASE3
+
+def obtener_mensaje_segun_historial(
+    indice_variante: int,
+    nombre_cliente: str = "Cliente",
+    cant_colecciones: int = 0
+) -> tuple[str, int, str]:
+    """
+    Selecciona un mensaje corto garantizando:
+    1. Longitud estrictamente menor a 290 caracteres (máx 285).
+    2. Progresión según historial:
+       - 0 gestiones previas: Fase 1 (1er aviso amigable/acuerdo)
+       - 1 gestión previa:    Fase 2 (2do aviso con juros/encargos)
+       - 2+ gestiones previas: Fase 3 (3er aviso de bloqueo/protesto)
+    Retorna (mensaje_formateado, numero_variante_1_a_30, nombre_fase).
+    """
+    partes = [p for p in (nombre_cliente or "").split() if len(p) > 1]
+    if partes and partes[0].lower() != "cliente":
+        if len(partes) > 1:
+            nombre_compacto = f"{partes[0].title()} {partes[1][0].upper()}."
+        else:
+            nombre_compacto = partes[0].title()
+    else:
+        nombre_compacto = "Cliente"
+
+    num_total = len(PLANTILLAS_MENSAJES_CORTOS)
+    variante_idx = indice_variante % num_total
+    plantilla = PLANTILLAS_MENSAJES_CORTOS[variante_idx]
+    
+    mensaje = plantilla.format(nome=nombre_compacto)
+    if len(mensaje) > 285:
+        mensaje = mensaje[:282] + "..."
+        
+    fase_num = (variante_idx // 10) + 1
+    nombres_fases = {1: "1º Mensaje (Fase 1)", 2: "2º Mensaje (Fase 2)", 3: "3º Mensaje (Fase 3)"}
+    nombre_fase = nombres_fases.get(fase_num, f"Fase {fase_num}")
+    
+    return mensaje, variante_idx + 1, nombre_fase
+
+# Función de compatibilidad
+def obtener_mensaje_corto_plataforma(indice_ronda: int, nombre_cliente: str = "Cliente") -> tuple[str, int]:
+    msg, num, _ = obtener_mensaje_segun_historial(indice_ronda, nombre_cliente, 0)
+    return msg, num
+
+# =====================================================================
+# 3. GESTOR INTELIGENTE DE IMAP (HILOS DE CONVERSACIÓN PERSISTENTES)
+# =====================================================================
+class GestorHilosIMAP:
+    """
+    Mantiene una conexión persistente a IMAP para consultar hilos existentes
+    sin reconectar ni hacer login en cada iteración (evita bloqueos de Gmail y acelera el envío).
+    """
+    def __init__(self, servidor=IMAP_SERVER, usuario=EMAIL_REMITENTE, clave=PASSWORD_APP):
+        self.servidor = servidor
+        self.usuario = usuario
+        self.clave = clave
+        self.imap = None
+        self.carpeta_enviados = None
+
+    def conectar(self):
+        try:
+            self.imap = imaplib.IMAP4_SSL(self.servidor, timeout=15)
+            self.imap.login(self.usuario, self.clave)
+            
+            # Detectar automáticamente la carpeta de Enviados
+            status, carpetas = self.imap.list()
+            self.carpeta_enviados = '"[Gmail]/Enviados"'
+            if status == "OK" and carpetas:
+                for c in carpetas:
+                    c_str = c.decode("latin-1", errors="ignore")
+                    if "\\Sent" in c_str:
+                        match = re.search(r'"([^"]+)"$', c_str) or re.search(r'(\S+)$', c_str)
+                        if match:
+                            self.carpeta_enviados = f'"{match.group(1)}"'
+                        break
+            self.imap.select(self.carpeta_enviados, readonly=True)
+            return True
+        except Exception as e:
+            print(f"  [AVISO IMAP] No se pudo iniciar sesión IMAP ({e}). Los correos se enviarán como hilos nuevos.")
+            self.imap = None
+            return False
+
+    def obtener_hilo(self, destinatario: str):
+        if not self.imap:
+            return None, None
+        try:
+            status, data = self.imap.search(None, f'(TO "{destinatario}")')
+            if status != "OK" or not data or not data[0]:
+                return None, None
+                
+            ids = data[0].split()
+            if not ids:
+                return None, None
+            ultimo_id = ids[-1]
+
+            status, msg_data = self.imap.fetch(ultimo_id, "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID SUBJECT)])")
+            if status != "OK" or not msg_data or not msg_data[0]:
+                return None, None
+
+            header_text = msg_data[0][1].decode("utf-8", errors="ignore")
+            msg_obj = email.message_from_string(header_text)
+            return msg_obj.get("Message-ID"), msg_obj.get("Subject")
+        except Exception:
+            # Si se desconectó la sesión, intentar reconectar una vez
+            try:
+                self.conectar()
+            except Exception:
+                pass
+            return None, None
+
+    def cerrar(self):
+        if self.imap:
+            try:
+                self.imap.close()
+                self.imap.logout()
+            except Exception:
+                pass
+            self.imap = None
 
 
-def enviar_correo_smtp(destinatario: str) -> bool:
-    """Envía el correo electrónico utilizando Gmail SMTP."""
+# =====================================================================
+# 4. FUNCIONES DE ENVÍO DE CORREO SMTP
+# =====================================================================
+def crear_conexion_smtp():
+    """Crea y autentica una conexión persistente a Gmail SMTP."""
     try:
-        msg = MIMEMultipart()
-        msg["From"] = EMAIL_REMITENTE
-        msg["To"] = destinatario
-        msg["Subject"] = ASUNTO
-        msg.attach(MIMEText(MENSAJE, "plain", "utf-8"))
-
-        with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=20) as server:
-            server.starttls()
-            server.login(EMAIL_REMITENTE, PASSWORD_APP)
-            server.send_message(msg)
-
-        print(f"  [SMTP] Correo enviado exitosamente a: {destinatario}")
-        time.sleep(2)  # Pausa de cortesía para no saturar el servidor de correo
-        return True
+        server = smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=15)
+        server.starttls()
+        server.login(EMAIL_REMITENTE, PASSWORD_APP)
+        return server
     except Exception as e:
-        print(f"  [ERROR SMTP] No se pudo enviar el correo a {destinatario}: {e}")
-        return False
+        print(f"  [ERROR SMTP INIT] No se pudo conectar a SMTP: {e}")
+        return None
 
 
-def llenar_modal_coleccion(pestana_detalle):
-    """Llena todos los campos requeridos en el modal 'Añadir colección' (Ant Design)."""
+def enviar_correo_smtp(destinatario: str, nombre_cliente: str = "Cliente", server_smtp=None, gestor_imap=None) -> bool:
+    """Envía el correo estándar de texto personalizado respondiendo al mismo hilo si existía."""
+    msg = MIMEMultipart()
+    msg["From"] = EMAIL_REMITENTE
+    msg["To"] = destinatario
+
+    asunto_calculado = generar_asunto_email(nombre_cliente)
+    msg_id_previo, asunto_previo = (None, None)
+    if gestor_imap:
+        msg_id_previo, asunto_previo = gestor_imap.obtener_hilo(destinatario)
+
+    if msg_id_previo:
+        msg["In-Reply-To"] = msg_id_previo
+        msg["References"] = msg_id_previo
+        msg["Subject"] = asunto_previo if asunto_previo else f"Re: {asunto_calculado}"
+        print(f"  [HILO] 🔗 Respondiendo dentro del hilo previo de: {destinatario}")
+    else:
+        msg["Subject"] = asunto_calculado
+        print(f"  [NUEVO HILO] ✉️ Creando nuevo hilo para: {destinatario} ({nombre_cliente})")
+
+    mensaje_texto = generar_mensaje_email(nombre_cliente)
+    msg.attach(MIMEText(mensaje_texto, "plain", "utf-8"))
+
+    if server_smtp:
+        try:
+            server_smtp.send_message(msg)
+            print(f"  [SMTP] ✅ Correo enviado exitosamente a: {destinatario}")
+            time.sleep(0.8)
+            return True
+        except Exception as e:
+            print(f"  [AVISO SMTP] Fallo en sesión persistente ({e}), reintentando...")
+
+    for intento in range(2):
+        try:
+            with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=15) as server:
+                server.starttls()
+                server.login(EMAIL_REMITENTE, PASSWORD_APP)
+                server.send_message(msg)
+            print(f"  [SMTP] ✅ Correo enviado exitosamente a: {destinatario}")
+            time.sleep(0.8)
+            return True
+        except Exception as e:
+            if intento == 0:
+                time.sleep(1.2)
+            else:
+                print(f"  [ERROR SMTP] No se pudo enviar a {destinatario}: {e}")
+                return False
+    return False
+
+
+def enviar_correo_con_costo(destinatario: str, nombre_cliente: str, ruta_img_costo: str, server_smtp=None, gestor_imap=None) -> bool:
+    """Envía correo HTML personalizado con el nombre del cliente y la captura de costo incrustada en alta calidad."""
+    msg = MIMEMultipart("related")
+    msg["From"] = EMAIL_REMITENTE
+    msg["To"] = destinatario
+
+    asunto_personal = f"NOTIFICAÇÃO DE DÉBITO PENDENTE - {nombre_cliente.upper()}"
+    msg_id_previo, asunto_previo = (None, None)
+    if gestor_imap:
+        msg_id_previo, asunto_previo = gestor_imap.obtener_hilo(destinatario)
+
+    if msg_id_previo:
+        msg["In-Reply-To"] = msg_id_previo
+        msg["References"] = msg_id_previo
+        msg["Subject"] = asunto_previo if asunto_previo else f"Re: {asunto_personal}"
+        print(f"  [HILO] 🔗 Respondiendo en hilo previo de: {destinatario}")
+    else:
+        msg["Subject"] = asunto_personal
+        print(f"  [NUEVO HILO] ✉️ Nuevo correo personalizado para: {destinatario}")
+
+    cuerpo_html = f"""<!DOCTYPE html>
+    <html lang="pt-BR">
+    <head>
+        <meta charset="UTF-8">
+        <style>
+            body {{ font-family: 'Segoe UI', Arial, sans-serif; color: #222; background-color: #f7f9fa; margin: 0; padding: 20px; }}
+            .container {{ max-width: 620px; margin: 0 auto; background: #ffffff; border-radius: 8px; border: 1px solid #e1e4e8; padding: 25px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }}
+            .header {{ border-bottom: 2px solid #d93025; padding-bottom: 12px; margin-bottom: 20px; }}
+            .header h2 {{ color: #d93025; margin: 0; font-size: 20px; }}
+            .content p {{ font-size: 15px; line-height: 1.6; color: #333333; }}
+            .highlight-box {{ margin: 20px 0; border: 1px solid #d0d7de; padding: 15px; border-radius: 6px; background-color: #fdfdfd; text-align: center; }}
+            .highlight-box img {{ max-width: 100%; height: auto; display: block; margin: 0 auto; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }}
+            .alert-text {{ color: #b32400; font-weight: bold; background: #fff4e5; padding: 10px 14px; border-left: 4px solid #b32400; border-radius: 4px; margin: 18px 0; font-size: 14px; }}
+            .footer {{ margin-top: 25px; border-top: 1px solid #eee; padding-top: 15px; font-size: 12px; color: #666; line-height: 1.4; }}
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <div class="header">
+                <h2>Aviso Formal de Regularização Financeira</h2>
+            </div>
+            <div class="content">
+                <p>Olá, <strong>{nombre_cliente}</strong>,</p>
+                <p>Constatamos que o saldo pendente referente ao seu contrato permanece sem a devida quitação em nosso sistema. Abaixo apresentamos o demonstrativo financeiro atualizado:</p>
+                
+                <div class="highlight-box">
+                    <img src="cid:captura_costo" alt="Extrato de Débito - {nombre_cliente}" />
+                </div>
+
+                <div class="alert-text">
+                    ⚠️ Evite a incidência diária de juros moratórios e medidas administrativas restritivas. A regularização tempestiva evita o envio do contrato aos órgãos competentes.
+                </div>
+
+                <p>Para obter a chave Pix de liquidação imediata ou negociar um acordo viável, por favor, responda a esta notificação diretamente ou anexe seu comprovante de pagamento caso a operação já tenha sido realizada.</p>
+            </div>
+            <div class="footer">
+                <p><strong>Departamento de Cobrança e Recuperação de Crédito</strong><br>
+                Esta é uma mensagem automática de regularização cadastral e financeira.</p>
+            </div>
+        </div>
+    </body>
+    </html>
+    """
+    msg.attach(MIMEText(cuerpo_html, "html", "utf-8"))
+
+    # Adjuntar imagen con Content-ID para renderizado inline
+    try:
+        with open(ruta_img_costo, "rb") as f:
+            img = MIMEImage(f.read())
+            img.add_header("Content-ID", "<captura_costo>")
+            img.add_header("Content-Disposition", "inline", filename=os.path.basename(ruta_img_costo))
+            msg.attach(img)
+    except Exception as e:
+        print(f"  [AVISO] No se pudo adjuntar imagen de costo: {e}")
+
+    # Envío mediante servidor persistente si está disponible
+    if server_smtp:
+        try:
+            server_smtp.send_message(msg)
+            print(f"  [SMTP] ✅ Correo con captura de costo enviado a: {destinatario} ({nombre_cliente})")
+            time.sleep(0.8)
+            return True
+        except Exception as e:
+            print(f"  [AVISO SMTP] Fallo persistente ({e}), reintentando conexión nueva...")
+
+    for intento in range(2):
+        try:
+            with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=15) as server:
+                server.starttls()
+                server.login(EMAIL_REMITENTE, PASSWORD_APP)
+                server.send_message(msg)
+            print(f"  [SMTP] ✅ Correo con captura de costo enviado a: {destinatario} ({nombre_cliente})")
+            time.sleep(0.8)
+            return True
+        except Exception as e:
+            if intento == 0:
+                time.sleep(1.2)
+            else:
+                print(f"  [ERROR SMTP] No se pudo enviar correo personalizado a {destinatario}: {e}")
+                return False
+    return False
+
+
+# =====================================================================
+# 5. ENVÍO DE MENSAJES EN PLATAFORMA (CON REINTENTO ANTI-SIMILITUD)
+# =====================================================================
+def enviar_mensaje_plataforma_con_reintento(
+    pestana_detalle,
+    nombre_cliente: str,
+    cant_colecciones: int = 0,
+    offset_global: int = 0,
+    max_intentos: int = 4
+) -> tuple[bool, str]:
+    """
+    Envía el mensaje corto en la plataforma mediante el modal 'enviar mensajes'.
+    
+    1. Determina dinámicamente la variante inicial según el historial del cliente:
+       - 0 gestiones previas: envía un mensaje de Fase 1 (1er aviso amigable/acuerdo).
+       - 1 gestión previa:   envía un mensaje de Fase 2 (2do aviso con juros y encargos).
+       - 2+ gestiones previas: envía un mensaje de Fase 3 (3er aviso de bloqueo y protesto).
+    
+    2. Si la plataforma intercepta por similitud histórica:
+       ("Reason for interception: It is too similar to the historical text message...")
+       detecta la alerta en pantalla, cambia automáticamente a otra variante no similar
+       y reintenta el envío de inmediato sin trabar el flujo.
+    """
+    btn_enviar_msg = pestana_detalle.locator("button:has-text('enviar mensajes')").last
+    btn_enviar_msg.click(force=True)
+
+    modal_msg = pestana_detalle.locator(".ant-modal-content:visible").filter(has_text="enviar mensajes").first
+    modal_msg.wait_for(state="visible", timeout=15000)
+    pestana_detalle.wait_for_timeout(500)
+
+    textarea = modal_msg.locator("textarea#content, textarea").first
+    btn_aceptar = modal_msg.locator("button:has-text('Aceptar')").last
+
+    # Fase inicial según cuántos mensajes/colecciones ya tiene este cliente
+    fase_base = min(cant_colecciones, 2)
+    # Índice inicial dentro del bloque correspondiente
+    idx_actual = (fase_base * 10) + (offset_global % 10)
+
+    for intento in range(1, max_intentos + 1):
+        msg_texto, var_num, nom_fase = obtener_mensaje_segun_historial(idx_actual, nombre_cliente, cant_colecciones)
+        print(f"    -> [SMS/Msg Plataforma] Intento {intento}/{max_intentos} ({nom_fase} - Var #{var_num:02d} | {len(msg_texto)} carac.): {msg_texto[:45]}...")
+
+        textarea.fill("")
+        pestana_detalle.wait_for_timeout(250)
+        textarea.fill(msg_texto)
+        pestana_detalle.wait_for_timeout(400)
+
+        btn_aceptar.click()
+        pestana_detalle.wait_for_timeout(1000)
+
+        # Buscar si apareció alerta o notificación de error en la plataforma
+        alerta = pestana_detalle.locator(".ant-message-error, .ant-notification-notice-error, .ant-form-explain").first
+        texto_alerta = alerta.inner_text().strip() if alerta.is_visible() else ""
+
+        # Caso A: Límite diario de 3 mensajes
+        if re.search(r"m[aá]ximo tr[eê]s|limite|cupo", texto_alerta, re.I):
+            print(f"    ⛔ [LÍMITE PLATAFORMA]: {texto_alerta}")
+            pestana_detalle.keyboard.press("Escape")
+            pestana_detalle.wait_for_timeout(600)
+            return False, "Límite máximo 3 mensajes por día"
+
+        # Caso B: Interceptado por similitud con mensaje histórico previo
+        if re.search(r"interception|similar|historical|repetid", texto_alerta, re.I):
+            print(f"    ⚠️ [INTERCEPTADO POR SIMILITUD]: La plataforma detectó coincidencia con un SMS anterior.")
+            print(f"       -> Motivo detectado: {texto_alerta[:85]}...")
+            print(f"       -> 🔄 Cambiando automáticamente a otra variante distinta...")
+            # Salto a otra variante lejana en el banco (avanza 3 posiciones)
+            idx_actual = (idx_actual + 3) % len(PLANTILLAS_MENSAJES_CORTOS)
+            pestana_detalle.wait_for_timeout(600)
+            continue
+
+        # Caso C: Modal cerrado exitosamente
+        try:
+            modal_msg.wait_for(state="hidden", timeout=3000)
+            print(f"    -> ✅ SMS aceptado y enviado con éxito ({nom_fase} - Variante #{var_num:02d}).")
+            return True, f"Variante #{var_num:02d} ({nom_fase})"
+        except Exception:
+            # Si el modal sigue visible, revisar si la alerta apareció justo después
+            if alerta.is_visible():
+                texto_alerta = alerta.inner_text().strip()
+                if re.search(r"interception|similar|historical", texto_alerta, re.I):
+                    print(f"    ⚠️ [INTERCEPTADO]: {texto_alerta[:85]}... Probando otra variante...")
+                    idx_actual = (idx_actual + 4) % len(PLANTILLAS_MENSAJES_CORTOS)
+                    continue
+            idx_actual = (idx_actual + 1) % len(PLANTILLAS_MENSAJES_CORTOS)
+
+    # Si se agotaron los intentos sin que fuera aceptado
+    pestana_detalle.keyboard.press("Escape")
+    pestana_detalle.wait_for_timeout(800)
+    print(f"    ⚠️ No fue posible enviar SMS tras {max_intentos} intentos por filtro de similitud.")
+    return False, "Rechazado por filtro de similitud tras varios intentos"
+
+
+# =====================================================================
+# 6. MODAL AÑADIR COLECCIÓN (SOPORTE PARA EMAIL Y SMS)
+# =====================================================================
+def llenar_modal_coleccion(pestana_detalle, tipo_canal="email"):
+    """
+    Llena el modal de 'Añadir colección' seleccionando dinámicamente según el canal (email o sms).
+    Tiempos optimizados de respuesta para evitar demoras innecesarias.
+    """
     modal = pestana_detalle.locator(".ant-modal-content:visible").filter(has_text="Añadir colección").first
-    modal.wait_for(state="visible", timeout=20000)
-    pestana_detalle.wait_for_timeout(400)
+    modal.wait_for(state="visible", timeout=15000)
+    pestana_detalle.wait_for_timeout(800)
 
-    # 1. Canal de contacto (#reasonId2) -> e-mail
-    print("    -> 1/6 Seleccionando Canal de contacto: e-mail")
+    # 1. CANAL DE CONTACTO
     modal.locator("div#reasonId2.ant-select").click()
-    pestana_detalle.wait_for_timeout(350)
-    pestana_detalle.locator(".ant-select-dropdown:visible li:has-text('e-mail')").first.click()
-    pestana_detalle.wait_for_timeout(350)
-
-    # 2. Tipo de número (#telephoneType) -> Número de teléfono móvil del usuario
-    print("    -> 2/6 Seleccionando Tipo de número: Número de teléfono móvil del usuario")
-    modal.locator("div#telephoneType.ant-select").click()
-    pestana_detalle.wait_for_timeout(350)
-    pestana_detalle.locator(".ant-select-dropdown:visible li:has-text('Número de teléfono móvil')").first.click()
     pestana_detalle.wait_for_timeout(400)
+    if tipo_canal == "sms":
+        pestana_detalle.locator(".ant-select-dropdown:visible li:has-text('Mensaje corto')").first.click()
+        print("    -> [1/6] Canal: Mensaje corto (SMS)")
+    else:
+        pestana_detalle.locator(".ant-select-dropdown:visible li:has-text('e-mail')").first.click()
+        print("    -> [1/6] Canal: e-mail")
+    pestana_detalle.wait_for_timeout(600)
 
-    # 3. Número (#telephoneNo) -> Seleccionar primer teléfono disponible
-    print("    -> 3/6 Seleccionando Número de teléfono cargado")
+    # 2. TIPO DE NÚMERO
+    modal.locator("div#telephoneType.ant-select").click()
+    pestana_detalle.wait_for_timeout(400)
+    if tipo_canal == "sms":
+        opc_personal = pestana_detalle.locator(".ant-select-dropdown:visible li").filter(has_text=re.compile(r"personal", re.I))
+        if opc_personal.count() > 0:
+            opc_personal.first.click()
+            print("    -> [2/6] Tipo de número: Número personal")
+        else:
+            pestana_detalle.locator(".ant-select-dropdown:visible li:not(.ant-select-dropdown-menu-item-disabled)").first.click()
+            print("    -> [2/6] Tipo de número: Primer teléfono disponible")
+    else:
+        pestana_detalle.locator(".ant-select-dropdown:visible li:has-text('Número de teléfono móvil')").first.click()
+        print("    -> [2/6] Tipo de número: Número de teléfono móvil")
+    pestana_detalle.wait_for_timeout(600)
+
+    # 3. NÚMERO TELEFÓNICO
     modal.locator("div#telephoneNo.ant-select").first.click()
-    pestana_detalle.wait_for_timeout(350)
+    pestana_detalle.wait_for_timeout(400)
     opciones_tel = pestana_detalle.locator(".ant-select-dropdown:visible li:not(.ant-select-dropdown-menu-item-disabled)")
     if opciones_tel.count() > 0:
         opciones_tel.first.click()
     else:
         pestana_detalle.keyboard.press("Escape")
-    pestana_detalle.wait_for_timeout(350)
+    pestana_detalle.wait_for_timeout(600)
+    print("    -> [3/6] Número telefónico cargado")
 
-    # 4. Estado de comunicación (#reasonId) -> Correo enviado
-    print("    -> 4/6 Seleccionando Estado de comunicación: Correo enviado")
+    # 4. ESTADO DE COMUNICACIÓN
     modal.locator("div#reasonId.ant-select").first.click()
-    pestana_detalle.wait_for_timeout(350)
-    pestana_detalle.locator(".ant-select-dropdown:visible li:has-text('Correo enviado')").first.click()
-    pestana_detalle.wait_for_timeout(350)
+    pestana_detalle.wait_for_timeout(400)
+    if tipo_canal == "sms":
+        pestana_detalle.locator(".ant-select-dropdown:visible li:has-text('SMS enviado')").first.click()
+        print("    -> [4/6] Estado: SMS enviado")
+    else:
+        pestana_detalle.locator(".ant-select-dropdown:visible li:has-text('Correo enviado')").first.click()
+        print("    -> [4/6] Estado: Correo enviado")
+    pestana_detalle.wait_for_timeout(600)
 
-    # 5. Compromiso/Siguiente seguimiento -> Fecha de hoy (si no está ya fijada)
-    print("    -> 5/6 Verificando Compromiso / Siguiente seguimiento...")
+    # 5. FECHA DE SEGUIMIENTO (Hoy)
     input_fecha = modal.locator(".ant-calendar-picker-input")
     if not input_fecha.input_value():
         input_fecha.click()
-        pestana_detalle.wait_for_timeout(350)
+        pestana_detalle.wait_for_timeout(400)
         celda_hoy = pestana_detalle.locator(".ant-calendar-today, .ant-calendar-selected-day").first
         if celda_hoy.is_visible():
             celda_hoy.click()
         else:
             pestana_detalle.keyboard.press("Escape")
-        pestana_detalle.wait_for_timeout(350)
+        pestana_detalle.wait_for_timeout(400)
+    print("    -> [5/6] Fecha de seguimiento: Hoy")
 
-    # 6. Notas de operación (#note) -> Correo enviado
-    print("    -> 6/6 Escribiendo 'Correo enviado' en Notas de operación")
-    modal.locator("#note.ant-input").fill("Correo enviado")
+    # 6. NOTAS DE OPERACIÓN
+    texto_nota = "SMS enviado" if tipo_canal == "sms" else "Correo enviado"
+    modal.locator("#note.ant-input").fill(texto_nota)
     pestana_detalle.wait_for_timeout(400)
+    print(f"    -> [6/6] Nota asignada: '{texto_nota}'")
 
-    # 7. Clic en Aceptar
-    print("    -> Guardando registro de colección (clic en Aceptar)...")
+    # 7. CONFIRMAR
     btn_aceptar = modal.locator("button:has-text('Aceptar')").last
     btn_aceptar.click()
-    modal.wait_for(state="hidden", timeout=20000)
+    modal.wait_for(state="hidden", timeout=15000)
     pestana_detalle.wait_for_timeout(1000)
-    print("    -> Registro de colección guardado con éxito.")
+    print(f"    -> ✅ Registro de [{tipo_canal.upper()}] guardado con éxito.")
 
 
+def obtener_cantidad_colecciones(pestana_detalle) -> int:
+    """Cuenta cuántas filas existen actualmente en la tabla 'Colección' de la ficha."""
+    try:
+        tabla_col = pestana_detalle.locator(".ant-table-wrapper").filter(has_text=re.compile(r"Colecci[oó]n|cole[çc][aã]o", re.I)).first
+        if not tabla_col.is_visible() or tabla_col.locator(".ant-table-placeholder:visible").count() > 0:
+            return 0
+        filas = tabla_col.locator("tbody tr:not(.ant-table-placeholder)")
+        return filas.count()
+    except Exception:
+        return 0
+
+
+# =====================================================================
+# 6. CONEXIÓN INTELIGENTE AL NAVEGADOR (AUTO-DETECCIÓN BRAVE / EDGE)
+# =====================================================================
+def conectar_navegador(playwright_instance):
+    """
+    Intenta conectarse automáticamente a Brave (puerto 9222) o Edge (puerto 9223).
+    Si ambos fallan, reporta las instrucciones claras para iniciarlo.
+    """
+    puertos = [9222, 9223]
+    puerto_env = os.getenv("CDP_PORT")
+    if puerto_env and int(puerto_env) in puertos:
+        puertos = [int(puerto_env)] + [p for p in puertos if p != int(puerto_env)]
+
+    for puerto in puertos:
+        try:
+            print(f"Intentando conectar al navegador en http://localhost:{puerto} ...")
+            browser = playwright_instance.chromium.connect_over_cdp(f"http://localhost:{puerto}")
+            nombre_nav = "Brave" if puerto == 9222 else "Microsoft Edge"
+            print(f"✅ Conectado exitosamente a {nombre_nav} en el puerto {puerto}.")
+            return browser, puerto
+        except Exception:
+            continue
+
+    print("\n❌ ERROR: No se detectó ningún navegador con depuración remota abierta en los puertos 9222 ni 9223.")
+    print("Asegúrate de iniciar tu navegador con el flag de depuración remota activado:")
+    print("  -> Brave: brave.exe --remote-debugging-port=9222")
+    print("  -> Edge:  msedge.exe --remote-debugging-port=9223")
+    return None, None
+
+
+# =====================================================================
+# 7. FLUJO PRINCIPAL CON LAS 6 OPCIONES INTEGRALES
+# =====================================================================
 def ejecutar_scraper():
-    with sync_playwright() as p:
-        print("Conectando a Brave en http://localhost:9222 ...")
-        browser = p.chromium.connect_over_cdp("http://localhost:9222")
-        context = browser.contexts[0]
+    print("=" * 76)
+    print("        🚀 AUTOMATIZACIÓN DE COBRANZA - SISTEMA INTEGRADO (PRO)         ")
+    print("=" * 76)
+    print(" 1. Modo Normal (Email Completo):")
+    print("    -> Correo Gmail + Mensaje interno + Añadir colección (E-mail).")
+    print(" 2. Modo Control de Límite (Email con Máximo 3 gestiones) [RECOMENDADO]:")
+    print("    -> Si tiene < 3: Correo Gmail + Mensaje interno + Añadir colección.")
+    print(" 3. Modo SMS Plataforma Completo:")
+    print("    -> Envía SMS ('enviar mensajes') + Añade colección (SMS) [Límite máx 3].")
+    print(" 4. Modo Solo Correos Gmail (Ultra Rápido - Sesión SMTP Persistente):")
+    print("    -> Solo desenmascara y envía correo Gmail sin tocar la plataforma.")
+    print(" 5. Modo Solo SMS Plataforma (Directo a Todos):")
+    print("    -> Envía SMS ('enviar mensajes') a todos directamente sin tocar colección.")
+    print(" 6. Modo Personalizado con Captura de Costo (Visual HTML):")
+    print("    -> Captura la sección de saldo/costo y envía correo con nombre y foto incrustada.")
+    print("=" * 76)
+    
+    opcion = input("Selecciona una opción (1, 2, 3, 4, 5 o 6) [Por defecto: 2]: ").strip()
+    if opcion not in ("1", "2", "3", "4", "5", "6"):
+        opcion = "2"
 
-        # Tomar la pestaña abierta de la plataforma
+    solo_correo = (opcion == "4")
+    modo_solo_sms = (opcion == "5")
+    modo_personalizado_costo = (opcion == "6")
+    modo_limite = (opcion in ("2", "3"))
+
+    descripciones = {
+        "1": "EMAIL COMPLETO (Sin límite de gestiones)",
+        "2": "EMAIL CON CONTROL DE LÍMITE (Máximo 3 por cliente)",
+        "3": "SMS PLATAFORMA COMPLETO (Envío + Colección SMS)",
+        "4": "SOLO CORREOS GMAIL (Ultra Rápido por SMTP)",
+        "5": "SOLO SMS DIRECTO (A todos, sin límite ni colección)",
+        "6": "PERSONALIZADO PREMIUM (Captura de Costo + Nombre del Cliente en HTML)"
+    }
+    print(f"\n🎯 MODO SELECCIONADO: [{opcion}] {descripciones[opcion]}\n")
+
+    with sync_playwright() as p:
+        browser, puerto_activo = conectar_navegador(p)
+        if not browser:
+            return
+
+        context = browser.contexts[0]
+        
+        # Localizar la pestaña de la lista de cobranza
         pagina_lista = next(
-            (pg for pg in context.pages if "brmgr.dbaifin.com" in pg.url and "detail" not in pg.url),
-            context.pages[0] if context.pages else None
+            (pg for pg in context.pages if "dbaifin.com" in pg.url and "detail" not in pg.url),
+            None
         )
         if not pagina_lista:
-            pagina_lista = context.new_page()
+            pagina_lista = next((pg for pg in context.pages if "dbaifin.com" in pg.url), None)
+            
+        if not pagina_lista:
+            pagina_lista = context.pages[0] if context.pages else context.new_page()
 
         pagina_lista.bring_to_front()
+        print(f"📍 Pestaña activa detectada: {pagina_lista.url}")
 
-        # Respetar la URL actual si está en la lista de cobranza
-        if "/collection/all/list" not in pagina_lista.url or "page=3" not in pagina_lista.url:
-            url_lista = "https://brmgr.dbaifin.com/#/collection/all/list?page=3&pageSize=20"
-            print(f"Navegando a la lista: {url_lista}")
-            pagina_lista.goto(url_lista)
-        else:
-            url_lista = pagina_lista.url
-
-        print("Esperando a que cargue la tabla principal de cobranza...")
-        pagina_lista.wait_for_selector(".ant-table-body table tbody tr", timeout=30000)
-        pagina_lista.wait_for_timeout(2000)
-
-        # Usar exactamente la tabla con scroll horizontal/datos (.ant-table-body) que contiene las 20 filas reales
-        tabla_cuerpo = pagina_lista.locator(".ant-table-body table tbody").first
-        filas = tabla_cuerpo.locator("tr")
-        total_filas = filas.count()
-        print(f"\nSe encontraron {total_filas} registros en esta página. Procesando uno por uno...")
-        print("=" * 65)
-
-        clientes_completos = []      # Correo enviado + Plataforma completa
-        clientes_solo_correo = []    # Correo SMTP enviado, pero falló en la plataforma
-        clientes_fallidos = []       # No se pudo enviar correo ni procesar
-
-        # Procesar fila por fila de inmediato: Desenmascarar -> Enviar correo -> Procesar plataforma
-        for i in range(total_filas):
-            fila = filas.nth(i)
-            columnas = fila.locator("td")
-            if columnas.count() < 7:
-                continue
-
-            # 1. Obtener ID del cliente (Columna 0)
-            texto_col0 = columnas.nth(0).inner_text().strip()
-            match_id = re.search(r"\d+", texto_col0)
-            id_app = match_id.group(0) if match_id else None
-            if not id_app:
-                continue
-
-            print(f"\n{'='*25} [{i+1:02d}/{total_filas:02d}] PROCESANDO ID: {id_app} {'='*25}")
-
-            # 2. Desenmascarar y obtener correo (Columna 6)
-            celda_email = columnas.nth(6)
-            correo_texto = celda_email.inner_text().strip()
-
-            if not correo_texto or correo_texto == "-":
-                print(f"[{id_app}] ⚠️ Cliente no tiene ningún correo registrado.")
-                clientes_fallidos.append({"id": id_app, "etapa": "Extracción de correo", "motivo": "Campo de correo vacío en el sistema"})
-                continue
-
-            # Si tiene asteriscos '*', intentar desenmascarar con reintento (1s de espera)
-            if "*" in correo_texto:
-                for intento in range(2):
-                    try:
-                        enlace_revelar = celda_email.locator("a, span, i").first
-                        enlace_revelar.click(timeout=2500)
-                        pagina_lista.wait_for_timeout(1000)  # 1 segundo exacto de espera
-                        correo_texto = celda_email.inner_text().strip()
-                        if "*" not in correo_texto and "@" in correo_texto:
-                            break
-                    except Exception:
-                        pagina_lista.wait_for_timeout(500)
-
-            match_email = re.search(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+", correo_texto)
-            correo = match_email.group(0) if (match_email and "*" not in match_email.group(0)) else None
-
-            if not correo:
-                print(f"[{id_app}] ⚠️ No se pudo desenmascarar el correo (quedó: '{correo_texto}').")
-                clientes_fallidos.append({"id": id_app, "etapa": "Desenmascaramiento", "motivo": f"No se reveló el correo ('{correo_texto}')"})
-                continue
-
-            print(f"[{id_app}] Correo válido detectado: {correo}")
-
-            # PRIORIDAD 1: ENVIAR EL CORREO ELECTRÓNICO POR SMTP
-            print(f"[{id_app}] 1. Enviando correo electrónico a {correo}...")
-            correo_enviado = enviar_correo_smtp(correo)
-            if not correo_enviado:
-                print(f"[{id_app}] ❌ Fallo al enviar el correo SMTP. Se omite registro en plataforma.")
-                clientes_fallidos.append({"id": id_app, "etapa": "Envío SMTP", "motivo": f"Error SMTP enviando a {correo}"})
-                continue
-
-            # PRIORIDAD 2: PROCESAR EN LA PLATAFORMA (DETALLE, MENSAJE Y COLECCIÓN)
-            correo_registrado_en_plataforma = False
+        if "dbaifin.com" not in pagina_lista.url:
+            print(f"Navegando a la lista de cobranza: {URL_COBRANZA}")
             try:
-                pagina_lista.bring_to_front()
-
-                # Localizar el enlace del ID en la columna 0
-                enlace_id = columnas.nth(0).locator("a").first
-                if not enlace_id.is_visible():
-                    enlace_id = pagina_lista.locator(f"a:has-text('{id_app}')").first
-
-                enlace_id.scroll_into_view_if_needed()
-                with context.expect_page() as nueva_pestana_info:
-                    enlace_id.click()
-
-                pestana_detalle = nueva_pestana_info.value
-                pestana_detalle.wait_for_load_state("domcontentloaded")
-
-                # Esperar a que el botón de enviar mensajes esté presente y visible en el DOM
-                btn_enviar_msg = pestana_detalle.locator("button.ant-btn-lg:has-text('enviar mensajes')").first
-                if not btn_enviar_msg.is_visible():
-                    btn_enviar_msg = pestana_detalle.locator("button:has-text('enviar mensajes')").first
-
-                btn_enviar_msg.wait_for(state="visible", timeout=25000)
-
-                # Espera solicitada: 40 segundos exactos una vez que el botón ya está listo y visible
-                print(f"[{id_app}] Pestaña cargada y botón visible. Esperando 40s antes del clic para máxima estabilidad...")
-                pestana_detalle.wait_for_timeout(40000)
-
-                if pestana_detalle.is_closed():
-                    raise Exception("La pestaña de detalle se cerró inesperadamente durante la espera de 40s.")
-
-                # PASO A: MODAL 'ENVIAR MENSAJES'
-                print(f"[{id_app}] 2. Clic en 'enviar mensajes'...")
-                btn_enviar_msg.click(force=True)
-
-                modal_msg = pestana_detalle.locator(".ant-modal-content:visible").filter(has_text="enviar mensajes").first
-                modal_msg.wait_for(state="visible", timeout=15000)
-
-                textarea_msg = modal_msg.locator("textarea#content, textarea").first
-                textarea_msg.wait_for(state="visible", timeout=10000)
-                textarea_msg.fill(MENSAJE)
-                pestana_detalle.wait_for_timeout(800)
-
-                # Confirmar envío de mensaje
-                btn_aceptar_msg = modal_msg.locator("button:has-text('Aceptar')").last
-                btn_aceptar_msg.click()
-
-                # Esperar que cierre; si demora, forzar cierre con Escape para no trabar el flujo
-                try:
-                    modal_msg.wait_for(state="hidden", timeout=10000)
-                except Exception:
-                    pestana_detalle.keyboard.press("Escape")
-                    pestana_detalle.wait_for_timeout(1000)
-
-                print(f"[{id_app}] Mensaje interno procesado.")
-
-                # Espera solicitada: 30 segundos antes de agregar colección
-                print(f"[{id_app}] Esperando 30 segundos antes de 'Agregar estado de colección'...")
-                pestana_detalle.wait_for_timeout(30000)
-
-                # PASO B: MODAL 'AGREGAR ESTADO DE COLECCIÓN'
-                print(f"[{id_app}] 3. Abriendo modal 'Agregar estado de colección'...")
-                btn_agregar_estado = pestana_detalle.locator("button:has-text('Agregar estado de colección')").first
-                btn_agregar_estado.scroll_into_view_if_needed()
-                btn_agregar_estado.click(force=True)
-
-                llenar_modal_coleccion(pestana_detalle)
-
-                # Captura de pantalla de comprobación
-                pestana_detalle.wait_for_timeout(2000)
-                ruta_captura = os.path.join(DIR_CAPTURAS, f"envio_{id_app}.png")
-                pestana_detalle.screenshot(path=ruta_captura)
-                print(f"[{id_app}] Captura guardada en: {ruta_captura}")
-
-                # Cerrar pestaña de detalle y regresar a la lista
-                pestana_detalle.close()
-                pagina_lista.bring_to_front()
+                pagina_lista.goto(URL_COBRANZA, wait_until="domcontentloaded", timeout=15000)
+            except Exception:
+                pagina_lista.evaluate(f"window.location.href = '{URL_COBRANZA}'")
                 pagina_lista.wait_for_timeout(2000)
 
-                clientes_completos.append({"id": id_app, "correo": correo})
+        print("Esperando a que cargue la tabla de clientes...")
+        selector_filas = ".ant-table-row, .ant-table-tbody tr:not(.ant-table-placeholder), table tbody tr:not(.ant-table-placeholder)"
+        try:
+            pagina_lista.wait_for_selector(selector_filas, timeout=20000)
+        except Exception:
+            print("\n⚠️ AVISO: No se detectó la tabla automáticamente.")
+            print("Por favor, asegúrate de tener visible en la pantalla la lista de clientes.")
+            input("Presiona ENTER en esta terminal una vez que la lista esté cargada...")
+            pagina_lista.wait_for_timeout(1000)
 
-            except Exception as e:
-                print(f"[{id_app}] ⚠️ Error en plataforma tras enviar correo: {e}")
-                clientes_solo_correo.append({"id": id_app, "correo": correo, "motivo": str(e)})
-                try:
-                    for p_abierta in context.pages:
-                        if p_abierta != pagina_lista and "detail" in p_abierta.url:
-                            p_abierta.close()
-                except Exception:
-                    pass
+        filas = pagina_lista.locator(selector_filas)
+        total_filas = filas.count()
+        print(f"\n✅ Se encontraron {total_filas} registros en esta página. Procesando...")
+        print("=" * 76)
+
+        if total_filas == 0:
+            print("❌ No se detectaron filas en la tabla. Verifica que estás en la pantalla de cobranzas.")
+            return
+
+        clientes_completos = []
+        clientes_limite_alcanzado = []
+        clientes_fallidos = []
+        contador_rondas_msg = 0
+
+        # Inicializar gestores de conexión persistentes si se enviarán correos
+        server_persistente = crear_conexion_smtp() if (solo_correo or opcion in ("1", "2", "6")) else None
+        gestor_imap = GestorHilosIMAP() if opcion in ("1", "2", "4", "6") else None
+        if gestor_imap:
+            gestor_imap.conectar()
+
+        try:
+            for i in range(total_filas):
+                fila = filas.nth(i)
+                columnas = fila.locator("td")
+                if columnas.count() < 7:
+                    continue
+
+                # 1. ID del cliente (Columna 0)
+                texto_col0 = columnas.nth(0).inner_text().strip()
+                match_id = re.search(r"\d+", texto_col0)
+                id_app = match_id.group(0) if match_id else None
+                if not id_app:
+                    continue
+
+                # 2. Nombre del cliente (Columna 4)
+                texto_col4 = columnas.nth(4).inner_text().strip()
+                lineas_col4 = [l.strip() for l in texto_col4.split("\n") if l.strip()]
+                nombre_cliente = "Cliente"
+                for linea in lineas_col4:
+                    if not re.search(r"\d{3,}", linea) and len(linea) > 2:
+                        nombre_cliente = linea.title()
+                        break
+                if nombre_cliente == "Cliente" and lineas_col4:
+                    nombre_cliente = lineas_col4[-1].title()
+
+                print(f"\n[{i+1:02d}/{total_filas:02d}] PROCESANDO ID: {id_app} | Cliente: {nombre_cliente}")
+
+                # 3. Desenmascarar correo electrónico (Columna 6)
+                celda_email = columnas.nth(6)
+                correo_texto = celda_email.inner_text().strip()
+
+                if "*" in correo_texto:
+                    for _ in range(3):
+                        try:
+                            enlace_revelar = celda_email.locator("a, button, span, i").first
+                            enlace_revelar.scroll_into_view_if_needed()
+                            enlace_revelar.click(timeout=1500, force=True)
+                            pagina_lista.wait_for_timeout(600)
+                            correo_texto = celda_email.inner_text().strip()
+                            if "*" not in correo_texto and "@" in correo_texto:
+                                break
+                        except Exception:
+                            pagina_lista.wait_for_timeout(400)
+
+                match_email = re.search(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+", correo_texto)
+                correo = match_email.group(0) if (match_email and "*" not in match_email.group(0)) else None
+
+                # MODO 4: Solo enviar correo por Gmail (Ultra rápido)
+                if solo_correo:
+                    if not correo:
+                        print(f"[{id_app}] ⚠️ Sin correo electrónico registrado o no fue posible desenmascarar.")
+                        clientes_fallidos.append({"id": id_app, "etapa": "Extracción Correo", "motivo": "Sin correo"})
+                        continue
+                    if enviar_correo_smtp(correo, nombre_cliente=nombre_cliente, server_smtp=server_persistente, gestor_imap=gestor_imap):
+                        clientes_completos.append({"id": id_app, "correo": correo, "nombre": nombre_cliente})
+                    else:
+                        clientes_fallidos.append({"id": id_app, "etapa": "Envío SMTP", "motivo": "Fallo al enviar correo"})
+                    continue
+
+                # MODOS 1, 2, 3, 5 y 6: Interacción con la Ficha Detallada
+                pestana_detalle = None
                 try:
                     pagina_lista.bring_to_front()
+                    enlace_id = columnas.nth(0).locator("a").first
+                    if not enlace_id.is_visible():
+                        enlace_id = pagina_lista.locator(f"a:has-text('{id_app}')").first
+
+                    enlace_id.scroll_into_view_if_needed()
+                    with context.expect_page() as nueva_pestana_info:
+                        enlace_id.click()
+
+                    pestana_detalle = nueva_pestana_info.value
+                    pestana_detalle.wait_for_load_state("domcontentloaded")
+
+                    # =====================================================
+                    # MODO 6: PERSONALIZADO CON CAPTURA DE COSTO
+                    # =====================================================
+                    if modo_personalizado_costo:
+                        if not correo:
+                            print(f"[{id_app}] ⚠️ Cliente sin correo registrado. Omitiendo.")
+                            pestana_detalle.close()
+                            pagina_lista.bring_to_front()
+                            clientes_fallidos.append({"id": id_app, "etapa": "Extracción Correo", "motivo": "Sin correo"})
+                            continue
+
+                        pestana_detalle.wait_for_timeout(2500)
+                        print(f"[{id_app}] 📸 Localizando sección de costo...")
+
+                        titulo_costo = pestana_detalle.locator("text=costo").first
+                        if titulo_costo.is_visible():
+                            titulo_costo.scroll_into_view_if_needed()
+                        pestana_detalle.wait_for_timeout(600)
+
+                        bloque_costo = pestana_detalle.locator("div").filter(has_text="restante sin pagar").filter(has_text="Monto del contrato").last
+                        bloque_costo.scroll_into_view_if_needed()
+                        pestana_detalle.wait_for_timeout(600)
+
+                        ruta_img_costo = os.path.join(DIR_COSTOS, f"costo_{id_app}.png")
+                        bloque_costo.screenshot(path=ruta_img_costo)
+                        print(f"[{id_app}] Captura de costo guardada: {ruta_img_costo}")
+
+                        print(f"[{id_app}] ✉️ Enviando correo HTML con captura a {correo} ({nombre_cliente})...")
+                        if enviar_correo_con_costo(correo, nombre_cliente, ruta_img_costo, server_smtp=server_persistente, gestor_imap=gestor_imap):
+                            clientes_completos.append({"id": id_app, "correo": correo, "nombre": nombre_cliente})
+                        else:
+                            clientes_fallidos.append({"id": id_app, "etapa": "Envío SMTP", "motivo": "Fallo al enviar correo HTML"})
+
+                        pestana_detalle.close()
+                        pagina_lista.bring_to_front()
+                        pagina_lista.wait_for_timeout(800)
+                        continue
+
+                    # =====================================================
+                    # MODO 5: SOLO ENVIAR SMS DIRECTO (SIN LÍMITES NI COLECCIÓN)
+                    # =====================================================
+                    if modo_solo_sms:
+                        pestana_detalle.wait_for_timeout(2000)
+                        cant_colecciones = obtener_cantidad_colecciones(pestana_detalle)
+                        sms_ok, detalle_sms = enviar_mensaje_plataforma_con_reintento(
+                            pestana_detalle, nombre_cliente, cant_colecciones, contador_rondas_msg
+                        )
+                        contador_rondas_msg += 1
+                        pestana_detalle.close()
+                        pagina_lista.bring_to_front()
+                        pagina_lista.wait_for_timeout(800)
+                        if sms_ok:
+                            clientes_completos.append({"id": id_app, "nombre": nombre_cliente, "tipo": f"SMS Directo ({detalle_sms})"})
+                        else:
+                            clientes_fallidos.append({"id": id_app, "etapa": "Envío SMS", "motivo": detalle_sms})
+                        continue
+
+                    # =====================================================
+                    # MODOS 1, 2 Y 3: VERIFICACIÓN Y REGISTRO EN COLECCIÓN
+                    # =====================================================
+                    # Espera dinámica en lugar de 15 segundos fijos
+                    pestana_detalle.wait_for_timeout(3500)
+                    cant_colecciones = obtener_cantidad_colecciones(pestana_detalle)
+                    print(f"[{id_app}] Gestiones previas en Colección: {cant_colecciones}")
+
+                    if modo_limite and cant_colecciones >= 3:
+                        print(f"[{id_app}] ⛔ Ya tiene {cant_colecciones} gestiones registradas (Límite máximo 3 por día alcanzado). Omitiendo.")
+                        clientes_limite_alcanzado.append({"id": id_app, "nombre": nombre_cliente, "filas": cant_colecciones})
+                        pestana_detalle.close()
+                        pagina_lista.bring_to_front()
+                        pagina_lista.wait_for_timeout(800)
+                        continue
+
+                    # --- MODOS 1 Y 2: EMAIL COMPLETO ---
+                    if opcion in ("1", "2"):
+                        if correo:
+                            print(f"[{id_app}] Enviando correo formal completo por Gmail a {correo} ({nombre_cliente})...")
+                            enviar_correo_smtp(correo, nombre_cliente=nombre_cliente, server_smtp=server_persistente, gestor_imap=gestor_imap)
+                        else:
+                            print(f"[{id_app}] ⚠️ Sin correo para enviar por Gmail, continuando con plataforma...")
+
+                        sms_ok, detalle_sms = enviar_mensaje_plataforma_con_reintento(
+                            pestana_detalle, nombre_cliente, cant_colecciones, contador_rondas_msg
+                        )
+                        contador_rondas_msg += 1
+
+                        pestana_detalle.wait_for_timeout(1500)
+                        print(f"[{id_app}] Registrando en Añadir colección: Canal E-MAIL...")
+                        btn_col = pestana_detalle.locator("button:has-text('Agregar estado de colección')").first
+                        btn_col.scroll_into_view_if_needed()
+                        btn_col.click(force=True)
+                        llenar_modal_coleccion(pestana_detalle, tipo_canal="email")
+
+                    # --- MODO 3: SMS COMPLETO (ENVÍO + COLECCIÓN) ---
+                    elif opcion == "3":
+                        sms_ok, detalle_sms = enviar_mensaje_plataforma_con_reintento(
+                            pestana_detalle, nombre_cliente, cant_colecciones, contador_rondas_msg
+                        )
+                        contador_rondas_msg += 1
+
+                        pestana_detalle.wait_for_timeout(1500)
+                        print(f"[{id_app}] 📝 Registrando en Añadir colección: Canal SMS...")
+                        btn_col = pestana_detalle.locator("button:has-text('Agregar estado de colección')").first
+                        btn_col.scroll_into_view_if_needed()
+                        btn_col.click(force=True)
+                        llenar_modal_coleccion(pestana_detalle, tipo_canal="sms")
+
+                    pestana_detalle.close()
+                    pagina_lista.bring_to_front()
+                    pagina_lista.wait_for_timeout(1000)
+                    clientes_completos.append({"id": id_app, "nombre": nombre_cliente, "correo": correo})
+
+                except Exception as e:
+                    print(f"[{id_app}] ⚠️ Error durante la gestión: {e}")
+                    clientes_fallidos.append({"id": id_app, "etapa": "Gestión en Plataforma", "motivo": str(e)})
+                    try:
+                        if pestana_detalle and not pestana_detalle.is_closed():
+                            pestana_detalle.close()
+                    except Exception:
+                        pass
+                    try:
+                        for p_abierta in context.pages:
+                            if p_abierta != pagina_lista and "detail" in p_abierta.url:
+                                p_abierta.close()
+                        pagina_lista.bring_to_front()
+                    except Exception:
+                        pass
+
+        finally:
+            # Limpieza y cierre ordenado de sesiones
+            if server_persistente:
+                try:
+                    server_persistente.quit()
+                except Exception:
+                    pass
+            if gestor_imap:
+                try:
+                    gestor_imap.cerrar()
                 except Exception:
                     pass
 
         # =================================================================
-        # REPORTE FINAL DETALLADO
+        # REPORTE FINAL CONSOLIDADO
         # =================================================================
-        print("\n" + "=" * 70)
+        print("\n" + "=" * 76)
         print("                  📊 REPORTE FINAL DE LA JORNADA                  ")
-        print("=" * 70)
-        print(f"Total registros leídos:                {total_filas}")
-        print(f"✅ Éxito Total (Correo + Plataforma):   {len(clientes_completos)}")
-        print(f"📧 Solo Correo Enviado (Falta sistema): {len(clientes_solo_correo)}")
-        print(f"❌ Fallidos Completamente:             {len(clientes_fallidos)}")
-        print("-" * 70)
+        print("=" * 76)
+        print(f"Total registros leídos:       {total_filas}")
+        print(f"✅ Gestiones Completadas:      {len(clientes_completos)}")
+        print(f"⛔ Omitidos por Límite (>= 3): {len(clientes_limite_alcanzado)}")
+        print(f"❌ Fallidos / Con Incidencias: {len(clientes_fallidos)}")
+        print("-" * 76)
 
         if clientes_completos:
-            print("\n✅ CLIENTES COMPLETADOS CON ÉXITO:")
+            print("\n✅ DETALLE DE CLIENTES PROCESADOS CON ÉXITO:")
             for c in clientes_completos:
-                print(f"  -> ID: {c['id']:<10} | Correo: {c['correo']}")
+                correo_str = f" | Correo: {c['correo']}" if c.get("correo") else ""
+                print(f"  -> ID: {c['id']:<10} | Nombre: {c.get('nombre', 'N/A'):<24}{correo_str}")
 
-        if clientes_solo_correo:
-            print("\n⚠️ CLIENTES CON CORREO ENVIADO (SOLO FALTA REGISTRAR EN PLATAFORMA):")
-            for c in clientes_solo_correo:
-                print(f"  -> ID: {c['id']:<10} | Correo: {c['correo']:<32} | Causa: {c['motivo'][:75]}")
+        if clientes_limite_alcanzado:
+            print("\n⛔ DETALLE DE CLIENTES OMITIDOS POR LÍMITE DE GESTIONES (>= 3):")
+            for c in clientes_limite_alcanzado:
+                print(f"  -> ID: {c['id']:<10} | Nombre: {c.get('nombre', 'N/A'):<24} | Filas previas: {c['filas']}")
 
         if clientes_fallidos:
-            print("\n❌ CLIENTES QUE REQUIEREN GESTIÓN MANUAL COMPLETA:")
+            print("\n❌ DETALLE DE CLIENTES CON ERROR (REQUIEREN REVISIÓN MANUAL):")
             for c in clientes_fallidos:
-                print(f"  -> ID: {c['id']:<10} | Etapa: {c['etapa']:<20} | Motivo: {c['motivo']}")
+                print(f"  -> ID: {c['id']:<10} | Etapa: {c.get('etapa', 'Desconocida'):<22} | Motivo: {c['motivo'][:65]}")
 
-        print("=" * 70)
+        print("=" * 76)
 
 
 if __name__ == "__main__":

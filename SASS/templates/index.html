@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="es" class="h-full bg-slate-950 text-slate-100">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Doxeo Cobranza Pro - SaaS Automatización</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .custom-scroll::-webkit-scrollbar { width: 6px; }
+        .custom-scroll::-webkit-scrollbar-track { background: #0f172a; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+        .custom-scroll::-webkit-scrollbar-thumb:hover { background: #475569; }
+        @keyframes pulse-slow {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.7; transform: scale(0.98); }
+        }
+        .animate-pulse-slow { animation: pulse-slow 2s infinite ease-in-out; }
+    </style>
+</head>
+<body class="h-full flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
+
+    <!-- ============================================================== -->
+    <!-- 1. MODAL DE BLOQUEO POR PESTAÑA / VENTANA DUPLICADA            -->
+    <!-- ============================================================== -->
+    <div id="duplicateTabModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4">
+        <div class="bg-slate-900 border border-amber-500/50 rounded-2xl p-6 sm:p-8 max-w-lg w-full shadow-2xl text-center">
+            <div class="w-16 h-16 bg-amber-500/10 text-amber-400 rounded-full flex items-center justify-center mx-auto mb-4 border border-amber-500/30">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+            </div>
+            <h2 class="text-2xl font-bold text-white mb-2">Pestaña Duplicada Detectada</h2>
+            <p class="text-slate-300 text-sm mb-6 leading-relaxed">
+                Ya tienes una ventana o pestaña activa operando el sistema de cobranza en este navegador. Para proteger la estabilidad de los bots y evitar bloqueos por doble sesión, solo se permite <strong class="text-amber-400">una pestaña activa a la vez</strong>.
+            </p>
+            <div class="space-y-3">
+                <button onclick="takeOverSession()" class="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+                    Tomar el control en esta pestaña
+                </button>
+                <p class="text-xs text-slate-500">Al tomar el control, la otra pestaña se pausará automáticamente.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- 2. MODAL DE LOGIN / INGRESO DE TOKEN (SI NO VIENE EN LA URL)    -->
+    <!-- ============================================================== -->
+    <div id="loginModal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-slate-950 p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl p-8 max-w-md w-full shadow-2xl">
+            <div class="flex items-center gap-3 mb-6">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-500 to-purple-600 flex items-center justify-center font-bold text-white shadow-lg">
+                    D
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold text-white">Doxeo Cobranza Pro</h1>
+                    <p class="text-xs text-slate-400">Automatización Inteligente SaaS</p>
+                </div>
+            </div>
+            <p class="text-sm text-slate-300 mb-6">Ingresa tu enlace o código de acceso de suscripción para iniciar sesión en tu equipo.</p>
+            <form id="loginForm" onsubmit="handleManualLogin(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-medium text-slate-400 uppercase tracking-wider mb-2">Token de Acceso</label>
+                    <input type="text" id="inputToken" placeholder="Ej: ABC12345" required
+                        class="w-full px-4 py-3 rounded-xl bg-slate-800/80 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 uppercase tracking-widest text-center font-mono font-bold text-lg">
+                </div>
+                <div id="loginError" class="hidden p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs text-center font-medium"></div>
+                <button type="submit" id="btnLoginSubmit" class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-semibold text-white shadow-lg shadow-indigo-600/30 transition">
+                    Acceder al Sistema
+                </button>
+            </form>
+            <div class="mt-6 pt-6 border-t border-slate-800 text-center">
+                <a href="/admin" class="text-xs text-slate-500 hover:text-slate-300 transition">¿Eres el administrador? Panel de Control →</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- 3. HEADER DE LA PLATAFORMA                                     -->
+    <!-- ============================================================== -->
+    <header class="border-b border-slate-800 bg-slate-900/60 backdrop-blur sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-500 to-purple-600 flex items-center justify-center font-black text-white shadow-md">
+                    ⚡
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="font-bold text-white text-base">Doxeo Pro</span>
+                        <span class="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">SaaS v2.0</span>
+                    </div>
+                    <span id="userEmailBadge" class="text-xs text-slate-400">Cargando sesión...</span>
+                </div>
+            </div>
+
+            <!-- Badges de Estado: Suscripción + Dispositivos + Pestaña -->
+            <div class="flex items-center gap-3">
+                <!-- Estado Suscripción -->
+                <div id="subBadge" class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span class="text-slate-400">Suscripción:</span>
+                    <strong id="subTimeText" class="text-emerald-400">Calculando...</strong>
+                </div>
+
+                <!-- Dispositivos Vinculados -->
+                <div id="deviceBadge" class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs">
+                    <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                    <span id="deviceText" class="text-slate-300">Disp. 1/1</span>
+                </div>
+
+                <!-- Botón Salir -->
+                <button onclick="cerrarSesion()" title="Cerrar Sesión" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ============================================================== -->
+    <!-- 4. CONTENIDO PRINCIPAL DEL DASHBOARD                            -->
+    <!-- ============================================================== -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 flex flex-col gap-6">
+
+        <!-- Banner de Bienvenida y Estado Rápido -->
+        <div class="bg-gradient-to-r from-indigo-900/40 via-slate-900 to-purple-900/40 border border-indigo-500/20 rounded-3xl p-6 relative overflow-hidden">
+            <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-xl sm:text-2xl font-black text-white tracking-tight">Centro de Automatización de Cobranza</h2>
+                    <p class="text-slate-300 text-xs sm:text-sm mt-1">Conéctate a la plataforma bancaria, desenmascara datos y envía notificaciones multicanal con trazabilidad.</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="px-3.5 py-2 rounded-2xl bg-slate-800/80 border border-slate-700/80 flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                        <span class="text-xs font-semibold text-slate-200" id="tabStatusText">Pestaña Principal Activa</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1">
+            
+            <!-- COLUMNA IZQUIERDA: CONFIGURACIÓN Y MODOS (5 cols) -->
+            <div class="lg:col-span-5 flex flex-col gap-5">
+                
+                <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl flex flex-col gap-5">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-bold text-white text-base flex items-center gap-2">
+                            <span class="text-indigo-400">🎯</span> Modos de Ejecución
+                        </h3>
+                        <span class="text-[11px] text-slate-400 font-mono">6 opciones integradas</span>
+                    </div>
+
+                    <!-- Lista de Modos -->
+                    <div class="space-y-3" id="modoSelectorContainer">
+                        <!-- MODO 2: RECOMENDADO -->
+                        <label class="modo-card flex items-start gap-3 p-3.5 rounded-2xl bg-indigo-950/40 border-2 border-indigo-500 cursor-pointer transition hover:bg-indigo-900/30">
+                            <input type="radio" name="modo_cobranza" value="2" checked class="mt-1 text-indigo-600 focus:ring-indigo-500">
+                            <div class="flex-1">
+                                <div class="flex items-center justify-between">
+                                    <strong class="text-sm text-white font-semibold">2. Control de Límite (Máx 3)</strong>
+                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500 text-white">RECOMENDADO</span>
+                                </div>
+                                <p class="text-xs text-slate-300 mt-1 leading-snug">Gmail + SMS interno + Colección. Omite clientes con 3 gestiones previas para no saturar.</p>
+                            </div>
+                        </label>
+
+                        <!-- MODO 1 -->
+                        <label class="modo-card flex items-start gap-3 p-3.5 rounded-2xl bg-slate-800/40 border border-slate-800 cursor-pointer transition hover:bg-slate-800/80">
+                            <input type="radio" name="modo_cobranza" value="1" class="mt-1 text-indigo-600 focus:ring-indigo-500">
+                            <div class="flex-1">
+                                <strong class="text-sm text-slate-200 font-semibold">1. Modo Normal (Email Completo)</strong>
+                                <p class="text-xs text-slate-400 mt-1 leading-snug">Envío de correo Gmail + SMS interno en plataforma + Registro en Colección sin límite diario.</p>
+                            </div>
+                        </label>
+
+                        <!-- MODO 3 -->
+                        <label class="modo-card flex items-start gap-3 p-3.5 rounded-2xl bg-slate-800/40 border border-slate-800 cursor-pointer transition hover:bg-slate-800/80">
+                            <input type="radio" name="modo_cobranza" value="3" class="mt-1 text-indigo-600 focus:ring-indigo-500">
+                            <div class="flex-1">
+                                <strong class="text-sm text-slate-200 font-semibold">3. SMS Plataforma Completo</strong>
+                                <p class="text-xs text-slate-400 mt-1 leading-snug">Envía SMS directo mediante botón de la plataforma y registra en Colección (Canal SMS).</p>
+                            </div>
+                        </label>
+
+                        <!-- MODO 4 -->
+                        <label class="modo-card flex items-start gap-3 p-3.5 rounded-2xl bg-slate-800/40 border border-slate-800 cursor-pointer transition hover:bg-slate-800/80">
+                            <input type="radio" name="modo_cobranza" value="4" class="mt-1 text-indigo-600 focus:ring-indigo-500">
+                            <div class="flex-1">
+                                <strong class="text-sm text-slate-200 font-semibold">4. Solo Correo Gmail (Ultra Rápido)</strong>
+                                <p class="text-xs text-slate-400 mt-1 leading-snug">Solo desenmascara email y envía correo vía SMTP persistente sin abrir fichas detalladas.</p>
+                            </div>
+                        </label>
+
+                        <!-- MODO 5 -->
+                        <label class="modo-card flex items-start gap-3 p-3.5 rounded-2xl bg-slate-800/40 border border-slate-800 cursor-pointer transition hover:bg-slate-800/80">
+                            <input type="radio" name="modo_cobranza" value="5" class="mt-1 text-indigo-600 focus:ring-indigo-500">
+                            <div class="flex-1">
+                                <strong class="text-sm text-slate-200 font-semibold">5. Solo SMS Directo a Todos</strong>
+                                <p class="text-xs text-slate-400 mt-1 leading-snug">Envía SMS a toda la lista sin verificar límites ni tocar el registro de Colección.</p>
+                            </div>
+                        </label>
+
+                        <!-- MODO 6 -->
+                        <label class="modo-card flex items-start gap-3 p-3.5 rounded-2xl bg-slate-800/40 border border-slate-800 cursor-pointer transition hover:bg-slate-800/80">
+                            <input type="radio" name="modo_cobranza" value="6" class="mt-1 text-indigo-600 focus:ring-indigo-500">
+                            <div class="flex-1">
+                                <strong class="text-sm text-slate-200 font-semibold">6. Personalizado con Captura de Costo</strong>
+                                <p class="text-xs text-slate-400 mt-1 leading-snug">Toma captura del saldo/costo del contrato e incrusta la imagen en un correo HTML elegante.</p>
+                            </div>
+                        </label>
+                    </div>
+
+                    <!-- Opciones de Ejecución -->
+                    <div class="pt-4 border-t border-slate-800 space-y-4">
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-400 mb-1">Máx. Clientes</label>
+                                <input type="number" id="inputMaxClientes" value="50" min="1" max="500"
+                                    class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-400 mb-1">Navegador</label>
+                                <select id="selectBrowserMode" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <option value="cdp">Conectar a Chrome/Brave (CDP)</option>
+                                    <option value="headless">Navegador Servidor (Headless)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Botones de Acción -->
+                        <div class="flex items-center gap-3">
+                            <button id="btnIniciar" onclick="iniciarProceso()" class="flex-1 py-3.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-sm shadow-lg shadow-indigo-600/30 transition flex items-center justify-center gap-2">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                Iniciar Automatización
+                            </button>
+                            <button id="btnDetener" onclick="detenerProceso()" disabled class="py-3.5 px-4 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 font-semibold text-sm border border-rose-500/30 transition disabled:opacity-40 disabled:cursor-not-allowed">
+                                ⏹️ Detener
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- COLUMNA DERECHA: CONSOLA EN VIVO Y MÉTRICAS (7 cols) -->
+            <div class="lg:col-span-7 flex flex-col gap-5">
+
+                <!-- Tarjetas de Estadísticas en Vivo -->
+                <div class="grid grid-cols-4 gap-3">
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 text-center">
+                        <span class="text-[11px] font-semibold text-slate-400 uppercase">Leídos</span>
+                        <div class="text-2xl font-black text-white mt-1" id="statLeidos">0</div>
+                    </div>
+                    <div class="bg-slate-900 border border-emerald-500/20 rounded-2xl p-4 text-center bg-emerald-950/10">
+                        <span class="text-[11px] font-semibold text-emerald-400 uppercase">Éxitos</span>
+                        <div class="text-2xl font-black text-emerald-400 mt-1" id="statExitos">0</div>
+                    </div>
+                    <div class="bg-slate-900 border border-amber-500/20 rounded-2xl p-4 text-center bg-amber-950/10">
+                        <span class="text-[11px] font-semibold text-amber-400 uppercase">Omitidos</span>
+                        <div class="text-2xl font-black text-amber-400 mt-1" id="statOmitidos">0</div>
+                    </div>
+                    <div class="bg-slate-900 border border-rose-500/20 rounded-2xl p-4 text-center bg-rose-950/10">
+                        <span class="text-[11px] font-semibold text-rose-400 uppercase">Fallidos</span>
+                        <div class="text-2xl font-black text-rose-400 mt-1" id="statFallidos">0</div>
+                    </div>
+                </div>
+
+                <!-- Consola / Terminal de Streaming en Vivo -->
+                <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl flex-1 flex flex-col">
+                    <div class="flex items-center justify-between pb-3 border-b border-slate-800 mb-3">
+                        <div class="flex items-center gap-2">
+                            <span class="w-3 h-3 rounded-full bg-emerald-500 animate-pulse"></span>
+                            <span class="font-mono text-xs font-semibold text-slate-300">Terminal en Vivo</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="limpiarConsola()" class="text-xs text-slate-500 hover:text-slate-300 px-2 py-1 rounded bg-slate-800 transition">Limpiar</button>
+                            <button onclick="copiarConsola()" class="text-xs text-slate-500 hover:text-slate-300 px-2 py-1 rounded bg-slate-800 transition">Copiar</button>
+                        </div>
+                    </div>
+
+                    <!-- Ventana de Logs -->
+                    <div id="terminalOutput" class="custom-scroll flex-1 h-96 min-h-[360px] max-h-[500px] overflow-y-auto bg-slate-950/90 rounded-2xl p-4 font-mono text-xs space-y-1.5 border border-slate-800/80">
+                        <div class="text-slate-500 italic">// Esperando inicio de automatización...</div>
+                        <div class="text-slate-500 italic">// Selecciona un modo a la izquierda y presiona "Iniciar Automatización".</div>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- ============================================================== -->
+    <!-- SCRIPT DE CONTROL SAAS, CROSS-TAB Y COMUNICACIÓN               -->
+    <!-- ============================================================== -->
+    <script>
+        // 1. Identificadores únicos
+        let currentUser = null;
+        let token = new URLSearchParams(window.location.search).get('token') || localStorage.getItem('doxeo_token');
+        
+        // Device ID persistente en el dispositivo
+        let deviceId = localStorage.getItem('doxeo_device_id');
+        if (!deviceId) {
+            deviceId = 'dev_' + crypto.randomUUID().substring(0, 12);
+            localStorage.setItem('doxeo_device_id', deviceId);
+        }
+
+        // Tab ID único para esta pestaña específica
+        let tabId = sessionStorage.getItem('doxeo_tab_id');
+        if (!tabId) {
+            tabId = 'tab_' + crypto.randomUUID().substring(0, 8);
+            sessionStorage.setItem('doxeo_tab_id', tabId);
+        }
+
+        // 2. BroadcastChannel para DETECCIÓN DE PESTAÑAS ABIERTAS
+        const tabChannel = new BroadcastChannel('doxeo_cross_tab_monitor');
+        let isTabActive = true;
+
+        function checkDuplicateTabs() {
+            // Anunciarse a otras pestañas
+            tabChannel.postMessage({
+                type: 'PING_ACTIVE_TAB',
+                tabId: tabId,
+                token: token
+            });
+        }
+
+        tabChannel.onmessage = (event) => {
+            const data = event.data;
+            if (!data) return;
+
+            // Si otra pestaña pregunta si hay alguien activo y nosotros estamos activos
+            if (data.type === 'PING_ACTIVE_TAB' && data.tabId !== tabId && isTabActive) {
+                tabChannel.postMessage({
+                    type: 'I_AM_ACTIVE',
+                    tabId: tabId
+                });
+            }
+
+            // Si otra pestaña ya está activa, esta pestaña debe pausarse
+            if (data.type === 'I_AM_ACTIVE' && data.tabId !== tabId) {
+                activarBloqueoPestana();
+            }
+
+            // Si otra pestaña nos pide ceder el control
+            if (data.type === 'FORCE_TAKEOVER' && data.newTabId !== tabId) {
+                activarBloqueoPestana();
+            }
+
+            // Si la otra pestaña se cerró
+            if (data.type === 'TAB_CLOSED' && data.tabId !== tabId) {
+                desactivarBloqueoPestana();
+            }
+        };
+
+        function activarBloqueoPestana() {
+            isTabActive = false;
+            document.getElementById('duplicateTabModal').classList.remove('hidden');
+            document.getElementById('tabStatusText').textContent = 'Pestaña Pausada (Duplicada)';
+            document.getElementById('tabStatusText').className = 'text-xs font-semibold text-amber-400';
+        }
+
+        function desactivarBloqueoPestana() {
+            isTabActive = true;
+            document.getElementById('duplicateTabModal').classList.add('hidden');
+            document.getElementById('tabStatusText').textContent = 'Pestaña Principal Activa';
+            document.getElementById('tabStatusText').className = 'text-xs font-semibold text-slate-200';
+        }
+
+        function takeOverSession() {
+            tabChannel.postMessage({
+                type: 'FORCE_TAKEOVER',
+                newTabId: tabId
+            });
+            desactivarBloqueoPestana();
+        }
+
+        window.addEventListener('beforeunload', () => {
+            if (isTabActive) {
+                tabChannel.postMessage({ type: 'TAB_CLOSED', tabId: tabId });
+            }
+        });
+
+        // 3. Validación y Autenticación de Acceso
+        async function validarSesion() {
+            if (!token) {
+                document.getElementById('loginModal').classList.remove('hidden');
+                return;
+            }
+
+            const deviceName = `${navigator.userAgentData?.platform || navigator.platform || 'PC'} (${navigator.userAgent.includes('Chrome') ? 'Chrome/Chromium' : 'Navegador'})`;
+
+            try {
+                const res = await fetch('/api/auth/validate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        token: token,
+                        device_id: deviceId,
+                        device_name: deviceName
+                    })
+                });
+
+                const data = await res.json();
+                if (data.valid) {
+                    currentUser = data.user;
+                    localStorage.setItem('doxeo_token', token);
+                    document.getElementById('loginModal').classList.add('hidden');
+                    actualizarUIConUsuario(currentUser);
+
+                    // Iniciar Heartbeat cada 15 segundos
+                    setInterval(enviarHeartbeat, 15000);
+                    // Comprobar pestañas duplicadas
+                    checkDuplicateTabs();
+                } else {
+                    document.getElementById('loginModal').classList.remove('hidden');
+                    const errBox = document.getElementById('loginError');
+                    errBox.textContent = data.message || 'Token no válido';
+                    errBox.classList.remove('hidden');
+                }
+            } catch (err) {
+                console.error("Error validando sesión:", err);
+            }
+        }
+
+        function actualizarUIConUsuario(user) {
+            document.getElementById('userEmailBadge').textContent = user.email_cliente;
+            document.getElementById('subBadge').classList.remove('hidden');
+            document.getElementById('deviceBadge').classList.remove('hidden');
+            
+            const tiempo = user.tiempo_restante;
+            document.getElementById('subTimeText').textContent = tiempo ? tiempo.texto : 'Activo';
+
+            const activos = user.dispositivos_activos || 1;
+            const limite = user.limite_dispositivos || 1;
+            document.getElementById('deviceText').textContent = `Disp. ${activos}/${limite}`;
+        }
+
+        async function enviarHeartbeat() {
+            if (!currentUser || !token || !isTabActive) return;
+            try {
+                await fetch('/api/auth/heartbeat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        user_id: currentUser.id,
+                        device_id: deviceId
+                    })
+                });
+            } catch (e) {}
+        }
+
+        async function handleManualLogin(e) {
+            e.preventDefault();
+            const val = document.getElementById('inputToken').value.trim();
+            if (!val) return;
+            token = val;
+            await validarSesion();
+        }
+
+        function cerrarSesion() {
+            if (confirm("¿Deseas cerrar tu sesión en este equipo?")) {
+                localStorage.removeItem('doxeo_token');
+                window.location.href = '/';
+            }
+        }
+
+        // 4. Selector visual de tarjetas de modo
+        document.querySelectorAll('input[name="modo_cobranza"]').forEach(radio => {
+            radio.addEventListener('change', (e) => {
+                document.querySelectorAll('.modo-card').forEach(card => {
+                    card.classList.remove('border-indigo-500', 'bg-indigo-950/40');
+                    card.classList.add('border-slate-800', 'bg-slate-800/40');
+                });
+                const card = e.target.closest('.modo-card');
+                if (card) {
+                    card.classList.add('border-indigo-500', 'bg-indigo-950/40');
+                    card.classList.remove('border-slate-800', 'bg-slate-800/40');
+                }
+            });
+        });
+
+        // 5. Automatización de Cobranza (Ejecución y Logs en Vivo)
+        let activeEventSource = null;
+
+        async function iniciarProceso() {
+            if (!currentUser) return;
+            const modoSeleccionado = document.querySelector('input[name="modo_cobranza"]:checked').value;
+            const maxClientes = parseInt(document.getElementById('inputMaxClientes').value) || 50;
+            const browserMode = document.getElementById('selectBrowserMode').value;
+
+            document.getElementById('btnIniciar').disabled = true;
+            document.getElementById('btnIniciar').classList.add('opacity-50');
+            document.getElementById('btnDetener').disabled = false;
+
+            agregarLog("INFO", `Iniciando proceso en Modo ${modoSeleccionado}...`);
+
+            try {
+                const res = await fetch('/api/automation/start', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        token: token,
+                        modo: modoSeleccionado,
+                        max_clientes: maxClientes,
+                        browser_mode: browserMode
+                    })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    conectarStreamLogs(data.execution_id);
+                } else {
+                    agregarLog("ERROR", data.message || "Error al iniciar proceso");
+                    restaurarBotones();
+                }
+            } catch (err) {
+                agregarLog("ERROR", "Error conectando al backend: " + err);
+                restaurarBotones();
+            }
+        }
+
+        async function detenerProceso() {
+            try {
+                await fetch('/api/automation/stop', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ token: token })
+                });
+                agregarLog("WARNING", "Petición de detención enviada.");
+            } catch (e) {}
+        }
+
+        function conectarStreamLogs(executionId) {
+            if (activeEventSource) {
+                activeEventSource.close();
+            }
+
+            activeEventSource = new EventSource(`/api/automation/stream/${executionId}`);
+            
+            activeEventSource.onmessage = (event) => {
+                const item = JSON.parse(event.data);
+                if (item.type === 'log') {
+                    agregarLog(item.nivel, item.mensaje, item.cliente_id);
+                } else if (item.type === 'stats') {
+                    document.getElementById('statLeidos').textContent = item.total_leidos || 0;
+                    document.getElementById('statExitos').textContent = item.exitosos || 0;
+                    document.getElementById('statOmitidos').textContent = item.omitidos || 0;
+                    document.getElementById('statFallidos').textContent = item.fallidos || 0;
+                } else if (item.type === 'done') {
+                    activeEventSource.close();
+                    restaurarBotones();
+                    agregarLog("SUCCESS", "Proceso finalizado con éxito.");
+                }
+            };
+
+            activeEventSource.onerror = () => {
+                activeEventSource.close();
+                restaurarBotones();
+            };
+        }
+
+        function restaurarBotones() {
+            document.getElementById('btnIniciar').disabled = false;
+            document.getElementById('btnIniciar').classList.remove('opacity-50');
+            document.getElementById('btnDetener').disabled = true;
+        }
+
+        function agregarLog(nivel, mensaje, clienteId = null) {
+            const term = document.getElementById('terminalOutput');
+            const row = document.createElement('div');
+            row.className = 'flex items-start gap-2 leading-tight';
+
+            let badgeClass = 'bg-slate-800 text-slate-300';
+            if (nivel === 'SUCCESS') badgeClass = 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+            if (nivel === 'WARNING') badgeClass = 'bg-amber-500/20 text-amber-400 border border-amber-500/30';
+            if (nivel === 'ERROR') badgeClass = 'bg-rose-500/20 text-rose-400 border border-rose-500/30';
+
+            const hora = new Date().toLocaleTimeString();
+            let idStr = clienteId ? `<span class="text-indigo-400 font-bold">[ID:${clienteId}]</span> ` : '';
+
+            row.innerHTML = `
+                <span class="text-slate-600 select-none">${hora}</span>
+                <span class="px-1.5 py-0.2 rounded text-[10px] font-semibold uppercase ${badgeClass}">${nivel}</span>
+                <span class="text-slate-200">${idStr}${mensaje}</span>
+            `;
+
+            term.appendChild(row);
+            term.scrollTop = term.scrollHeight;
+        }
+
+        function limpiarConsola() {
+            document.getElementById('terminalOutput').innerHTML = '';
+        }
+
+        function copiarConsola() {
+            const texto = document.getElementById('terminalOutput').innerText;
+            navigator.clipboard.writeText(texto);
+            alert("Logs copiados al portapapeles.");
+        }
+
+        // Inicializar
+        validarSesion();
+    </script>
+</body>
+</html>

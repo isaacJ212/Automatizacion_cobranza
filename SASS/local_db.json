@@ -1,0 +1,95 @@
+{
+  "usuarios": [
+    {
+      "id": "5fa336a4-f2dc-4c0b-8cb4-a80da58392cd",
+      "email_cliente": "demo@doxeo.app",
+      "token": "DEMO2026",
+      "fecha_creacion": "2026-11-11T16:53:29.137423+00:00",
+      "fecha_expiracion": "2026-12-11T16:53:29.137423+00:00",
+      "limite_dispositivos": 2,
+      "activo": true,
+      "ultimo_acceso": "2026-11-11T16:54:13.891398+00:00",
+      "notas": "Usuario demo inicial",
+      "tiempo_restante": {
+        "expirado": false,
+        "segundos_restantes": 2591955,
+        "dias_restantes": 29,
+        "horas_restantes": 23,
+        "minutos_restantes": 59,
+        "texto": "29d 23h restantes"
+      }
+    },
+    {
+      "email_cliente": "test@cliente.com",
+      "token": "8390C88C",
+      "fecha_creacion": "2026-11-11T16:53:29.137382+00:00",
+      "fecha_expiracion": "2026-11-26T16:53:29.137382+00:00",
+      "limite_dispositivos": 2,
+      "activo": true,
+      "notas": "Test 15 dias",
+      "id": "7a0d830b-386e-4b49-9dd8-41aaabdadee3",
+      "tiempo_restante": {
+        "expirado": false,
+        "segundos_restantes": 1295999,
+        "dias_restantes": 14,
+        "horas_restantes": 23,
+        "minutos_restantes": 59,
+        "texto": "14d 23h restantes"
+      },
+      "ultimo_acceso": "2026-11-11T16:53:29.140734+00:00"
+    },
+    {
+      "email_cliente": "empresa_xyz@gmail.com",
+      "token": "C7256228",
+      "fecha_creacion": "2026-11-11T16:54:03.049179+00:00",
+      "fecha_expiracion": "2026-12-11T16:54:03.049179+00:00",
+      "limite_dispositivos": 1,
+      "activo": true,
+      "notas": "Cliente Corporativo",
+      "id": "7d46fd83-6df1-4f73-9c04-62f5e1985575",
+      "tiempo_restante": {
+        "expirado": false,
+        "segundos_restantes": 2591999,
+        "dias_restantes": 29,
+        "horas_restantes": 23,
+        "minutos_restantes": 59,
+        "texto": "29d 23h restantes"
+      },
+      "ultimo_acceso": "2026-11-11T16:54:03.054204+00:00"
+    }
+  ],
+  "dispositivos": [
+    {
+      "id": "3d6d8866-c837-4ab7-974e-eb5f99d91df9",
+      "usuario_id": "7a0d830b-386e-4b49-9dd8-41aaabdadee3",
+      "device_id": "dev_nuevo_pc",
+      "device_name": "Navegador Web",
+      "ip_address": "127.0.0.1",
+      "conectado": true,
+      "ultima_actividad": "2026-11-11T16:53:29.140734+00:00",
+      "fecha_vinculacion": "2026-11-11T16:53:29.140734+00:00"
+    },
+    {
+      "id": "da681236-7e41-4493-959e-e556adf51c48",
+      "usuario_id": "7d46fd83-6df1-4f73-9c04-62f5e1985575",
+      "device_id": "device_test_100",
+      "device_name": "Chrome Linux",
+      "ip_address": "testclient",
+      "conectado": true,
+      "ultima_actividad": "2026-11-11T16:54:03.054204+00:00",
+      "fecha_vinculacion": "2026-11-11T16:54:03.054204+00:00"
+    },
+    {
+      "id": "9430b9e7-8289-4781-a547-b21caaac91c3",
+      "usuario_id": "5fa336a4-f2dc-4c0b-8cb4-a80da58392cd",
+      "device_id": "check_only",
+      "device_name": "Navegador Web",
+      "ip_address": "127.0.0.1",
+      "conectado": true,
+      "ultima_actividad": "2026-11-11T16:54:13.891398+00:00",
+      "fecha_vinculacion": "2026-11-11T16:54:13.891398+00:00"
+    }
+  ],
+  "ejecuciones": [],
+  "logs": []
+}

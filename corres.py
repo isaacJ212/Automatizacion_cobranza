@@ -12,13 +12,13 @@ EMAIL_REMITENTE = "isaac290906@gmail.com"
 PASSWORD_APP = "qptqermjkbfyflme"  # Tu contraseña de aplicación de 16 letras
 
 # Asunto y Mensaje exactos solicitados
-ASUNTO = "🚨 AVISO DE COBRANÇA 🚨"
+ASUNTO = "📌 NOTIFICAÇÃO DE DÉBITO - REGULARIZE SUA SITUAÇÃO 📌"
 MENSAJE = (
-    "🚨 AVISO DE COBRANÇA 🚨\n"
-    "Prezado(a) cliente, bom dia. Suas pendências continuam em aberto. "
-    "Solicitamos que entre em contato para regularizar sua situação. "
-    "A ausência de retorno poderá resultar em medidas cabíveis. "
-    "⚠️ Evite o agravamento. Negocie hoje mesmo."
+    "📌 NOTIFICAÇÃO DE DÉBITO 📌\n"
+    "Prezado(a) cliente, bom dia. Constatamos que sua conta ainda possui pendências. "
+    "Pedimos a gentileza de nos contatar para encontrarmos uma solução. "
+    "O não retorno poderá dar início a trâmites legais. "
+    "💬 Regularize sua situação hoje mesmo."
 )
 
 
