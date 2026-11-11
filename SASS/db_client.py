@@ -2,12 +2,47 @@ import os
 import uuid
 import json
 import logging
+import random
+import re
+import urllib.parse
 from datetime import datetime, timezone, timedelta
 from typing import Optional, Tuple, Dict, Any, List
 
 import config
 
 logger = logging.getLogger("db_client")
+
+# Valores por defecto para permisos y plantillas
+DEFAULT_PERMISOS = {
+    "modos_habilitados": ["1", "2", "3", "4", "5", "6", "7"],
+    "puede_editar_plantillas": True,
+    "modo_ejecucion": "ambos"  # "ambos", "headless", "cdp"
+}
+
+DEFAULT_PLANTILLAS_GLOBALES = {
+    "asuntos_email": [
+        "{NOTIFICAÇÃO ADMINISTRATIVA|AVISO IMPORTANTE|COMUNICADO FORMAL} - {nome}: {Bloqueio de cadastro e encargos|Atualização de contrato pendente|Regularização imediata}",
+        "{NOTIFICAÇÃO EXTRAJUDICIAL|AVISO DE PENDÊNCIA}: Regularização de débito contratual - {nome}",
+        "Aviso de liquidação amigável via Pix: Contrato de {nome}",
+        "PROPOSTA DE ACORDO FINANCEIRO - {nome}: Evite encargos adicionais e protesto",
+        "Última oportunidade de quitação com desconto especial - {nome}"
+    ],
+    "cuerpos_email": [
+        "{Prezado(a)|Estimado(a)|Olá} {nome},\n\n{Verificamos|Constatamos|Identificamos} em nosso sistema que a pendência financeira referente ao seu contrato permanece {sem regularização|em aberto|pendente de quitação}, gerando a incidência diária de juros moratórios e atualização contínua do saldo devedor.\n\n{Informamos|Ressaltamos|Alertamos} que, na ausência de retorno formal no dia de hoje, o seu cadastro poderá ser submetido a bloqueio administrativo integral, com a suspensão de quaisquer novas solicitações de crédito e o encaminhamento do processo aos órgãos de proteção ao crédito e protesto.\n\nAinda é possível liquidar o débito sem a aplicação de custas adicionais de cobrança externa, desde que haja manifestação tempestiva respondendo a este comunicado.\n\nSolicitamos o envio imediato do comprovante ou que responda a esta mensagem para obter a chave Pix de quitação ainda no expediente de hoje.\n\nAtenciosamente,\nCentral de Regularização e Recuperação de Crédito",
+        "{Olá|Prezado(a)} {nome},\n\nEntramos em contato para {apresentar uma oportunidade exclusiva|oferecer condições facilitadas} de regularização do seu contrato pendente.\n\nEvite medidas administrativas e a inclusão de seu nome nos cadastros de inadimplência. Responda imediatamente a este e-mail para receber sua chave Pix com desconto especial e cancelamento dos juros acumulados.\n\nAguardamos seu retorno para concluir a baixa no sistema hoje mesmo.\n\nDepartamento Financeiro",
+        "NOTIFICAÇÃO DE REGULARIZAÇÃO - REF: CONTRATO DE {nome}\n\n{Prezado(a) cliente|Senhor(a) {nome}},\n\nConstatamos a ausência de baixa financeira em seu contrato até a presente data. Solicitamos a regularização em até 24 horas para evitar a transferência de sua ficha aos órgãos de proteção ao crédito.\n\nPara liquidar via Pix sem acréscimo de despesas jurídicas, responda a esta notificação solicitando a chave Pix de quitação imediata.\n\nAtenciosamente,\nAssessoria de Cobrança e Gestão de Ativos"
+    ],
+    "mensajes_sms": [
+        "{AVISO|NOTIFICAÇÃO} {nome}: Consta pendência em seu contrato. Regularize hoje via Pix sem taxas extras. Responda para receber sua chave Pix.",
+        "{URGENTE|ATENÇÃO} {nome}: Evite restrições e bloqueio no cadastro quitando seu contrato pendente hoje via Pix. Responda para solicitar a chave Pix.",
+        "PROPOSTA {nome}: Condições especiais para quitação do seu contrato via Pix hoje. Responda esta mensagem para atendimento imediato."
+    ],
+    "mensajes_whatsapp": [
+        "Olá {nome}! {Identificamos|Constatamos} uma pendência financeira em seu contrato. Para liquidar hoje via Pix com {desconto especial|condições facilitadas} e suspender bloqueios, responda esta mensagem para receber a chave Pix.",
+        "{Prezado(a)|Olá} {nome}, aviso importante referente ao seu contrato pendente. Regularize hoje com taxa zero e quitação imediata via Pix. Aguardo sua confirmação por aqui!",
+        "AVISO DE REGULARIZAÇÃO {nome}: Evite encargos adicionais e protesto em cartório efetuando a quitação do seu contrato hoje via Pix. Responda para emitir sua chave de desconto."
+    ]
+}
 
 # Intentar inicializar cliente de Supabase
 supabase_client = None
@@ -23,36 +58,53 @@ if config.SUPABASE_URL and config.SUPABASE_KEY and config.SUPABASE_URL != "TU_UR
 LOCAL_DB_FILE = os.path.join(config.BASE_DIR, "local_db.json")
 
 def _cargar_db_local() -> dict:
+    data = None
     if os.path.exists(LOCAL_DB_FILE):
         try:
             with open(LOCAL_DB_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
+                data = json.load(f)
         except Exception:
             pass
     
-    # Crear estructura inicial con un usuario de prueba
-    ahora = datetime.now(timezone.utc)
-    exp = ahora + timedelta(days=30)
-    db_inicial = {
-        "usuarios": [
-            {
-                "id": str(uuid.uuid4()),
-                "email_cliente": "demo@doxeo.app",
-                "token": "DEMO2026",
-                "fecha_creacion": ahora.isoformat(),
-                "fecha_expiracion": exp.isoformat(),
-                "limite_dispositivos": 2,
-                "activo": True,
-                "ultimo_acceso": ahora.isoformat(),
-                "notas": "Usuario demo inicial"
-            }
-        ],
-        "dispositivos": [],
-        "ejecuciones": [],
-        "logs": []
-    }
-    _guardar_db_local(db_inicial)
-    return db_inicial
+    if not data:
+        # Crear estructura inicial con un usuario de prueba
+        ahora = datetime.now(timezone.utc)
+        exp = ahora + timedelta(days=30)
+        data = {
+            "usuarios": [
+                {
+                    "id": str(uuid.uuid4()),
+                    "email_cliente": "demo@doxeo.app",
+                    "token": "DEMO2026",
+                    "fecha_creacion": ahora.isoformat(),
+                    "fecha_expiracion": exp.isoformat(),
+                    "limite_dispositivos": 2,
+                    "activo": True,
+                    "ultimo_acceso": ahora.isoformat(),
+                    "notas": "Usuario demo inicial"
+                }
+            ],
+            "dispositivos": [],
+            "ejecuciones": [],
+            "logs": []
+        }
+
+    # Asegurar llaves de plantillas y permisos por compatibilidad
+    if "plantillas_globales" not in data or not data["plantillas_globales"]:
+        data["plantillas_globales"] = dict(DEFAULT_PLANTILLAS_GLOBALES)
+
+    modificado = False
+    for u in data.get("usuarios", []):
+        if "permisos" not in u:
+            u["permisos"] = dict(DEFAULT_PERMISOS)
+            modificado = True
+        if "plantillas_custom" not in u:
+            u["plantillas_custom"] = {"asuntos_email": [], "cuerpos_email": [], "mensajes_sms": []}
+            modificado = True
+
+    if modificado or not os.path.exists(LOCAL_DB_FILE):
+        _guardar_db_local(data)
+    return data
 
 def _guardar_db_local(data: dict):
     with open(LOCAL_DB_FILE, "w", encoding="utf-8") as f:
@@ -171,6 +223,7 @@ def validar_acceso_token(token: str, device_id: str, device_name: str = "Navegad
                 "ultimo_acceso": ahora_iso
             }).eq("id", user["id"]).execute()
             
+            user["permisos"] = user.get("permisos") or dict(DEFAULT_PERMISOS)
             user["dispositivos_activos"] = len(dispositivos) if disp_existente else len(dispositivos) + 1
             return True, user, ""
             
@@ -216,6 +269,7 @@ def validar_acceso_token(token: str, device_id: str, device_name: str = "Navegad
         }
         data["dispositivos"].append(nuevo_d)
         
+    user["permisos"] = user.get("permisos") or dict(DEFAULT_PERMISOS)
     user["ultimo_acceso"] = ahora_iso
     _guardar_db_local(data)
     user["dispositivos_activos"] = len(dispositivos_usuario) if disp_existente else len(dispositivos_usuario) + 1
@@ -288,7 +342,9 @@ def crear_nuevo_acceso(email_cliente: str, dias_validez: int = 30, limite_dispos
         "fecha_expiracion": exp.isoformat(),
         "limite_dispositivos": limite_dispositivos,
         "activo": True,
-        "notas": notas.strip()
+        "notas": notas.strip(),
+        "permisos": dict(DEFAULT_PERMISOS),
+        "plantillas_custom": {"asuntos_email": [], "cuerpos_email": [], "mensajes_sms": []}
     }
     
     if supabase_client:
@@ -340,6 +396,7 @@ def obtener_todos_usuarios_admin() -> List[dict]:
                         if (ahora - act_dt).total_seconds() <= 45:
                             disps_online += 1
                             
+                u["permisos"] = u.get("permisos") or dict(DEFAULT_PERMISOS)
                 u["tiempo_restante"] = t_info
                 u["total_dispositivos"] = len(disps_u)
                 u["dispositivos_online"] = disps_online
@@ -369,6 +426,7 @@ def obtener_todos_usuarios_admin() -> List[dict]:
                     disps_online += 1
                     
         u_copy = dict(u)
+        u_copy["permisos"] = u.get("permisos") or dict(DEFAULT_PERMISOS)
         u_copy["tiempo_restante"] = t_info
         u_copy["total_dispositivos"] = len(disps_u)
         u_copy["dispositivos_online"] = disps_online
@@ -472,4 +530,234 @@ def eliminar_usuario_acceso(user_id: str) -> bool:
     data["dispositivos"] = [d for d in data["dispositivos"] if d.get("usuario_id") != user_id]
     _guardar_db_local(data)
     return True
+
+
+# =====================================================================
+# MOTOR DE PLANTILLAS, ROTACIÓN DIARIA Y ANTI-SPAM (SPINTAX)
+# =====================================================================
+
+def procesar_spintax(texto: str) -> str:
+    """
+    Resuelve bloques de Spintax en formato {opcion1|opcion2|opcion3} de forma recursiva.
+    Garantiza variaciones aleatorias infinitas en cada mensaje para evitar spam.
+    """
+    if not texto:
+        return ""
+    patron = re.compile(r"\{([^{}]*\|[^{}]*)\}")
+    limite = 25
+    while limite > 0:
+        match = patron.search(texto)
+        if not match:
+            break
+        opciones = match.group(1).split("|")
+        elegida = random.choice(opciones)
+        texto = texto[:match.start()] + elegida + texto[match.end():]
+        limite -= 1
+    return texto
+
+
+def obtener_plantilla_diaria(lista_plantillas: list, offset: int = 0) -> Tuple[str, int]:
+    """
+    Selecciona una plantilla del listado según el día calendario (día del año).
+    Permite rotación automática diaria para que cada día se envíen mensajes diferentes.
+    """
+    if not lista_plantillas:
+        return "", 0
+    dia_del_año = datetime.now(timezone.utc).timetuple().tm_yday
+    indice = (dia_del_año + offset) % len(lista_plantillas)
+    return lista_plantillas[indice], indice
+
+
+def obtener_plantillas(user_id: Optional[str] = None) -> dict:
+    """
+    Retorna el repositorio de plantillas:
+    - Plantillas globales del administrador
+    - Plantillas personalizadas del usuario (si existen)
+    - Plantillas activas combinadas listas para usar hoy
+    """
+    data = _cargar_db_local()
+    globales = data.get("plantillas_globales") or dict(DEFAULT_PLANTILLAS_GLOBALES)
+    
+    usuario_plantillas = {"asuntos_email": [], "cuerpos_email": [], "mensajes_sms": []}
+    permisos = dict(DEFAULT_PERMISOS)
+    
+    if user_id:
+        user = next((u for u in data.get("usuarios", []) if u["id"] == user_id), None)
+        if user:
+            usuario_plantillas = user.get("plantillas_custom") or usuario_plantillas
+            permisos = user.get("permisos") or permisos
+
+    # Calcular índices activos del día
+    dia_del_año = datetime.now(timezone.utc).timetuple().tm_yday
+    
+    # Determinar cuáles se usarán en ejecución: Si el usuario tiene personalizadas y permiso, se usan esas o se combinan
+    asuntos_activos = usuario_plantillas.get("asuntos_email") or globales.get("asuntos_email", [])
+    cuerpos_activos = usuario_plantillas.get("cuerpos_email") or globales.get("cuerpos_email", [])
+    sms_activos = usuario_plantillas.get("mensajes_sms") or globales.get("mensajes_sms", [])
+
+    idx_asunto = (dia_del_año % len(asuntos_activos)) if asuntos_activos else 0
+    idx_cuerpo = (dia_del_año % len(cuerpos_activos)) if cuerpos_activos else 0
+    idx_sms = (dia_del_año % len(sms_activos)) if sms_activos else 0
+
+    return {
+        "globales": globales,
+        "usuario": usuario_plantillas,
+        "permisos": permisos,
+        "asuntos_activos": asuntos_activos,
+        "cuerpos_activos": cuerpos_activos,
+        "sms_activos": sms_activos,
+        "dia_año": dia_del_año,
+        "indices_hoy": {
+            "asunto": idx_asunto,
+            "cuerpo": idx_cuerpo,
+            "sms": idx_sms
+        }
+    }
+
+
+def guardar_plantillas_globales(plantillas: dict) -> bool:
+    """Guarda las plantillas globales administradas por el superadmin"""
+    data = _cargar_db_local()
+    data["plantillas_globales"] = plantillas
+    _guardar_db_local(data)
+    return True
+
+
+def guardar_plantillas_usuario(user_id: str, plantillas: dict) -> bool:
+    """Guarda las plantillas personalizadas de un usuario específico"""
+    data = _cargar_db_local()
+    for u in data.get("usuarios", []):
+        if u["id"] == user_id:
+            u["plantillas_custom"] = plantillas
+            _guardar_db_local(data)
+            return True
+    return False
+
+
+def agregar_plantilla(tipo: str, contenido: str, user_id: Optional[str] = None) -> bool:
+    """
+    Agrega una nueva plantilla a una categoría ('asuntos_email', 'cuerpos_email', 'mensajes_sms').
+    Si user_id es None, se agrega a las plantillas globales del admin.
+    """
+    contenido = contenido.strip()
+    if not contenido:
+        return False
+        
+    data = _cargar_db_local()
+    if user_id:
+        for u in data.get("usuarios", []):
+            if u["id"] == user_id:
+                if "plantillas_custom" not in u:
+                    u["plantillas_custom"] = {"asuntos_email": [], "cuerpos_email": [], "mensajes_sms": []}
+                if tipo in u["plantillas_custom"]:
+                    u["plantillas_custom"][tipo].append(contenido)
+                    _guardar_db_local(data)
+                    return True
+        return False
+    else:
+        if "plantillas_globales" not in data:
+            data["plantillas_globales"] = dict(DEFAULT_PLANTILLAS_GLOBALES)
+        if tipo in data["plantillas_globales"]:
+            data["plantillas_globales"][tipo].append(contenido)
+            _guardar_db_local(data)
+            return True
+        return False
+
+
+def eliminar_plantilla(tipo: str, indice: int, user_id: Optional[str] = None) -> bool:
+    """Elimina una plantilla por su índice"""
+    data = _cargar_db_local()
+    if user_id:
+        for u in data.get("usuarios", []):
+            if u["id"] == user_id:
+                custom = u.get("plantillas_custom", {})
+                if tipo in custom and 0 <= indice < len(custom[tipo]):
+                    custom[tipo].pop(indice)
+                    _guardar_db_local(data)
+                    return True
+        return False
+    else:
+        globales = data.get("plantillas_globales", {})
+        if tipo in globales and 0 <= indice < len(globales[tipo]):
+            globales[tipo].pop(indice)
+            _guardar_db_local(data)
+            return True
+        return False
+
+
+def actualizar_permisos_usuario(user_id: str, permisos: dict) -> bool:
+    """
+    Actualiza los permisos de un usuario:
+    - modos_habilitados: Lista de modos (ej. ["1", "2", "4"])
+    - puede_editar_plantillas: Booleano
+    - modo_ejecucion: "ambos", "headless", "cdp"
+    """
+    data = _cargar_db_local()
+    for u in data.get("usuarios", []):
+        if u["id"] == user_id:
+            u["permisos"] = {
+                "modos_habilitados": [str(m) for m in permisos.get("modos_habilitados", ["1","2","3","4","5","6"])],
+                "puede_editar_plantillas": bool(permisos.get("puede_editar_plantillas", True)),
+                "modo_ejecucion": permisos.get("modo_ejecucion", "ambos")
+            }
+            _guardar_db_local(data)
+            return True
+    return False
+
+
+def obtener_permisos_usuario(user_id: str) -> dict:
+    """Retorna los permisos asignados a un usuario"""
+    data = _cargar_db_local()
+    for u in data.get("usuarios", []):
+        if u["id"] == user_id:
+            return u.get("permisos") or dict(DEFAULT_PERMISOS)
+    return dict(DEFAULT_PERMISOS)
+
+
+# =====================================================================
+# INTEGRACIÓN Y VALIDACIÓN DE WHATSAPP
+# =====================================================================
+
+def validar_y_formatear_whatsapp(telefono_raw: str, nome: str = "Cliente", texto_plantilla: Optional[str] = None) -> dict:
+    """
+    Limpia y valida un número de teléfono para WhatsApp.
+    Genera el enlace universal de 1 clic con el mensaje personalizado y Spintax activo.
+    """
+    digitos = re.sub(r"\D", "", telefono_raw or "")
+    
+    # Auto-detección de prefijo internacional:
+    # Si tiene 10 u 11 dígitos y no empieza por 55 (Brasil), agregar 55 por defecto para dbaifin
+    if len(digitos) in (10, 11) and not digitos.startswith("55"):
+        digitos = "55" + digitos
+
+    es_valido = len(digitos) >= 10 and len(digitos) <= 15
+    
+    if not texto_plantilla:
+        texto_plantilla = "Olá {nome}, identificamos uma pendência em seu contrato. Responda para regularizar via Pix com desconto hoje."
+        
+    con_spintax = procesar_spintax(texto_plantilla)
+    texto_final = con_spintax.replace("{nome}", nome).replace("{nombre}", nome)
+    texto_encoded = urllib.parse.quote(texto_final)
+    
+    link_api = f"https://api.whatsapp.com/send?phone={digitos}&text={texto_encoded}" if es_valido else ""
+    link_web = f"https://web.whatsapp.com/send?phone={digitos}&text={texto_encoded}" if es_valido else ""
+    
+    # Formateo visual amigable ej: +55 (35) 9XXXX-XXXX
+    formato_visual = digitos
+    if len(digitos) == 13 and digitos.startswith("55"):
+        formato_visual = f"+55 ({digitos[2:4]}) {digitos[4:9]}-{digitos[9:]}"
+    elif len(digitos) == 12 and digitos.startswith("55"):
+        formato_visual = f"+55 ({digitos[2:4]}) {digitos[4:8]}-{digitos[8:]}"
+
+    return {
+        "es_valido": es_valido,
+        "telefono_raw": telefono_raw,
+        "telefono_limpio": digitos,
+        "formato_visual": formato_visual,
+        "mensaje": texto_final,
+        "link_whatsapp_api": link_api,
+        "link_whatsapp_web": link_web
+    }
+
+
 

@@ -3,9 +3,11 @@ import asyncio
 import json
 import uuid
 import logging
-from typing import Dict, Any, Optional
+from datetime import datetime
+from typing import Dict, Any, Optional, List
 
 from fastapi import FastAPI, Request, BackgroundTasks, HTTPException, Header
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -18,7 +20,16 @@ from saas_engine_v2 import SaaSAutomationEngine
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("server")
 
-app = FastAPI(title="Doxeo SaaS Pro", version="2.0.0")
+app = FastAPI(title="CobranzaFlow 360", version="3.0.0")
+
+# Habilitar CORS para permitir conexión de extensiones de navegador y clientes externos
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
@@ -53,6 +64,35 @@ class CreateUserRequest(BaseModel):
 class AdminActionRequest(BaseModel):
     secret: str
     dias: Optional[int] = 30
+
+class UpdatePermissionsRequest(BaseModel):
+    secret: str
+    permisos: Dict[str, Any]
+
+class UpdateTemplatesRequest(BaseModel):
+    secret: Optional[str] = None
+    token: Optional[str] = None
+    plantillas: Dict[str, Any]
+
+class AddTemplateRequest(BaseModel):
+    secret: Optional[str] = None
+    token: Optional[str] = None
+    tipo: str  # "asuntos_email", "cuerpos_email", "mensajes_sms"
+    contenido: str
+
+class PreviewSpintaxRequest(BaseModel):
+    texto: str
+    nombre: Optional[str] = "Cliente"
+
+class SyncSessionRequest(BaseModel):
+    token: str
+    cookies: List[Dict[str, Any]]
+    url: Optional[str] = ""
+
+class ValidateWhatsAppRequest(BaseModel):
+    telefono: str
+    nombre: Optional[str] = "Cliente"
+    mensaje: Optional[str] = None
 
 class StartAutomationRequest(BaseModel):
     token: str
@@ -160,6 +200,151 @@ async def api_admin_delete_user(user_id: str, secret: str):
     ok = db_client.eliminar_usuario_acceso(user_id)
     return {"success": ok}
 
+@app.post("/api/admin/users/{user_id}/permissions")
+async def api_admin_update_permissions(user_id: str, req: UpdatePermissionsRequest):
+    if req.secret != config.ADMIN_SECRET:
+        raise HTTPException(status_code=401, detail="No autorizado")
+    ok = db_client.actualizar_permisos_usuario(user_id, req.permisos)
+    return {"success": ok}
+
+# =====================================================================
+# RUTAS DE GESTIÓN DE PLANTILLAS Y ANTI-SPAM (SPINTAX & ROTACIÓN)
+# =====================================================================
+@app.get("/api/templates")
+async def api_get_templates(token: Optional[str] = None, secret: Optional[str] = None):
+    user_id = None
+    if token:
+        valid, user, _ = db_client.validar_acceso_token(token, device_id="check_only")
+        if user:
+            user_id = user.get("id")
+    elif secret != config.ADMIN_SECRET:
+        raise HTTPException(status_code=401, detail="No autorizado")
+        
+    info = db_client.obtener_plantillas(user_id=user_id)
+    return info
+
+@app.post("/api/templates/preview")
+async def api_preview_spintax(req: PreviewSpintaxRequest):
+    nombre = req.nombre or "Cliente"
+    variaciones = []
+    for _ in range(3):
+        t = db_client.procesar_spintax(req.texto)
+        t = t.replace("{nome}", nombre).replace("{nombre}", nombre).replace("{{nombre}}", nombre)
+        t = t.replace("{fecha}", datetime.now().strftime("%d/%m/%Y"))
+        variaciones.append(t)
+    return {"variaciones": variaciones}
+
+@app.post("/api/templates/save")
+async def api_save_templates(req: UpdateTemplatesRequest):
+    if req.secret == config.ADMIN_SECRET:
+        ok = db_client.guardar_plantillas_globales(req.plantillas)
+        return {"success": ok, "tipo": "globales"}
+    elif req.token:
+        valid, user, _ = db_client.validar_acceso_token(req.token, device_id="check_only")
+        if not valid or not user:
+            raise HTTPException(status_code=403, detail="Token no válido")
+        permisos = user.get("permisos") or {}
+        if not permisos.get("puede_editar_plantillas", True):
+            raise HTTPException(status_code=403, detail="No tienes permiso para personalizar plantillas")
+        ok = db_client.guardar_plantillas_usuario(user["id"], req.plantillas)
+        return {"success": ok, "tipo": "usuario"}
+    else:
+        raise HTTPException(status_code=401, detail="Credenciales requeridas")
+
+@app.post("/api/templates/add")
+async def api_add_template(req: AddTemplateRequest):
+    user_id = None
+    if req.secret == config.ADMIN_SECRET:
+        user_id = None
+    elif req.token:
+        valid, user, _ = db_client.validar_acceso_token(req.token, device_id="check_only")
+        if not valid or not user:
+            raise HTTPException(status_code=403, detail="Token no válido")
+        permisos = user.get("permisos") or {}
+        if not permisos.get("puede_editar_plantillas", True):
+            raise HTTPException(status_code=403, detail="No tienes permiso para personalizar plantillas")
+        user_id = user["id"]
+    else:
+        raise HTTPException(status_code=401, detail="No autorizado")
+        
+    ok = db_client.agregar_plantilla(req.tipo, req.contenido, user_id=user_id)
+    return {"success": ok}
+
+@app.delete("/api/templates/{tipo}/{indice}")
+async def api_delete_template(tipo: str, indice: int, secret: Optional[str] = None, token: Optional[str] = None):
+    user_id = None
+    if secret == config.ADMIN_SECRET:
+        user_id = None
+    elif token:
+        valid, user, _ = db_client.validar_acceso_token(token, device_id="check_only")
+        if not valid or not user:
+            raise HTTPException(status_code=403, detail="Token no válido")
+        user_id = user["id"]
+    else:
+        raise HTTPException(status_code=401, detail="No autorizado")
+        
+    ok = db_client.eliminar_plantilla(tipo, indice, user_id=user_id)
+    return {"success": ok}
+
+# =====================================================================
+# SINCRONIZACIÓN NATIVA DE SESIÓN (EXTENSIÓN DE CHROME)
+# =====================================================================
+@app.post("/api/sync-session")
+async def api_sync_session(req: SyncSessionRequest):
+    valid, user, err = db_client.validar_acceso_token(req.token, device_id="check_only")
+    if not valid or not user:
+        return {"success": False, "message": "Token de acceso no válido"}
+
+    user_id = user["id"]
+    dir_sesiones = os.path.join(config.BASE_DIR, "sessions")
+    os.makedirs(dir_sesiones, exist_ok=True)
+    session_file = os.path.join(dir_sesiones, f"session_{user_id}.json")
+
+    # Convertir cookies de Chrome Extension al formato oficial de Playwright
+    playwright_cookies = []
+    for c in req.cookies:
+        p_c = {
+            "name": c.get("name"),
+            "value": c.get("value"),
+            "domain": c.get("domain", ".dbaifin.com"),
+            "path": c.get("path", "/"),
+            "expires": c.get("expirationDate", -1),
+            "httpOnly": c.get("httpOnly", False),
+            "secure": c.get("secure", False),
+            "sameSite": "Lax" if c.get("sameSite") in ("lax", "Lax") else ("Strict" if c.get("sameSite") in ("strict", "Strict") else "None")
+        }
+        playwright_cookies.append(p_c)
+
+    state = {
+        "cookies": playwright_cookies,
+        "origins": []
+    }
+
+    try:
+        with open(session_file, "w", encoding="utf-8") as f:
+            json.dump(state, f, indent=2)
+        logger.info(f"✅ Sesión sincronizada desde extensión para usuario {user['email_cliente']} ({len(playwright_cookies)} cookies).")
+        return {
+            "success": True, 
+            "message": f"Sesión sincronizada exitosamente con {len(playwright_cookies)} cookies. Ya puedes usar modo Nube/Móvil.", 
+            "archivo": os.path.basename(session_file)
+        }
+    except Exception as e:
+        logger.error(f"Error guardando sesión: {e}")
+        return {"success": False, "message": str(e)}
+
+# =====================================================================
+# VALIDACIÓN Y ENLACES DE WHATSAPP
+# =====================================================================
+@app.post("/api/whatsapp/validate")
+async def api_validate_whatsapp(req: ValidateWhatsAppRequest):
+    res = db_client.validar_y_formatear_whatsapp(
+        telefono_raw=req.telefono,
+        nome=req.nombre or "Cliente",
+        texto_plantilla=req.mensaje
+    )
+    return res
+
 # =====================================================================
 # RUTAS DE AUTOMATIZACIÓN DE COBRANZA
 # =====================================================================
@@ -192,6 +377,16 @@ async def api_start_automation(req: StartAutomationRequest, bg_tasks: Background
     # Para validar el token aquí no bloqueamos por device_id
     if not user:
         return {"success": False, "message": "Token de acceso no válido"}
+
+    # 2. Validar permisos configurados por el administrador
+    permisos = user.get("permisos") or {}
+    modos_habilitados = permisos.get("modos_habilitados", ["1","2","3","4","5","6"])
+    if str(req.modo) not in [str(m) for m in modos_habilitados]:
+        return {"success": False, "message": f"El Modo {req.modo} no está habilitado para tu plan. Contacta al administrador."}
+
+    modo_ejec = permisos.get("modo_ejecucion", "ambos")
+    if modo_ejec != "ambos" and req.browser_mode != modo_ejec:
+        return {"success": False, "message": f"La modalidad de ejecución '{req.browser_mode}' no está autorizada para tu cuenta."}
 
     execution_id = str(uuid.uuid4())
     queue = asyncio.Queue()
@@ -261,9 +456,34 @@ async def api_stream_logs(execution_id: str):
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 # =====================================================================
-# INICIO SERVIDOR
+# INICIO SERVIDOR CON DETECCIÓN AUTOMÁTICA DE PUERTOS
 # =====================================================================
+def encontrar_puerto_disponible(host: str, puerto_inicial: int) -> int:
+    import socket
+    for p in range(puerto_inicial, puerto_inicial + 50):
+        try:
+            # 1. Comprobar enlace de socket estricto
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                s.bind((host, p))
+            # 2. Comprobar si hay algún servicio respondiendo
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                s.settimeout(0.2)
+                if s.connect_ex(("127.0.0.1", p)) == 0:
+                    continue
+            return p
+        except OSError:
+            continue
+    return puerto_inicial
+
 if __name__ == "__main__":
     import uvicorn
-    logger.info(f"🚀 Iniciando servidor Doxeo SaaS Pro en http://{config.SERVER_HOST}:{config.SERVER_PORT}")
-    uvicorn.run("server:app", host=config.SERVER_HOST, port=config.SERVER_PORT, reload=True)
+    puerto_activo = encontrar_puerto_disponible(config.SERVER_HOST, config.SERVER_PORT)
+    if puerto_activo != config.SERVER_PORT:
+        logger.warning(f"⚠️ El puerto {config.SERVER_PORT} está ocupado por otro proceso. Cambiando automáticamente al puerto {puerto_activo}...")
+        config.SERVER_PORT = puerto_activo
+        config.APP_BASE_URL = f"http://localhost:{puerto_activo}"
+
+    logger.info(f"🚀 Iniciando servidor CobranzaFlow 360 en http://{config.SERVER_HOST}:{puerto_activo}")
+    logger.info(f"👉 Acceso Cliente (Móvil / PC): http://localhost:{puerto_activo}/?token=DEMO2026")
+    logger.info(f"👉 Panel de Administración: http://localhost:{puerto_activo}/admin")
+    uvicorn.run("server:app", host=config.SERVER_HOST, port=puerto_activo, reload=config.RELOAD)

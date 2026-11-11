@@ -2,21 +2,38 @@
   "usuarios": [
     {
       "id": "5fa336a4-f2dc-4c0b-8cb4-a80da58392cd",
-      "email_cliente": "demo@doxeo.app",
+      "email_cliente": "demo@cobranzaflow.app",
       "token": "DEMO2026",
       "fecha_creacion": "2026-11-11T16:53:29.137423+00:00",
       "fecha_expiracion": "2026-12-11T16:53:29.137423+00:00",
       "limite_dispositivos": 2,
       "activo": true,
-      "ultimo_acceso": "2026-11-11T16:54:13.891398+00:00",
+      "ultimo_acceso": "2026-11-11T18:49:52.802159+00:00",
       "notas": "Usuario demo inicial",
       "tiempo_restante": {
         "expirado": false,
-        "segundos_restantes": 2591955,
+        "segundos_restantes": 2585016,
         "dias_restantes": 29,
-        "horas_restantes": 23,
-        "minutos_restantes": 59,
-        "texto": "29d 23h restantes"
+        "horas_restantes": 22,
+        "minutos_restantes": 3,
+        "texto": "29d 22h restantes"
+      },
+      "permisos": {
+        "modos_habilitados": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6"
+        ],
+        "puede_editar_plantillas": true,
+        "modo_ejecucion": "ambos"
+      },
+      "plantillas_custom": {
+        "asuntos_email": [],
+        "cuerpos_email": [],
+        "mensajes_sms": []
       }
     },
     {
@@ -36,26 +53,61 @@
         "minutos_restantes": 59,
         "texto": "14d 23h restantes"
       },
-      "ultimo_acceso": "2026-11-11T16:53:29.140734+00:00"
+      "ultimo_acceso": "2026-11-11T16:53:29.140734+00:00",
+      "permisos": {
+        "modos_habilitados": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6"
+        ],
+        "puede_editar_plantillas": true,
+        "modo_ejecucion": "ambos"
+      },
+      "plantillas_custom": {
+        "asuntos_email": [],
+        "cuerpos_email": [],
+        "mensajes_sms": []
+      }
     },
     {
-      "email_cliente": "empresa_xyz@gmail.com",
-      "token": "C7256228",
-      "fecha_creacion": "2026-11-11T16:54:03.049179+00:00",
-      "fecha_expiracion": "2026-12-11T16:54:03.049179+00:00",
-      "limite_dispositivos": 1,
+      "email_cliente": "javier@gmail.com",
+      "token": "04DBEABA",
+      "fecha_creacion": "2026-11-11T17:51:02.917661+00:00",
+      "fecha_expiracion": "2026-12-11T17:51:02.917661+00:00",
+      "limite_dispositivos": 4,
       "activo": true,
-      "notas": "Cliente Corporativo",
-      "id": "7d46fd83-6df1-4f73-9c04-62f5e1985575",
+      "notas": "plapro",
+      "id": "ed85cbaf-6d09-4f14-b0c2-b78a61bb2c14",
       "tiempo_restante": {
         "expirado": false,
-        "segundos_restantes": 2591999,
+        "segundos_restantes": 2579987,
         "dias_restantes": 29,
-        "horas_restantes": 23,
-        "minutos_restantes": 59,
-        "texto": "29d 23h restantes"
+        "horas_restantes": 20,
+        "minutos_restantes": 39,
+        "texto": "29d 20h restantes"
       },
-      "ultimo_acceso": "2026-11-11T16:54:03.054204+00:00"
+      "ultimo_acceso": "2026-11-11T21:39:19.914179+00:00",
+      "permisos": {
+        "modos_habilitados": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7"
+        ],
+        "puede_editar_plantillas": true,
+        "modo_ejecucion": "ambos"
+      },
+      "plantillas_custom": {
+        "asuntos_email": [],
+        "cuerpos_email": [],
+        "mensajes_sms": []
+      }
     }
   ],
   "dispositivos": [
@@ -70,26 +122,65 @@
       "fecha_vinculacion": "2026-11-11T16:53:29.140734+00:00"
     },
     {
-      "id": "da681236-7e41-4493-959e-e556adf51c48",
-      "usuario_id": "7d46fd83-6df1-4f73-9c04-62f5e1985575",
-      "device_id": "device_test_100",
-      "device_name": "Chrome Linux",
-      "ip_address": "testclient",
-      "conectado": true,
-      "ultima_actividad": "2026-11-11T16:54:03.054204+00:00",
-      "fecha_vinculacion": "2026-11-11T16:54:03.054204+00:00"
-    },
-    {
       "id": "9430b9e7-8289-4781-a547-b21caaac91c3",
       "usuario_id": "5fa336a4-f2dc-4c0b-8cb4-a80da58392cd",
       "device_id": "check_only",
       "device_name": "Navegador Web",
       "ip_address": "127.0.0.1",
       "conectado": true,
-      "ultima_actividad": "2026-11-11T16:54:13.891398+00:00",
+      "ultima_actividad": "2026-11-11T18:49:52.802159+00:00",
       "fecha_vinculacion": "2026-11-11T16:54:13.891398+00:00"
+    },
+    {
+      "id": "cb706f1d-2589-42ee-9d2c-f72881554d82",
+      "usuario_id": "5fa336a4-f2dc-4c0b-8cb4-a80da58392cd",
+      "device_id": "phone_android_test",
+      "device_name": "Android Phone (Chrome)",
+      "ip_address": "testclient",
+      "conectado": true,
+      "ultima_actividad": "2026-11-11T17:24:04.324883+00:00",
+      "fecha_vinculacion": "2026-11-11T17:24:04.324883+00:00"
+    },
+    {
+      "id": "07a23b84-3eb4-4a7a-879b-e0498325dfe1",
+      "usuario_id": "ed85cbaf-6d09-4f14-b0c2-b78a61bb2c14",
+      "device_id": "dev_297f98c0-284",
+      "device_name": "Linux (Escritorio)",
+      "ip_address": "127.0.0.1",
+      "conectado": true,
+      "ultima_actividad": "2026-11-11T21:39:19.914179+00:00",
+      "fecha_vinculacion": "2026-11-11T17:51:08.540029+00:00"
+    },
+    {
+      "id": "5301f25b-b07e-465c-9506-bc07ccabe0b6",
+      "usuario_id": "ed85cbaf-6d09-4f14-b0c2-b78a61bb2c14",
+      "device_id": "check_only",
+      "device_name": "Navegador Web",
+      "ip_address": "127.0.0.1",
+      "conectado": true,
+      "ultima_actividad": "2026-11-11T21:11:15.420571+00:00",
+      "fecha_vinculacion": "2026-11-11T17:51:18.894270+00:00"
     }
   ],
   "ejecuciones": [],
-  "logs": []
+  "logs": [],
+  "plantillas_globales": {
+    "asuntos_email": [
+      "{NOTIFICAÇÃO ADMINISTRATIVA|AVISO IMPORTANTE|COMUNICADO FORMAL} - {nome}: {Bloqueio de cadastro e encargos|Atualização de contrato pendente|Regularização imediata}",
+      "{NOTIFICAÇÃO EXTRAJUDICIAL|AVISO DE PENDÊNCIA}: Regularização de débito contratual - {nome}",
+      "Aviso de liquidação amigável via Pix: Contrato de {nome}",
+      "PROPOSTA DE ACORDO FINANCEIRO - {nome}: Evite encargos adicionais e protesto",
+      "Última oportunidade de quitação com desconto especial - {nome}"
+    ],
+    "cuerpos_email": [
+      "{Prezado(a)|Estimado(a)|Olá} {nome},\n\n{Verificamos|Constatamos|Identificamos} em nosso sistema que a pendência financeira referente ao seu contrato permanece {sem regularização|em aberto|pendente de quitação}, gerando a incidência diária de juros moratórios e atualização contínua do saldo devedor.\n\n{Informamos|Ressaltamos|Alertamos} que, na ausência de retorno formal no dia de hoje, o seu cadastro poderá ser submetido a bloqueio administrativo integral, com a suspensão de quaisquer novas solicitações de crédito e o encaminhamento do processo aos órgãos de proteção ao crédito e protesto.\n\nAinda é possível liquidar o débito sem a aplicação de custas adicionais de cobrança externa, desde que haja manifestação tempestiva respondendo a este comunicado.\n\nSolicitamos o envio imediato do comprovante ou que responda a esta mensagem para obter a chave Pix de quitação ainda no expediente de hoje.\n\nAtenciosamente,\nCentral de Regularização e Recuperação de Crédito",
+      "{Olá|Prezado(a)} {nome},\n\nEntramos em contato para {apresentar uma oportunidade exclusiva|oferecer condições facilitadas} de regularização do seu contrato pendente.\n\nEvite medidas administrativas e a inclusão de seu nome nos cadastros de inadimplência. Responda imediatamente a este e-mail para receber sua chave Pix com desconto especial e cancelamento dos juros acumulados.\n\nAguardamos seu retorno para concluir a baixa no sistema hoje mesmo.\n\nDepartamento Financeiro",
+      "NOTIFICAÇÃO DE REGULARIZAÇÃO - REF: CONTRATO DE {nome}\n\n{Prezado(a) cliente|Senhor(a) {nome}},\n\nConstatamos a ausência de baixa financeira em seu contrato até a presente data. Solicitamos a regularização em até 24 horas para evitar a transferência de sua ficha aos órgãos de proteção ao crédito.\n\nPara liquidar via Pix sem acréscimo de despesas jurídicas, responda a esta notificação solicitando a chave Pix de quitação imediata.\n\nAtenciosamente,\nAssessoria de Cobrança e Gestão de Ativos"
+    ],
+    "mensajes_sms": [
+      "{AVISO|NOTIFICAÇÃO} {nome}: Consta pendência em seu contrato. Regularize hoje via Pix sem taxas extras. Responda para receber sua chave Pix.",
+      "{URGENTE|ATENÇÃO} {nome}: Evite restrições e bloqueio no cadastro quitando seu contrato pendente hoje via Pix. Responda para solicitar a chave Pix.",
+      "PROPOSTA {nome}: Condições especiais para quitação do seu contrato via Pix hoje. Responda esta mensagem para atendimento imediato."
+    ]
+  }
 }

@@ -1,0 +1,15 @@
+{
+  "cookies": [
+    {
+      "name": "session_token",
+      "value": "xyz123",
+      "domain": ".dbaifin.com",
+      "path": "/",
+      "expires": -1,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "None"
+    }
+  ],
+  "origins": []
+}

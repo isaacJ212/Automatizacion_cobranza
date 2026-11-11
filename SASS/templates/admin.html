@@ -1,212 +1,203 @@
 <!DOCTYPE html>
-<html lang="es" class="h-full bg-slate-950 text-slate-100">
+<html lang="es" class="h-full bg-slate-950 text-slate-100 antialiased selection:bg-indigo-500 selection:text-white">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Panel de Administración - Doxeo SaaS Pro</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Panel de Administración - CobranzaFlow 360</title>
+    <meta name="theme-color" content="#090d16">
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        .custom-scroll::-webkit-scrollbar { width: 6px; }
-        .custom-scroll::-webkit-scrollbar-track { background: #0f172a; }
-        .custom-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
-        @keyframes pulse-ring {
-            0% { transform: scale(0.95); opacity: 0.8; }
-            50% { transform: scale(1.15); opacity: 0.4; }
-            100% { transform: scale(0.95); opacity: 0.8; }
-        }
-        .online-ring { animation: pulse-ring 2s infinite ease-in-out; }
+        .custom-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+        .custom-scroll::-webkit-scrollbar-track { background: #090d16; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #26334d; border-radius: 4px; }
+        .pb-safe { padding-bottom: env(safe-area-inset-bottom, 16px); }
+        .pt-safe { padding-top: env(safe-area-inset-top, 16px); }
+        .touch-action { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
-<body class="h-full flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
+<body class="h-full flex flex-col font-sans bg-slate-950 touch-action">
 
     <!-- ============================================================== -->
     <!-- MODAL DE ACCESO ADMIN (PASSWORD / PIN)                          -->
     <!-- ============================================================== -->
-    <div id="adminAuthModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950 p-4">
-        <div class="bg-slate-900 border border-slate-800 rounded-3xl p-8 max-w-sm w-full shadow-2xl text-center">
+    <div id="adminAuthModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/95 backdrop-blur-md p-4 pt-safe pb-safe">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 max-w-sm w-full shadow-2xl text-center">
             <div class="w-14 h-14 bg-indigo-500/10 text-indigo-400 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-indigo-500/20">
                 <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
             </div>
             <h2 class="text-xl font-bold text-white mb-1">Acceso de Administrador</h2>
-            <p class="text-xs text-slate-400 mb-6">Ingresa la clave maestra para gestionar licencias y usuarios.</p>
+            <p class="text-xs text-slate-400 mb-5">CobranzaFlow 360 • Control Central</p>
             <form onsubmit="verificarAdminPassword(event)" class="space-y-4">
-                <input type="password" id="adminSecretInput" placeholder="Clave de Admin" required
-                    class="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white text-center font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <input type="password" id="adminSecretInput" placeholder="Clave Maestra" required
+                    class="w-full px-4 py-3.5 rounded-2xl bg-slate-800/90 border border-slate-700 text-white text-center font-mono tracking-widest text-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 <div id="adminAuthError" class="hidden text-xs text-rose-400 font-medium">Clave incorrecta. Intenta de nuevo.</div>
-                <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-semibold text-white shadow-lg shadow-indigo-600/30 transition">
+                <button type="submit" class="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 font-bold text-white shadow-lg shadow-indigo-600/30 transition text-sm">
                     Entrar al Panel
                 </button>
             </form>
-            <div class="mt-4">
-                <a href="/" class="text-xs text-slate-500 hover:text-slate-300">← Volver al Acceso de Usuario</a>
+            <div class="mt-4 pt-4 border-t border-slate-800/80">
+                <a href="/" class="text-xs text-slate-400 hover:text-white transition">← Volver al Acceso de Usuario</a>
             </div>
         </div>
     </div>
 
     <!-- ============================================================== -->
-    <!-- HEADER ADMIN                                                   -->
+    <!-- HEADER ADMIN (RESPONSIVO)                                      -->
     <!-- ============================================================== -->
-    <header class="border-b border-slate-800 bg-slate-900/60 backdrop-blur sticky top-0 z-30">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-            <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-rose-600 flex items-center justify-center font-black text-white shadow-md">
+    <header class="border-b border-slate-800/80 bg-slate-900/80 backdrop-blur sticky top-0 z-30 pt-safe">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-rose-600 flex items-center justify-center font-black text-white text-sm sm:text-base shadow-md flex-shrink-0">
                     🛡️
                 </div>
-                <div>
-                    <h1 class="font-bold text-white text-base">Panel de Control Maestro</h1>
-                    <p class="text-xs text-slate-400">Doxeo SaaS Pro • Gestión de Licencias y Conexiones</p>
+                <div class="min-w-0">
+                    <h1 class="font-bold text-white text-sm sm:text-base truncate">CobranzaFlow Admin</h1>
+                    <p class="text-[11px] text-slate-400 truncate hidden sm:block">Control de Licencias, Presencia y Dispositivos</p>
                 </div>
             </div>
 
-            <div class="flex items-center gap-3">
-                <button onclick="cargarUsuarios()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 transition flex items-center gap-1.5">
+            <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+                <button onclick="cargarUsuarios()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-700 text-xs text-slate-200 transition flex items-center gap-1.5">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                    Refrescar
+                    <span class="hidden xs:inline">Refrescar</span>
                 </button>
-                <a href="/" target="_blank" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition flex items-center gap-1.5">
-                    Abrir SaaS Cliente ↗
+                <a href="/" target="_blank" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-xs font-bold text-white transition flex items-center gap-1.5 shadow-md">
+                    <span class="hidden xs:inline">Abrir</span> SaaS ↗
                 </a>
             </div>
         </div>
     </header>
 
     <!-- ============================================================== -->
-    <!-- CUERPO PRINCIPAL                                               -->
+    <!-- CONTENIDO ADMIN                                                -->
     <!-- ============================================================== -->
-    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 flex flex-col gap-6">
+    <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-5 lg:p-8 flex flex-col gap-4 sm:gap-6 pb-safe">
 
-        <!-- Métricas Rápidas -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <!-- Total Usuarios -->
-            <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl">
-                <span class="text-xs font-semibold uppercase text-slate-400">Total Usuarios</span>
-                <div class="text-3xl font-black text-white mt-2" id="metricTotal">0</div>
-                <p class="text-[11px] text-slate-500 mt-1">Licencias creadas</p>
+        <!-- Métricas Rápidas (Grid Adaptable: 2 columnas en móvil, 4 en desktop) -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-5 shadow-lg">
+                <span class="text-[10px] sm:text-xs font-semibold uppercase text-slate-400">Total Clientes</span>
+                <div class="text-xl sm:text-3xl font-black text-white mt-1" id="metricTotal">0</div>
+                <p class="text-[10px] sm:text-[11px] text-slate-500 mt-0.5">Licencias activas</p>
             </div>
 
-            <!-- Usuarios Conectados Ahora -->
-            <div class="bg-slate-900 border border-emerald-500/30 rounded-3xl p-5 shadow-xl bg-emerald-950/10">
+            <div class="bg-slate-900 border border-emerald-500/30 rounded-2xl p-3 sm:p-5 shadow-lg bg-emerald-950/10">
                 <div class="flex items-center justify-between">
-                    <span class="text-xs font-semibold uppercase text-emerald-400">En Línea Ahora</span>
-                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+                    <span class="text-[10px] sm:text-xs font-semibold uppercase text-emerald-400">Online Ahora</span>
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
                 </div>
-                <div class="text-3xl font-black text-emerald-400 mt-2" id="metricOnline">0</div>
-                <p class="text-[11px] text-emerald-300/70 mt-1">Sesiones activas en tiempo real</p>
+                <div class="text-xl sm:text-3xl font-black text-emerald-400 mt-1" id="metricOnline">0</div>
+                <p class="text-[10px] sm:text-[11px] text-emerald-300/70 mt-0.5">En tiempo real</p>
             </div>
 
-            <!-- Suscripciones Activas -->
-            <div class="bg-slate-900 border border-indigo-500/20 rounded-3xl p-5 shadow-xl">
-                <span class="text-xs font-semibold uppercase text-indigo-400">Suscripciones Vigentes</span>
-                <div class="text-3xl font-black text-indigo-400 mt-2" id="metricActivas">0</div>
-                <p class="text-[11px] text-slate-500 mt-1">Dentro del tiempo de vida</p>
+            <div class="bg-slate-900 border border-indigo-500/20 rounded-2xl p-3 sm:p-5 shadow-lg">
+                <span class="text-[10px] sm:text-xs font-semibold uppercase text-indigo-400">Vigentes</span>
+                <div class="text-xl sm:text-3xl font-black text-indigo-400 mt-1" id="metricActivas">0</div>
+                <p class="text-[10px] sm:text-[11px] text-slate-500 mt-0.5">Dentro de tiempo</p>
             </div>
 
-            <!-- Expirados o Desactivados -->
-            <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl">
-                <span class="text-xs font-semibold uppercase text-slate-400">Expirados / Inactivos</span>
-                <div class="text-3xl font-black text-rose-400 mt-2" id="metricExpirados">0</div>
-                <p class="text-[11px] text-slate-500 mt-1">Requieren renovación</p>
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-5 shadow-lg">
+                <span class="text-[10px] sm:text-xs font-semibold uppercase text-slate-400">Expirados</span>
+                <div class="text-xl sm:text-3xl font-black text-rose-400 mt-1" id="metricExpirados">0</div>
+                <p class="text-[10px] sm:text-[11px] text-slate-500 mt-0.5">Por renovar</p>
             </div>
         </div>
 
         <!-- GENERADOR DE ENLACES CON TIEMPO DE VIDA Y LÍMITE DE DISPOSITIVOS -->
-        <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl">
-            <div class="flex items-center gap-3 mb-5">
-                <div class="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center font-bold">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xl">
+            <div class="flex items-center gap-2.5 mb-4">
+                <div class="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center font-bold text-sm">
                     ➕
                 </div>
                 <div>
-                    <h2 class="text-lg font-bold text-white">Generador de Enlaces con Tiempo de Vida</h2>
-                    <p class="text-xs text-slate-400">Crea un enlace con caducidad exacta y control de dispositivos autorizados</p>
+                    <h2 class="text-sm sm:text-base font-bold text-white">Generar Enlace con Tiempo de Vida</h2>
+                    <p class="text-[11px] sm:text-xs text-slate-400">Define expiración y límite de dispositivos autorizados</p>
                 </div>
             </div>
 
-            <form onsubmit="crearNuevoAcceso(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4">
-                <!-- Email Cliente -->
+            <form onsubmit="crearNuevoAcceso(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 sm:gap-4">
                 <div class="lg:col-span-4">
-                    <label class="block text-xs font-medium text-slate-400 mb-1">Email del Cliente *</label>
-                    <input type="email" id="newEmail" placeholder="cliente@empresa.com" required
-                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Email Cliente *</label>
+                    <input type="email" id="newEmail" placeholder="cliente@ejemplo.com" required
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 </div>
 
-                <!-- Días de Suscripción (Tiempo de Vida) -->
                 <div class="lg:col-span-3">
-                    <label class="block text-xs font-medium text-slate-400 mb-1">Tiempo de Vida (Días) *</label>
-                    <select id="newDias" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                        <option value="7">7 días (Prueba semanal)</option>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Tiempo de Vida (Días) *</label>
+                    <select id="newDias" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <option value="7">7 días (Prueba)</option>
                         <option value="15">15 días (Quincenal)</option>
                         <option value="30" selected>30 días (1 mes estándar)</option>
                         <option value="60">60 días (2 meses)</option>
                         <option value="90">90 días (Trimestral)</option>
-                        <option value="180">180 días (Semestral)</option>
-                        <option value="365">365 días (1 año completo)</option>
+                        <option value="365">365 días (1 año)</option>
                     </select>
                 </div>
 
-                <!-- Límite de Dispositivos -->
                 <div class="lg:col-span-2">
-                    <label class="block text-xs font-medium text-slate-400 mb-1">Límite Dispositivos *</label>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Dispositivos *</label>
                     <input type="number" id="newLimiteDisp" min="1" max="10" value="1" required
-                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 </div>
 
-                <!-- Notas Opcionales -->
                 <div class="lg:col-span-3">
-                    <label class="block text-xs font-medium text-slate-400 mb-1">Notas / Plan</label>
-                    <input type="text" id="newNotas" placeholder="Ej: Plan Pro Mensual"
-                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Notas (Opcional)</label>
+                    <input type="text" id="newNotas" placeholder="Ej: Plan Pro Empresa"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 </div>
 
-                <!-- Botón de Generación -->
                 <div class="lg:col-span-12 flex justify-end">
-                    <button type="submit" id="btnCrearAcceso" class="py-2.5 px-6 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm shadow-lg shadow-indigo-600/30 transition flex items-center gap-2">
+                    <button type="submit" class="w-full sm:w-auto py-3 sm:py-2.5 px-6 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-xs sm:text-sm shadow-lg shadow-indigo-600/30 transition flex items-center justify-center gap-2">
                         <span>⚡ Generar Enlace Seguro</span>
                     </button>
                 </div>
             </form>
 
-            <!-- Alerta con Enlace Generado -->
-            <div id="linkGeneradoCard" class="hidden mt-5 p-4 rounded-2xl bg-emerald-950/20 border border-emerald-500/40 flex flex-col sm:flex-row items-center justify-between gap-3">
-                <div class="flex items-center gap-3 w-full sm:w-auto">
-                    <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-lg">
-                        ✅
-                    </div>
-                    <div>
-                        <div class="text-xs text-emerald-300 font-semibold">¡Enlace de acceso generado con éxito!</div>
-                        <div class="font-mono text-sm text-white font-bold" id="linkGeneradoUrl">https://...</div>
+            <!-- Card Enlace Generado -->
+            <div id="linkGeneradoCard" class="hidden mt-4 p-3.5 sm:p-4 rounded-2xl bg-emerald-950/20 border border-emerald-500/40 flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 w-full sm:w-auto min-w-0">
+                    <span class="text-xl">✅</span>
+                    <div class="min-w-0">
+                        <div class="text-[11px] text-emerald-300 font-semibold">Enlace generado listo para enviar:</div>
+                        <div class="font-mono text-xs sm:text-sm text-white font-bold truncate" id="linkGeneradoUrl">https://...</div>
                     </div>
                 </div>
-                <button onclick="copiarEnlaceGenerado()" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition flex items-center justify-center gap-1.5 shadow-md">
+                <button onclick="copiarEnlaceGenerado()" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-bold text-xs transition flex items-center justify-center gap-1.5 shadow-md flex-shrink-0">
                     📋 Copiar Enlace
                 </button>
             </div>
         </div>
 
-        <!-- TABLA EN VIVO DE USUARIOS Y SUSCRIPCIONES -->
-        <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl flex flex-col gap-4">
+        <!-- LISTA Y CONTROL DE CLIENTES (ADAPTABLE PARA MÓVIL Y DESKTOP) -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xl flex flex-col gap-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                    <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                    <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
                         <span>👥</span> Clientes y Control de Suscripciones
                     </h2>
-                    <p class="text-xs text-slate-400">Supervisa en tiempo real quién está conectado y el tiempo restante de su plan</p>
+                    <p class="text-[11px] sm:text-xs text-slate-400">Supervisa en vivo quién está conectado y el tiempo restante de su plan</p>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="w-full sm:w-auto">
                     <input type="text" id="filtroUsuarios" oninput="filtrarTabla()" placeholder="Buscar cliente..."
-                        class="px-3.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        class="w-full sm:w-64 px-3.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 </div>
             </div>
 
-            <!-- Tabla Responsiva -->
-            <div class="overflow-x-auto rounded-2xl border border-slate-800">
+            <!-- Vista Móvil (Tarjetas para teléfonos) -->
+            <div id="usuariosMobileContainer" class="md:hidden space-y-3">
+                <!-- Se llena dinámicamente -->
+            </div>
+
+            <!-- Vista Desktop / Tablet (Tabla Completa) -->
+            <div class="hidden md:block overflow-x-auto rounded-2xl border border-slate-800">
                 <table class="w-full text-left text-xs">
                     <thead class="bg-slate-800/80 uppercase tracking-wider text-slate-400 font-semibold border-b border-slate-800">
                         <tr>
-                            <th class="py-3 px-4">Estado Conexión</th>
-                            <th class="py-3 px-4">Cliente / Email</th>
+                            <th class="py-3 px-4">Estado</th>
+                            <th class="py-3 px-4">Cliente</th>
                             <th class="py-3 px-4">Tiempo Restante</th>
                             <th class="py-3 px-4">Dispositivos</th>
-                            <th class="py-3 px-4">Token / Enlace</th>
+                            <th class="py-3 px-4">Token</th>
                             <th class="py-3 px-4 text-right">Acciones</th>
                         </tr>
                     </thead>
@@ -219,13 +210,170 @@
             </div>
         </div>
 
+        <!-- GESTIÓN DE PLANTILLAS Y MOTOR ANTI-SPAM (ROTACIÓN DIARIA & SPINTAX) -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xl flex flex-col gap-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800/80 pb-4">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                        <span>🛡️</span> Gestión de Mensajes & Motor Anti-Spam
+                    </h2>
+                    <p class="text-[11px] sm:text-xs text-slate-400">Rotación diaria automática + Spintax dinámico para garantizar máxima entregabilidad (Inbox y no Spam)</p>
+                </div>
+                <div class="flex items-center gap-2 bg-slate-800/90 p-1 rounded-xl">
+                    <button id="tabBtnAsuntos" onclick="cambiarTabPlantilla('asuntos_email')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition">📧 Asuntos</button>
+                    <button id="tabBtnCuerpos" onclick="cambiarTabPlantilla('cuerpos_email')" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">📝 Cuerpos Email</button>
+                    <button id="tabBtnSms" onclick="cambiarTabPlantilla('mensajes_sms')" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">📱 Mensajes SMS</button>
+                    <button id="tabBtnWhatsApp" onclick="cambiarTabPlantilla('mensajes_whatsapp')" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">💬 WhatsApp</button>
+                </div>
+            </div>
+
+            <!-- Banner Explicativo Anti-Spam -->
+            <div class="p-3.5 rounded-2xl bg-indigo-950/30 border border-indigo-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-indigo-200">
+                <div class="flex items-center gap-2.5">
+                    <span class="text-xl">💡</span>
+                    <div>
+                        <strong class="text-white block font-semibold">Técnica Anti-Spam Activa: Rotación Diaria + Spintax</strong>
+                        <span>Cada día calendario rota a una plantilla diferente. Usa <code class="bg-indigo-900/60 px-1 py-0.5 rounded text-indigo-300 font-mono">{opción1|opción2}</code> para crear variaciones aleatorias infinitas, y etiquetas como <code class="bg-indigo-900/60 px-1 py-0.5 rounded text-indigo-300 font-mono">{nome}</code> y <code class="bg-indigo-900/60 px-1 py-0.5 rounded text-indigo-300 font-mono">{fecha}</code>.</span>
+                    </div>
+                </div>
+                <button onclick="probarSimuladorAntiSpam()" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs whitespace-nowrap shadow flex items-center gap-1.5">
+                    <span>⚡ Simular 3 Envíos</span>
+                </button>
+            </div>
+
+            <!-- Listado de Plantillas Activas de la Categoría -->
+            <div class="space-y-3">
+                <div class="flex items-center justify-between text-xs text-slate-400 font-semibold">
+                    <span id="categoriaTituloLabel">Plantillas Registradas:</span>
+                    <span id="rotacionHoyBadge" class="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-mono text-[11px]">Rotación activa hoy</span>
+                </div>
+                <div id="listaPlantillasContainer" class="space-y-2.5 max-h-72 overflow-y-auto custom-scroll pr-1">
+                    <!-- Se llena con JS -->
+                </div>
+            </div>
+
+            <!-- Formulario para Agregar Nueva Plantilla -->
+            <div class="bg-slate-850 border border-slate-800 rounded-2xl p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                    <strong class="text-xs sm:text-sm text-white font-bold flex items-center gap-1.5">
+                        <span>➕</span> Agregar Nueva Plantilla a <span id="labelCategoriaActual" class="text-indigo-400">Asuntos Email</span>
+                    </strong>
+                    <div class="flex items-center gap-1.5 text-[10px]">
+                        <button type="button" onclick="insertarTagPlantilla('{nome}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono">+ {nome}</button>
+                        <button type="button" onclick="insertarTagPlantilla('{fecha}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono">+ {fecha}</button>
+                        <button type="button" onclick="insertarTagPlantilla('{Olá|Prezado|Estimado}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-indigo-300 font-mono">+ Spintax</button>
+                    </div>
+                </div>
+                <textarea id="nuevoTextoPlantilla" rows="3" placeholder="Escribe el mensaje aquí. Puedes usar Spintax {opción1|opción2} y la variable {nome}..."
+                    class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono"></textarea>
+                <div class="flex justify-end">
+                    <button onclick="guardarNuevaPlantilla()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-xs shadow-md transition flex items-center gap-1.5">
+                        <span>💾 Guardar Plantilla</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Resultados Simulador Anti-Spam en Vivo (Oculto por defecto) -->
+            <div id="simuladorResultadosCard" class="hidden p-4 rounded-2xl bg-slate-950 border border-indigo-500/40 space-y-3">
+                <div class="flex items-center justify-between">
+                    <strong class="text-xs sm:text-sm text-white font-bold flex items-center gap-1.5">
+                        <span>🧪</span> Variaciones Anti-Spam Generadas (3 Muestras Únicas)
+                    </strong>
+                    <span class="text-[10px] text-emerald-400 font-mono font-bold">100% Únicas • Cero Huella Repetida</span>
+                </div>
+                <div id="simuladorVariacionesContainer" class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+                    <!-- Se llena dinámicamente -->
+                </div>
+            </div>
+        </div>
+
     </main>
 
     <!-- ============================================================== -->
-    <!-- SCRIPTS DE ADMINISTRACIÓN Y REAL-TIME                           -->
+    <!-- MODAL DE GESTIÓN DE PERMISOS Y OPCIONES DE USUARIO            -->
+    <!-- ============================================================== -->
+    <div id="modalPermisosUsuario" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 w-full max-w-lg shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div>
+                    <h3 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                        <span>⚙️</span> Opciones y Permisos de Usuario
+                    </h3>
+                    <p class="text-[11px] text-slate-400 font-mono truncate" id="permisosUserEmailLabel">usuario@cliente.com</p>
+                </div>
+                <button onclick="cerrarModalPermisos()" class="text-slate-400 hover:text-white text-lg">✕</button>
+            </div>
+
+            <div class="space-y-4 text-xs">
+                <!-- Modos Habilitados -->
+                <div>
+                    <label class="block font-bold text-slate-300 mb-2">🎯 Modos de Cobranza Autorizados</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-800/80 border border-slate-700/60 cursor-pointer">
+                            <input type="checkbox" id="permModo1" value="1" class="rounded text-indigo-600 focus:ring-indigo-500">
+                            <span class="text-slate-200">1. Normal (Email)</span>
+                        </label>
+                        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-800/80 border border-slate-700/60 cursor-pointer">
+                            <input type="checkbox" id="permModo2" value="2" class="rounded text-indigo-600 focus:ring-indigo-500">
+                            <span class="text-slate-200">2. Límite 3 (Top)</span>
+                        </label>
+                        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-800/80 border border-slate-700/60 cursor-pointer">
+                            <input type="checkbox" id="permModo3" value="3" class="rounded text-indigo-600 focus:ring-indigo-500">
+                            <span class="text-slate-200">3. SMS Plataforma</span>
+                        </label>
+                        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-800/80 border border-slate-700/60 cursor-pointer">
+                            <input type="checkbox" id="permModo4" value="4" class="rounded text-indigo-600 focus:ring-indigo-500">
+                            <span class="text-slate-200">4. Solo Email (Rápido)</span>
+                        </label>
+                        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-800/80 border border-slate-700/60 cursor-pointer">
+                            <input type="checkbox" id="permModo5" value="5" class="rounded text-indigo-600 focus:ring-indigo-500">
+                            <span class="text-slate-200">5. Solo SMS Directo</span>
+                        </label>
+                        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-800/80 border border-slate-700/60 cursor-pointer">
+                            <input type="checkbox" id="permModo6" value="6" class="rounded text-indigo-600 focus:ring-indigo-500">
+                            <span class="text-slate-200">6. Captura de Saldo</span>
+                        </label>
+                        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-950/20 border border-emerald-500/40 cursor-pointer col-span-2">
+                            <input type="checkbox" id="permModo7" value="7" class="rounded text-emerald-500 focus:ring-emerald-500">
+                            <span class="text-emerald-300 font-bold">7. WhatsApp Multicanal + 1-Clic</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Customización de Mensajes -->
+                <div class="pt-3 border-t border-slate-800">
+                    <label class="flex items-center justify-between p-3 rounded-2xl bg-slate-800/60 border border-slate-700/80 cursor-pointer">
+                        <div>
+                            <strong class="text-white block">Personalización de Mensajes</strong>
+                            <p class="text-[11px] text-slate-400">Permite que el cliente agregue y edite sus propias plantillas en su panel</p>
+                        </div>
+                        <input type="checkbox" id="permEditarPlantillas" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500">
+                    </label>
+                </div>
+
+                <!-- Modo de Ejecución Permitido -->
+                <div class="pt-3 border-t border-slate-800">
+                    <label class="block font-bold text-slate-300 mb-1.5">🚀 Modalidad de Ejecución Permitida</label>
+                    <select id="permModoEjecucion" class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <option value="ambos">Ambos (Nube Headless y Navegador Local CDP)</option>
+                        <option value="headless">Solo Nube / Autónomo Móvil (Sin Navegador Abierto)</option>
+                        <option value="cdp">Solo Navegador Local Abierto (Puerto CDP 9222)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                <button onclick="cerrarModalPermisos()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold hover:bg-slate-700">Cancelar</button>
+                <button onclick="guardarPermisosUsuario()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md">Guardar Opciones</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- SCRIPTS ADMIN                                                  -->
     <!-- ============================================================== -->
     <script>
-        let adminSecret = sessionStorage.getItem('doxeo_admin_secret') || '';
+        let adminSecret = sessionStorage.getItem('cobranzaflow_admin_secret') || '';
         let listaUsuarios = [];
 
         function verificarAdminAuth() {
@@ -233,7 +381,7 @@
                 document.getElementById('adminAuthModal').classList.remove('hidden');
             } else {
                 cargarUsuarios();
-                // Polling en vivo cada 10 segundos para ver quién se conecta/desconecta
+                cargarPlantillasAdmin();
                 setInterval(cargarUsuarios, 10000);
             }
         }
@@ -252,9 +400,10 @@
                 const data = await res.json();
                 if (data.valid) {
                     adminSecret = pass;
-                    sessionStorage.setItem('doxeo_admin_secret', pass);
+                    sessionStorage.setItem('cobranzaflow_admin_secret', pass);
                     document.getElementById('adminAuthModal').classList.add('hidden');
                     cargarUsuarios();
+                    cargarPlantillasAdmin();
                     setInterval(cargarUsuarios, 10000);
                 } else {
                     document.getElementById('adminAuthError').classList.remove('hidden');
@@ -269,13 +418,13 @@
             try {
                 const res = await fetch(`/api/admin/users?secret=${encodeURIComponent(adminSecret)}`);
                 if (res.status === 401) {
-                    sessionStorage.removeItem('doxeo_admin_secret');
+                    sessionStorage.removeItem('cobranzaflow_admin_secret');
                     document.getElementById('adminAuthModal').classList.remove('hidden');
                     return;
                 }
                 const data = await res.json();
                 listaUsuarios = data.users || [];
-                renderizarTabla(listaUsuarios);
+                renderizarUsuarios(listaUsuarios);
                 actualizarMetricas(listaUsuarios);
             } catch (err) {
                 console.error("Error cargando usuarios:", err);
@@ -292,77 +441,105 @@
             document.getElementById('metricExpirados').textContent = expiradosCount;
         }
 
-        function renderizarTabla(users) {
+        function renderizarUsuarios(users) {
+            // 1. Renderizar en Desktop
             const tbody = document.getElementById('tablaUsuariosBody');
+            const mobContainer = document.getElementById('usuariosMobileContainer');
+
             if (users.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-500">No hay usuarios registrados aún. Crea uno arriba.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-500">No hay usuarios registrados aún.</td></tr>`;
+                mobContainer.innerHTML = `<div class="text-center py-8 text-slate-500 text-xs">No hay usuarios registrados aún.</div>`;
                 return;
             }
 
+            // Desktop Table
             tbody.innerHTML = users.map(u => {
                 const isOnline = u.esta_conectado;
                 const tiempo = u.tiempo_restante;
-                const isExpirado = tiempo?.expirado;
                 const isActivo = u.activo;
 
-                // Badge de Conexión en Vivo
                 let onlineBadge = isOnline ? 
-                    `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-bold text-[11px]">
-                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> Online Ahora
+                    `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-bold text-[10px]">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span> Online
                     </span>` :
-                    `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800 text-slate-500 font-medium text-[11px]">
-                        <span class="w-1.5 h-1.5 rounded-full bg-slate-600"></span> Desconectado
+                    `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-800 text-slate-500 font-medium text-[10px]">
+                        <span class="w-1.5 h-1.5 rounded-full bg-slate-600"></span> Offline
                     </span>`;
 
-                // Badge de Suscripción
-                let subBadge = '';
-                if (!isActivo) {
-                    subBadge = `<span class="px-2 py-0.5 rounded-md bg-rose-500/10 text-rose-400 border border-rose-500/20 font-semibold">Desactivado</span>`;
-                } else if (isExpirado) {
-                    subBadge = `<span class="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-400 border border-amber-500/20 font-semibold">Expirado</span>`;
-                } else {
-                    subBadge = `<span class="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">${tiempo?.texto || 'Activo'}</span>`;
-                }
+                let subBadge = !isActivo ?
+                    `<span class="px-2 py-0.5 rounded bg-rose-500/10 text-rose-400 font-semibold">Bloqueado</span>` :
+                    (tiempo?.expirado ? `<span class="px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 font-semibold">Expirado</span>` :
+                    `<span class="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-semibold">${tiempo?.texto || 'Activo'}</span>`);
 
-                const dispTexto = `${u.total_dispositivos || 0} / ${u.limite_dispositivos || 1}`;
+                const dispTexto = `${u.total_dispositivos || 0}/${u.limite_dispositivos || 1}`;
 
                 return `
                     <tr class="hover:bg-slate-800/30 transition">
-                        <td class="py-3.5 px-4">${onlineBadge}</td>
-                        <td class="py-3.5 px-4">
+                        <td class="py-3 px-4">${onlineBadge}</td>
+                        <td class="py-3 px-4">
                             <div class="font-bold text-white">${u.email_cliente}</div>
-                            <div class="text-[11px] text-slate-500">${u.notas || 'Sin notas'}</div>
+                            <div class="text-[10px] text-slate-500">${u.notas || 'Sin notas'}</div>
                         </td>
-                        <td class="py-3.5 px-4">${subBadge}</td>
-                        <td class="py-3.5 px-4 font-mono">
-                            <span class="${u.total_dispositivos >= u.limite_dispositivos ? 'text-amber-400' : 'text-slate-300'} font-bold">${dispTexto}</span>
-                            <button onclick="resetearDispositivos('${u.id}', '${u.email_cliente}')" title="Resetear Dispositivos (Permitir ingresar en nueva PC)" class="ml-2 text-slate-500 hover:text-indigo-400 text-[10px] underline">
-                                Resetear
+                        <td class="py-3 px-4">${subBadge}</td>
+                        <td class="py-3 px-4 font-mono">
+                            <span class="${u.total_dispositivos >= u.limite_dispositivos ? 'text-amber-400 font-bold' : 'text-slate-300'}">${dispTexto}</span>
+                            <button onclick="resetearDispositivos('${u.id}', '${u.email_cliente}')" title="Resetear Dispositivos" class="ml-1 text-[10px] text-indigo-400 hover:underline">Reset</button>
+                        </td>
+                        <td class="py-3 px-4">
+                            <button onclick="copiarTexto('${u.invite_url}')" class="font-mono text-indigo-400 font-bold hover:underline flex items-center gap-1">
+                                ${u.token} 📋
                             </button>
                         </td>
-                        <td class="py-3.5 px-4">
-                            <div class="flex items-center gap-2">
-                                <span class="font-mono text-indigo-400 font-bold">${u.token}</span>
-                                <button onclick="copiarTexto('${u.invite_url}')" class="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white" title="Copiar Enlace">
-                                    📋
+                        <td class="py-3 px-4 text-right">
+                            <div class="flex items-center justify-end gap-1">
+                                <button onclick="abrirModalPermisos('${u.id}')" title="Configurar Permisos y Opciones" class="p-1 px-2 rounded bg-purple-500/10 hover:bg-purple-500/20 text-purple-400 text-[11px] font-bold">⚙️ Permisos</button>
+                                <button onclick="toggleActivo('${u.id}')" class="p-1 rounded ${isActivo ? 'bg-amber-500/10 text-amber-400' : 'bg-emerald-500/10 text-emerald-400'} text-[11px] font-bold">
+                                    ${isActivo ? 'Bloquear' : 'Activar'}
                                 </button>
-                            </div>
-                        </td>
-                        <td class="py-3.5 px-4 text-right">
-                            <div class="flex items-center justify-end gap-1.5">
-                                <button onclick="toggleActivo('${u.id}')" title="${isActivo ? 'Desactivar Usuario' : 'Activar Usuario'}"
-                                    class="p-1.5 rounded-lg ${isActivo ? 'bg-amber-500/10 text-amber-400 hover:bg-amber-500/20' : 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'} transition">
-                                    ${isActivo ? '🛑 Bloquear' : '✅ Habilitar'}
-                                </button>
-                                <button onclick="extenderSuscripcion('${u.id}', 30)" title="Extender +30 Días" class="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500/20 transition">
-                                    +30d
-                                </button>
-                                <button onclick="eliminarUsuario('${u.id}', '${u.email_cliente}')" title="Eliminar" class="p-1.5 rounded-lg bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 transition">
-                                    🗑️
-                                </button>
+                                <button onclick="extenderSuscripcion('${u.id}', 30)" class="p-1 rounded bg-indigo-500/10 text-indigo-400 text-[11px] font-bold">+30d</button>
+                                <button onclick="eliminarUsuario('${u.id}', '${u.email_cliente}')" class="p-1 rounded bg-rose-500/10 text-rose-400 text-[11px]">🗑️</button>
                             </div>
                         </td>
                     </tr>
+                `;
+            }).join('');
+
+            // Mobile Cards (Teléfonos)
+            mobContainer.innerHTML = users.map(u => {
+                const isOnline = u.esta_conectado;
+                const tiempo = u.tiempo_restante;
+                const isActivo = u.activo;
+
+                let onlineIndicator = isOnline ? 
+                    `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> <span class="text-emerald-400 font-bold text-[11px]">Online</span>` :
+                    `<span class="w-2 h-2 rounded-full bg-slate-600"></span> <span class="text-slate-500 text-[11px]">Offline</span>`;
+
+                return `
+                    <div class="bg-slate-850 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-1.5">${onlineIndicator}</div>
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded ${isActivo ? (tiempo?.expirado ? 'bg-amber-500/10 text-amber-400' : 'bg-emerald-500/10 text-emerald-400') : 'bg-rose-500/10 text-rose-400'}">
+                                ${!isActivo ? 'Bloqueado' : (tiempo?.texto || 'Activo')}
+                            </span>
+                        </div>
+                        <div>
+                            <div class="font-bold text-sm text-white">${u.email_cliente}</div>
+                            <div class="text-[11px] text-slate-400">Disp: ${u.total_dispositivos || 0}/${u.limite_dispositivos || 1} • Token: <strong class="text-indigo-400 font-mono">${u.token}</strong></div>
+                        </div>
+                        <div class="flex items-center justify-between pt-2 border-t border-slate-800 text-xs">
+                            <button onclick="copiarTexto('${u.invite_url}')" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-bold text-[11px]">
+                                📋 Copiar Link
+                            </button>
+                            <div class="flex items-center gap-1.5 flex-wrap justify-end">
+                                <button onclick="abrirModalPermisos('${u.id}')" class="px-2 py-1 rounded bg-purple-500/10 text-purple-400 text-[11px] font-bold">⚙️ Permisos</button>
+                                <button onclick="resetearDispositivos('${u.id}', '${u.email_cliente}')" class="px-2 py-1 rounded bg-slate-800 text-slate-300 text-[11px]">Reset</button>
+                                <button onclick="toggleActivo('${u.id}')" class="px-2 py-1 rounded ${isActivo ? 'bg-amber-500/10 text-amber-400' : 'bg-emerald-500/10 text-emerald-400'} text-[11px] font-bold">
+                                    ${isActivo ? 'Bloquear' : 'Activar'}
+                                </button>
+                                <button onclick="extenderSuscripcion('${u.id}', 30)" class="px-2 py-1 rounded bg-indigo-500/10 text-indigo-400 text-[11px] font-bold">+30d</button>
+                            </div>
+                        </div>
+                    </div>
                 `;
             }).join('');
         }
@@ -394,21 +571,22 @@
                     document.getElementById('newNotas').value = '';
                     cargarUsuarios();
                 } else {
-                    alert(data.message || "Error al crear acceso");
+                    alert(data.message || "Error al crear");
                 }
             } catch (err) {
-                alert("Error creando usuario: " + err);
+                alert("Error: " + err);
             }
         }
 
         function copiarEnlaceGenerado() {
             const url = document.getElementById('linkGeneradoUrl').textContent;
             copiarTexto(url);
-            alert("¡Enlace copiado! Ya puedes enviarlo a tu cliente.");
+            alert("¡Enlace copiado al portapapeles!");
         }
 
         function copiarTexto(txt) {
             navigator.clipboard.writeText(txt);
+            alert("Copiado: " + txt);
         }
 
         async function toggleActivo(userId) {
@@ -423,7 +601,7 @@
         }
 
         async function resetearDispositivos(userId, email) {
-            if (confirm(`¿Resetear todos los dispositivos vinculados a ${email}? Podrá volver a ingresar desde una nueva PC.`)) {
+            if (confirm(`¿Resetear dispositivos vinculados a ${email}?`)) {
                 try {
                     await fetch(`/api/admin/users/${userId}/reset-devices`, {
                         method: 'POST',
@@ -436,7 +614,7 @@
         }
 
         async function extenderSuscripcion(userId, dias) {
-            if (confirm(`¿Extender la suscripción de este usuario por +${dias} días?`)) {
+            if (confirm(`¿Extender suscripción +${dias} días?`)) {
                 try {
                     await fetch(`/api/admin/users/${userId}/extend`, {
                         method: 'POST',
@@ -449,12 +627,10 @@
         }
 
         async function eliminarUsuario(userId, email) {
-            if (confirm(`¿Seguro que deseas eliminar definitivamente a ${email}? Esta acción no se puede deshacer.`)) {
+            if (confirm(`¿Eliminar definitivamente a ${email}?`)) {
                 try {
-                    await fetch(`/api/admin/users/${userId}`, {
-                        method: 'DELETE',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ secret: adminSecret })
+                    await fetch(`/api/admin/users/${userId}?secret=${encodeURIComponent(adminSecret)}`, {
+                        method: 'DELETE'
                     });
                     cargarUsuarios();
                 } catch (e) {}
@@ -462,13 +638,246 @@
         }
 
         function filtrarTabla() {
-            const query = document.getElementById('filtroUsuarios').value.toLowerCase();
+            const q = document.getElementById('filtroUsuarios').value.toLowerCase();
             const filtrados = listaUsuarios.filter(u => 
-                u.email_cliente.toLowerCase().includes(query) || 
-                (u.notas && u.notas.toLowerCase().includes(query)) ||
-                u.token.toLowerCase().includes(query)
+                u.email_cliente.toLowerCase().includes(q) || 
+                (u.notas && u.notas.toLowerCase().includes(q)) ||
+                u.token.toLowerCase().includes(q)
             );
-            renderizarTabla(filtrados);
+            renderizarUsuarios(filtrados);
+        }
+
+        // ==============================================================
+        // GESTIÓN DE PERMISOS DE USUARIOS
+        // ==============================================================
+        let usuarioEditandoPermisos = null;
+
+        function abrirModalPermisos(userId) {
+            const user = listaUsuarios.find(u => u.id === userId);
+            if (!user) return;
+            usuarioEditandoPermisos = user;
+
+            document.getElementById('permisosUserEmailLabel').textContent = `${user.email_cliente} (Token: ${user.token})`;
+            const perms = user.permisos || { modos_habilitados: ["1","2","3","4","5","6"], puede_editar_plantillas: true, modo_ejecucion: "ambos" };
+            
+            const modos = perms.modos_habilitados || ["1","2","3","4","5","6","7"];
+            for (let i = 1; i <= 7; i++) {
+                const el = document.getElementById(`permModo${i}`);
+                if (el) el.checked = modos.includes(String(i));
+            }
+            document.getElementById('permEditarPlantillas').checked = !!perms.puede_editar_plantillas;
+            document.getElementById('permModoEjecucion').value = perms.modo_ejecucion || 'ambos';
+
+            document.getElementById('modalPermisosUsuario').classList.remove('hidden');
+        }
+
+        function cerrarModalPermisos() {
+            document.getElementById('modalPermisosUsuario').classList.add('hidden');
+            usuarioEditandoPermisos = null;
+        }
+
+        async function guardarPermisosUsuario() {
+            if (!usuarioEditandoPermisos) return;
+            const modos = [];
+            for (let i = 1; i <= 7; i++) {
+                const el = document.getElementById(`permModo${i}`);
+                if (el && el.checked) modos.push(String(i));
+            }
+            if (modos.length === 0) {
+                alert("Debes seleccionar al menos un modo autorizado.");
+                return;
+            }
+
+            const payload = {
+                secret: adminSecret,
+                permisos: {
+                    modos_habilitados: modos,
+                    puede_editar_plantillas: document.getElementById('permEditarPlantillas').checked,
+                    modo_ejecucion: document.getElementById('permModoEjecucion').value
+                }
+            };
+
+            try {
+                const res = await fetch(`/api/admin/users/${usuarioEditandoPermisos.id}/permissions`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (data.success) {
+                    cerrarModalPermisos();
+                    cargarUsuarios();
+                    alert("¡Permisos y opciones actualizados con éxito!");
+                } else {
+                    alert("Error al actualizar permisos");
+                }
+            } catch (e) {
+                alert("Error: " + e);
+            }
+        }
+
+        // ==============================================================
+        // GESTIÓN DE PLANTILLAS Y MOTOR ANTI-SPAM
+        // ==============================================================
+        let plantillasData = null;
+        let categoriaPlantillaActual = 'asuntos_email';
+
+        async function cargarPlantillasAdmin() {
+            if (!adminSecret) return;
+            try {
+                const res = await fetch(`/api/templates?secret=${encodeURIComponent(adminSecret)}`);
+                if (res.ok) {
+                    plantillasData = await res.json();
+                    renderizarPlantillasAdmin();
+                }
+            } catch (e) {
+                console.error("Error al cargar plantillas:", e);
+            }
+        }
+
+        function cambiarTabPlantilla(cat) {
+            categoriaPlantillaActual = cat;
+            const botones = {
+                'asuntos_email': document.getElementById('tabBtnAsuntos'),
+                'cuerpos_email': document.getElementById('tabBtnCuerpos'),
+                'mensajes_sms': document.getElementById('tabBtnSms'),
+                'mensajes_whatsapp': document.getElementById('tabBtnWhatsApp')
+            };
+            const labels = {
+                'asuntos_email': 'Asuntos Email',
+                'cuerpos_email': 'Cuerpos de Email',
+                'mensajes_sms': 'Mensajes SMS',
+                'mensajes_whatsapp': 'Mensajes WhatsApp'
+            };
+
+            for (const k in botones) {
+                if (k === cat) {
+                    botones[k].className = "px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition";
+                } else {
+                    botones[k].className = "px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition";
+                }
+            }
+            document.getElementById('labelCategoriaActual').textContent = labels[cat] || cat;
+            renderizarPlantillasAdmin();
+        }
+
+        function renderizarPlantillasAdmin() {
+            if (!plantillasData) return;
+            const container = document.getElementById('listaPlantillasContainer');
+            const globales = plantillasData.globales || {};
+            const items = globales[categoriaPlantillaActual] || [];
+
+            const idxHoy = plantillasData.indices_hoy ? 
+                (categoriaPlantillaActual === 'asuntos_email' ? plantillasData.indices_hoy.asunto :
+                (categoriaPlantillaActual === 'cuerpos_email' ? plantillasData.indices_hoy.cuerpo : plantillasData.indices_hoy.sms)) : 0;
+
+            document.getElementById('rotacionHoyBadge').textContent = `Rotación Hoy: Plantilla #${(idxHoy % (items.length || 1)) + 1} (Día ${plantillasData.dia_año})`;
+
+            if (items.length === 0) {
+                container.innerHTML = `<div class="p-4 rounded-xl bg-slate-800/40 text-center text-slate-500 text-xs">No hay plantillas registradas en esta categoría.</div>`;
+                return;
+            }
+
+            container.innerHTML = items.map((txt, idx) => {
+                const esHoy = (idx === (idxHoy % items.length));
+                return `
+                    <div class="p-3 rounded-xl border ${esHoy ? 'bg-indigo-950/20 border-indigo-500/50 ring-1 ring-indigo-500/30' : 'bg-slate-800/40 border-slate-800'} flex items-start justify-between gap-3 transition">
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded ${esHoy ? 'bg-indigo-500 text-white' : 'bg-slate-700 text-slate-300'}">#${idx + 1}</span>
+                                ${esHoy ? '<span class="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950">🌟 Activa Hoy (Rotación Automática)</span>' : ''}
+                            </div>
+                            <p class="font-mono text-xs text-slate-200 whitespace-pre-wrap leading-relaxed">${txt}</p>
+                        </div>
+                        <button onclick="eliminarPlantillaAdmin('${categoriaPlantillaActual}', ${idx})" title="Eliminar plantilla" class="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs flex-shrink-0 transition">
+                            🗑️
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function insertarTagPlantilla(tag) {
+            const txtArea = document.getElementById('nuevoTextoPlantilla');
+            const pos = txtArea.selectionStart || txtArea.value.length;
+            txtArea.value = txtArea.value.substring(0, pos) + tag + txtArea.value.substring(pos);
+            txtArea.focus();
+        }
+
+        async function guardarNuevaPlantilla() {
+            const txt = document.getElementById('nuevoTextoPlantilla').value.trim();
+            if (!txt) {
+                alert("Por favor escribe el contenido de la plantilla.");
+                return;
+            }
+
+            try {
+                const res = await fetch('/api/templates/add', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        secret: adminSecret,
+                        tipo: categoriaPlantillaActual,
+                        contenido: txt
+                    })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    document.getElementById('nuevoTextoPlantilla').value = '';
+                    cargarPlantillasAdmin();
+                    alert("¡Plantilla agregada con éxito!");
+                } else {
+                    alert("No se pudo agregar la plantilla");
+                }
+            } catch (e) {
+                alert("Error: " + e);
+            }
+        }
+
+        async function eliminarPlantillaAdmin(tipo, idx) {
+            if (confirm(`¿Eliminar la plantilla #${idx + 1}?`)) {
+                try {
+                    const res = await fetch(`/api/templates/${tipo}/${idx}?secret=${encodeURIComponent(adminSecret)}`, {
+                        method: 'DELETE'
+                    });
+                    const data = await res.json();
+                    if (data.success) {
+                        cargarPlantillasAdmin();
+                    }
+                } catch (e) {
+                    alert("Error: " + e);
+                }
+            }
+        }
+
+        async function probarSimuladorAntiSpam() {
+            const txtActual = document.getElementById('nuevoTextoPlantilla').value.trim() || 
+                (plantillasData && plantillasData.globales && plantillasData.globales[categoriaPlantillaActual] && plantillasData.globales[categoriaPlantillaActual][0]) ||
+                "{Prezado(a)|Estimado(a)|Olá} {nome}, {verificamos|constatamos} pendência financeira em seu contrato.";
+
+            try {
+                const res = await fetch('/api/templates/preview', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ texto: txtActual, nombre: "Carlos Silva" })
+                });
+                const data = await res.json();
+                const card = document.getElementById('simuladorResultadosCard');
+                const cont = document.getElementById('simuladorVariacionesContainer');
+                card.classList.remove('hidden');
+
+                cont.innerHTML = data.variaciones.map((v, i) => `
+                    <div class="p-3 rounded-xl bg-slate-900 border border-indigo-500/30 flex flex-col justify-between">
+                        <div>
+                            <span class="text-[10px] font-bold text-indigo-400 font-mono block mb-1">Muestra #${i + 1} (Hash único)</span>
+                            <p class="font-mono text-slate-200 whitespace-pre-wrap text-[11px]">${v}</p>
+                        </div>
+                        <div class="mt-2 pt-2 border-t border-slate-800 text-[10px] text-emerald-400">✓ Entregabilidad Óptima</div>
+                    </div>
+                `).join('');
+            } catch (e) {
+                alert("Error en simulador: " + e);
+            }
         }
 
         verificarAdminAuth();

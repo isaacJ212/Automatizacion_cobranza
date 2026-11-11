@@ -594,6 +594,54 @@ def obtener_cantidad_colecciones(pestana_detalle) -> int:
     except Exception:
         return 0
 
+def avanzar_siguiente_pagina(pagina_lista) -> bool:
+    """
+    Detecta y hace clic en el botón de página siguiente en la tabla Ant Design de dbaifin.com.
+    Verifica que no esté deshabilitado y espera a que el contenido de la tabla cambie.
+    Retorna True si avanzó de página, False si ya no hay más páginas disponibles.
+    """
+    try:
+        btn_next = pagina_lista.locator("li.ant-pagination-next:not(.ant-pagination-disabled), li[title='Página siguiente']:not(.ant-pagination-disabled)").first
+        if not btn_next.is_visible():
+            return False
+
+        clases = btn_next.get_attribute("class") or ""
+        aria_disabled = btn_next.get_attribute("aria-disabled") or ""
+        if "ant-pagination-disabled" in clases or aria_disabled.lower() == "true":
+            return False
+
+        # Capturar el primer ID visible para validar que la tabla cambió de registros
+        primer_id_previo = ""
+        try:
+            primer_id_previo = pagina_lista.locator(".ant-table-row td").first.inner_text().strip()
+        except Exception:
+            pass
+
+        btn_next.scroll_into_view_if_needed()
+        link_click = btn_next.locator("a, button, .ant-pagination-item-link").first
+        if link_click.is_visible():
+            link_click.click(force=True)
+        else:
+            btn_next.click(force=True)
+
+        print("\n⏩ Avanzando a la siguiente página de la tabla de cobranzas...")
+        pagina_lista.wait_for_timeout(1200)
+
+        # Esperar a que la tabla se actualice con nuevos registros
+        for _ in range(15):
+            try:
+                primer_id_nuevo = pagina_lista.locator(".ant-table-row td").first.inner_text().strip()
+                if primer_id_nuevo and primer_id_nuevo != primer_id_previo:
+                    break
+            except Exception:
+                pass
+            pagina_lista.wait_for_timeout(300)
+
+        return True
+    except Exception as e:
+        print(f"⚠️ No se pudo pasar a la siguiente página: {e}")
+        return False
+
 
 # =====================================================================
 # 6. CONEXIÓN INTELIGENTE AL NAVEGADOR (AUTO-DETECCIÓN BRAVE / EDGE)
@@ -665,6 +713,13 @@ def ejecutar_scraper():
     }
     print(f"\n🎯 MODO SELECCIONADO: [{opcion}] {descripciones[opcion]}\n")
 
+    limite_clientes_str = input("¿Cuántos clientes deseas procesar en total? (Presiona ENTER para procesar todos los disponibles con paginación automática): ").strip()
+    limite_clientes = int(limite_clientes_str) if limite_clientes_str.isdigit() and int(limite_clientes_str) > 0 else None
+    if limite_clientes:
+        print(f"🎯 Meta configurada: Procesar hasta {limite_clientes} clientes cruzando páginas.")
+    else:
+        print("🎯 Meta configurada: Procesar TODOS los clientes disponibles pasando de página automáticamente.")
+
     with sync_playwright() as p:
         browser, puerto_activo = conectar_navegador(p)
         if not browser:
@@ -695,14 +750,19 @@ def ejecutar_scraper():
                 pagina_lista.wait_for_timeout(2000)
 
         print("Esperando a que cargue la tabla de clientes...")
-        selector_filas = ".ant-table-row, .ant-table-tbody tr:not(.ant-table-placeholder), table tbody tr:not(.ant-table-placeholder)"
+        # Selector estricto para evitar duplicados del panel derecho fijo (ant-table-fixed-right)
+        selector_filas = ".ant-table-scroll .ant-table-tbody tr.ant-table-row, .ant-table-scroll tbody tr:not(.ant-table-placeholder)"
         try:
-            pagina_lista.wait_for_selector(selector_filas, timeout=20000)
+            pagina_lista.wait_for_selector(selector_filas, timeout=12000)
         except Exception:
-            print("\n⚠️ AVISO: No se detectó la tabla automáticamente.")
-            print("Por favor, asegúrate de tener visible en la pantalla la lista de clientes.")
-            input("Presiona ENTER en esta terminal una vez que la lista esté cargada...")
-            pagina_lista.wait_for_timeout(1000)
+            selector_filas = ".ant-table-body:not(.ant-table-body-inner) tr.ant-table-row, .ant-table-row"
+            try:
+                pagina_lista.wait_for_selector(selector_filas, timeout=8000)
+            except Exception:
+                print("\n⚠️ AVISO: No se detectó la tabla automáticamente.")
+                print("Por favor, asegúrate de tener visible en la pantalla la lista de clientes.")
+                input("Presiona ENTER en esta terminal una vez que la lista esté cargada...")
+                pagina_lista.wait_for_timeout(1000)
 
         filas = pagina_lista.locator(selector_filas)
         total_filas = filas.count()
@@ -717,6 +777,8 @@ def ejecutar_scraper():
         clientes_limite_alcanzado = []
         clientes_fallidos = []
         contador_rondas_msg = 0
+        total_procesados = 0
+        pagina_actual = 1
 
         # Inicializar gestores de conexión persistentes si se enviarán correos
         server_persistente = crear_conexion_smtp() if (solo_correo or opcion in ("1", "2", "6")) else None
@@ -725,206 +787,236 @@ def ejecutar_scraper():
             gestor_imap.conectar()
 
         try:
-            for i in range(total_filas):
-                fila = filas.nth(i)
-                columnas = fila.locator("td")
-                if columnas.count() < 7:
-                    continue
+            while True:
+                filas = pagina_lista.locator(selector_filas)
+                total_filas = filas.count()
+                if total_filas == 0:
+                    print(f"❌ No se detectaron más filas en la página {pagina_actual}.")
+                    break
 
-                # 1. ID del cliente (Columna 0)
-                texto_col0 = columnas.nth(0).inner_text().strip()
-                match_id = re.search(r"\d+", texto_col0)
-                id_app = match_id.group(0) if match_id else None
-                if not id_app:
-                    continue
+                meta_str = f"de {limite_clientes}" if limite_clientes else "disponibles"
+                print(f"\n📄 [PÁGINA {pagina_actual}] {total_filas} registros en esta página (Total procesados: {total_procesados} {meta_str})")
+                print("=" * 76)
 
-                # 2. Nombre del cliente (Columna 4)
-                texto_col4 = columnas.nth(4).inner_text().strip()
-                lineas_col4 = [l.strip() for l in texto_col4.split("\n") if l.strip()]
-                nombre_cliente = "Cliente"
-                for linea in lineas_col4:
-                    if not re.search(r"\d{3,}", linea) and len(linea) > 2:
-                        nombre_cliente = linea.title()
+                for i in range(total_filas):
+                    if limite_clientes and total_procesados >= limite_clientes:
                         break
-                if nombre_cliente == "Cliente" and lineas_col4:
-                    nombre_cliente = lineas_col4[-1].title()
 
-                print(f"\n[{i+1:02d}/{total_filas:02d}] PROCESANDO ID: {id_app} | Cliente: {nombre_cliente}")
-
-                # 3. Desenmascarar correo electrónico (Columna 6)
-                celda_email = columnas.nth(6)
-                correo_texto = celda_email.inner_text().strip()
-
-                if "*" in correo_texto:
-                    for _ in range(3):
-                        try:
-                            enlace_revelar = celda_email.locator("a, button, span, i").first
-                            enlace_revelar.scroll_into_view_if_needed()
-                            enlace_revelar.click(timeout=1500, force=True)
-                            pagina_lista.wait_for_timeout(600)
-                            correo_texto = celda_email.inner_text().strip()
-                            if "*" not in correo_texto and "@" in correo_texto:
-                                break
-                        except Exception:
-                            pagina_lista.wait_for_timeout(400)
-
-                match_email = re.search(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+", correo_texto)
-                correo = match_email.group(0) if (match_email and "*" not in match_email.group(0)) else None
-
-                # MODO 4: Solo enviar correo por Gmail (Ultra rápido)
-                if solo_correo:
-                    if not correo:
-                        print(f"[{id_app}] ⚠️ Sin correo electrónico registrado o no fue posible desenmascarar.")
-                        clientes_fallidos.append({"id": id_app, "etapa": "Extracción Correo", "motivo": "Sin correo"})
+                    fila = filas.nth(i)
+                    columnas = fila.locator("td")
+                    if columnas.count() < 7:
                         continue
-                    if enviar_correo_smtp(correo, nombre_cliente=nombre_cliente, server_smtp=server_persistente, gestor_imap=gestor_imap):
-                        clientes_completos.append({"id": id_app, "correo": correo, "nombre": nombre_cliente})
-                    else:
-                        clientes_fallidos.append({"id": id_app, "etapa": "Envío SMTP", "motivo": "Fallo al enviar correo"})
-                    continue
 
-                # MODOS 1, 2, 3, 5 y 6: Interacción con la Ficha Detallada
-                pestana_detalle = None
-                try:
-                    pagina_lista.bring_to_front()
-                    enlace_id = columnas.nth(0).locator("a").first
-                    if not enlace_id.is_visible():
-                        enlace_id = pagina_lista.locator(f"a:has-text('{id_app}')").first
+                    # 1. ID del cliente (Columna 0)
+                    texto_col0 = columnas.nth(0).inner_text().strip()
+                    match_id = re.search(r"\d+", texto_col0)
+                    id_app = match_id.group(0) if match_id else None
+                    if not id_app:
+                        continue
 
-                    enlace_id.scroll_into_view_if_needed()
-                    with context.expect_page() as nueva_pestana_info:
-                        enlace_id.click()
+                    # 2. Nombre del cliente (Columna 4)
+                    texto_col4 = columnas.nth(4).inner_text().strip()
+                    lineas_col4 = [l.strip() for l in texto_col4.split("\n") if l.strip()]
+                    nombre_cliente = "Cliente"
+                    for linea in lineas_col4:
+                        if not re.search(r"\d{3,}", linea) and len(linea) > 2:
+                            nombre_cliente = linea.title()
+                            break
+                    if nombre_cliente == "Cliente" and lineas_col4:
+                        nombre_cliente = lineas_col4[-1].title()
 
-                    pestana_detalle = nueva_pestana_info.value
-                    pestana_detalle.wait_for_load_state("domcontentloaded")
+                    total_procesados += 1
+                    total_meta_str = f"/{limite_clientes}" if limite_clientes else ""
+                    print(f"\n[{total_procesados:02d}{total_meta_str}] PROCESANDO ID: {id_app} | Cliente: {nombre_cliente} (Pág {pagina_actual})")
 
-                    # =====================================================
-                    # MODO 6: PERSONALIZADO CON CAPTURA DE COSTO
-                    # =====================================================
-                    if modo_personalizado_costo:
+                    # 3. Desenmascarar correo electrónico (Columna 6)
+                    celda_email = columnas.nth(6)
+                    correo_texto = celda_email.inner_text().strip()
+
+                    if "*" in correo_texto:
+                        for _ in range(3):
+                            try:
+                                enlace_revelar = celda_email.locator("a, button, span, i").first
+                                enlace_revelar.scroll_into_view_if_needed()
+                                enlace_revelar.click(timeout=1500, force=True)
+                                pagina_lista.wait_for_timeout(600)
+                                correo_texto = celda_email.inner_text().strip()
+                                if "*" not in correo_texto and "@" in correo_texto:
+                                    break
+                            except Exception:
+                                pagina_lista.wait_for_timeout(400)
+
+                    match_email = re.search(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+", correo_texto)
+                    correo = match_email.group(0) if (match_email and "*" not in match_email.group(0)) else None
+
+                    # MODO 4: Solo enviar correo por Gmail (Ultra rápido)
+                    if solo_correo:
                         if not correo:
-                            print(f"[{id_app}] ⚠️ Cliente sin correo registrado. Omitiendo.")
-                            pestana_detalle.close()
-                            pagina_lista.bring_to_front()
+                            print(f"[{id_app}] ⚠️ Sin correo electrónico registrado o no fue posible desenmascarar.")
                             clientes_fallidos.append({"id": id_app, "etapa": "Extracción Correo", "motivo": "Sin correo"})
                             continue
-
-                        pestana_detalle.wait_for_timeout(2500)
-                        print(f"[{id_app}] 📸 Localizando sección de costo...")
-
-                        titulo_costo = pestana_detalle.locator("text=costo").first
-                        if titulo_costo.is_visible():
-                            titulo_costo.scroll_into_view_if_needed()
-                        pestana_detalle.wait_for_timeout(600)
-
-                        bloque_costo = pestana_detalle.locator("div").filter(has_text="restante sin pagar").filter(has_text="Monto del contrato").last
-                        bloque_costo.scroll_into_view_if_needed()
-                        pestana_detalle.wait_for_timeout(600)
-
-                        ruta_img_costo = os.path.join(DIR_COSTOS, f"costo_{id_app}.png")
-                        bloque_costo.screenshot(path=ruta_img_costo)
-                        print(f"[{id_app}] Captura de costo guardada: {ruta_img_costo}")
-
-                        print(f"[{id_app}] ✉️ Enviando correo HTML con captura a {correo} ({nombre_cliente})...")
-                        if enviar_correo_con_costo(correo, nombre_cliente, ruta_img_costo, server_smtp=server_persistente, gestor_imap=gestor_imap):
+                        if enviar_correo_smtp(correo, nombre_cliente=nombre_cliente, server_smtp=server_persistente, gestor_imap=gestor_imap):
                             clientes_completos.append({"id": id_app, "correo": correo, "nombre": nombre_cliente})
                         else:
-                            clientes_fallidos.append({"id": id_app, "etapa": "Envío SMTP", "motivo": "Fallo al enviar correo HTML"})
-
-                        pestana_detalle.close()
-                        pagina_lista.bring_to_front()
-                        pagina_lista.wait_for_timeout(800)
+                            clientes_fallidos.append({"id": id_app, "etapa": "Envío SMTP", "motivo": "Fallo al enviar correo"})
                         continue
 
-                    # =====================================================
-                    # MODO 5: SOLO ENVIAR SMS DIRECTO (SIN LÍMITES NI COLECCIÓN)
-                    # =====================================================
-                    if modo_solo_sms:
-                        pestana_detalle.wait_for_timeout(2000)
-                        cant_colecciones = obtener_cantidad_colecciones(pestana_detalle)
-                        sms_ok, detalle_sms = enviar_mensaje_plataforma_con_reintento(
-                            pestana_detalle, nombre_cliente, cant_colecciones, contador_rondas_msg
-                        )
-                        contador_rondas_msg += 1
-                        pestana_detalle.close()
-                        pagina_lista.bring_to_front()
-                        pagina_lista.wait_for_timeout(800)
-                        if sms_ok:
-                            clientes_completos.append({"id": id_app, "nombre": nombre_cliente, "tipo": f"SMS Directo ({detalle_sms})"})
-                        else:
-                            clientes_fallidos.append({"id": id_app, "etapa": "Envío SMS", "motivo": detalle_sms})
-                        continue
-
-                    # =====================================================
-                    # MODOS 1, 2 Y 3: VERIFICACIÓN Y REGISTRO EN COLECCIÓN
-                    # =====================================================
-                    # Espera dinámica en lugar de 15 segundos fijos
-                    pestana_detalle.wait_for_timeout(3500)
-                    cant_colecciones = obtener_cantidad_colecciones(pestana_detalle)
-                    print(f"[{id_app}] Gestiones previas en Colección: {cant_colecciones}")
-
-                    if modo_limite and cant_colecciones >= 3:
-                        print(f"[{id_app}] ⛔ Ya tiene {cant_colecciones} gestiones registradas (Límite máximo 3 por día alcanzado). Omitiendo.")
-                        clientes_limite_alcanzado.append({"id": id_app, "nombre": nombre_cliente, "filas": cant_colecciones})
-                        pestana_detalle.close()
-                        pagina_lista.bring_to_front()
-                        pagina_lista.wait_for_timeout(800)
-                        continue
-
-                    # --- MODOS 1 Y 2: EMAIL COMPLETO ---
-                    if opcion in ("1", "2"):
-                        if correo:
-                            print(f"[{id_app}] Enviando correo formal completo por Gmail a {correo} ({nombre_cliente})...")
-                            enviar_correo_smtp(correo, nombre_cliente=nombre_cliente, server_smtp=server_persistente, gestor_imap=gestor_imap)
-                        else:
-                            print(f"[{id_app}] ⚠️ Sin correo para enviar por Gmail, continuando con plataforma...")
-
-                        sms_ok, detalle_sms = enviar_mensaje_plataforma_con_reintento(
-                            pestana_detalle, nombre_cliente, cant_colecciones, contador_rondas_msg
-                        )
-                        contador_rondas_msg += 1
-
-                        pestana_detalle.wait_for_timeout(1500)
-                        print(f"[{id_app}] Registrando en Añadir colección: Canal E-MAIL...")
-                        btn_col = pestana_detalle.locator("button:has-text('Agregar estado de colección')").first
-                        btn_col.scroll_into_view_if_needed()
-                        btn_col.click(force=True)
-                        llenar_modal_coleccion(pestana_detalle, tipo_canal="email")
-
-                    # --- MODO 3: SMS COMPLETO (ENVÍO + COLECCIÓN) ---
-                    elif opcion == "3":
-                        sms_ok, detalle_sms = enviar_mensaje_plataforma_con_reintento(
-                            pestana_detalle, nombre_cliente, cant_colecciones, contador_rondas_msg
-                        )
-                        contador_rondas_msg += 1
-
-                        pestana_detalle.wait_for_timeout(1500)
-                        print(f"[{id_app}] 📝 Registrando en Añadir colección: Canal SMS...")
-                        btn_col = pestana_detalle.locator("button:has-text('Agregar estado de colección')").first
-                        btn_col.scroll_into_view_if_needed()
-                        btn_col.click(force=True)
-                        llenar_modal_coleccion(pestana_detalle, tipo_canal="sms")
-
-                    pestana_detalle.close()
-                    pagina_lista.bring_to_front()
-                    pagina_lista.wait_for_timeout(1000)
-                    clientes_completos.append({"id": id_app, "nombre": nombre_cliente, "correo": correo})
-
-                except Exception as e:
-                    print(f"[{id_app}] ⚠️ Error durante la gestión: {e}")
-                    clientes_fallidos.append({"id": id_app, "etapa": "Gestión en Plataforma", "motivo": str(e)})
+                    # MODOS 1, 2, 3, 5 y 6: Interacción con la Ficha Detallada
+                    pestana_detalle = None
                     try:
-                        if pestana_detalle and not pestana_detalle.is_closed():
+                        pagina_lista.bring_to_front()
+                        enlace_id = columnas.nth(0).locator("a").first
+                        if not enlace_id.is_visible():
+                            enlace_id = pagina_lista.locator(f"a:has-text('{id_app}')").first
+
+                        enlace_id.scroll_into_view_if_needed()
+                        with context.expect_page() as nueva_pestana_info:
+                            enlace_id.click()
+
+                        pestana_detalle = nueva_pestana_info.value
+                        pestana_detalle.wait_for_load_state("domcontentloaded")
+
+                        # =====================================================
+                        # MODO 6: PERSONALIZADO CON CAPTURA DE COSTO
+                        # =====================================================
+                        if modo_personalizado_costo:
+                            if not correo:
+                                print(f"[{id_app}] ⚠️ Cliente sin correo registrado. Omitiendo.")
+                                pestana_detalle.close()
+                                pagina_lista.bring_to_front()
+                                clientes_fallidos.append({"id": id_app, "etapa": "Extracción Correo", "motivo": "Sin correo"})
+                                continue
+
+                            pestana_detalle.wait_for_timeout(2500)
+                            print(f"[{id_app}] 📸 Localizando sección de costo...")
+
+                            titulo_costo = pestana_detalle.locator("text=costo").first
+                            if titulo_costo.is_visible():
+                                titulo_costo.scroll_into_view_if_needed()
+                            pestana_detalle.wait_for_timeout(600)
+
+                            bloque_costo = pestana_detalle.locator("div").filter(has_text="restante sin pagar").filter(has_text="Monto del contrato").last
+                            bloque_costo.scroll_into_view_if_needed()
+                            pestana_detalle.wait_for_timeout(600)
+
+                            ruta_img_costo = os.path.join(DIR_COSTOS, f"costo_{id_app}.png")
+                            bloque_costo.screenshot(path=ruta_img_costo)
+                            print(f"[{id_app}] Captura de costo guardada: {ruta_img_costo}")
+
+                            print(f"[{id_app}] ✉️ Enviando correo HTML con captura a {correo} ({nombre_cliente})...")
+                            if enviar_correo_con_costo(correo, nombre_cliente, ruta_img_costo, server_smtp=server_persistente, gestor_imap=gestor_imap):
+                                clientes_completos.append({"id": id_app, "correo": correo, "nombre": nombre_cliente})
+                            else:
+                                clientes_fallidos.append({"id": id_app, "etapa": "Envío SMTP", "motivo": "Fallo al enviar correo HTML"})
+
                             pestana_detalle.close()
-                    except Exception:
-                        pass
-                    try:
-                        for p_abierta in context.pages:
-                            if p_abierta != pagina_lista and "detail" in p_abierta.url:
-                                p_abierta.close()
+                            pagina_lista.bring_to_front()
+                            pagina_lista.wait_for_timeout(800)
+                            continue
+
+                        # =====================================================
+                        # MODO 5: SOLO ENVIAR SMS DIRECTO (SIN LÍMITES NI COLECCIÓN)
+                        # =====================================================
+                        if modo_solo_sms:
+                            pestana_detalle.wait_for_timeout(2000)
+                            cant_colecciones = obtener_cantidad_colecciones(pestana_detalle)
+                            sms_ok, detalle_sms = enviar_mensaje_plataforma_con_reintento(
+                                pestana_detalle, nombre_cliente, cant_colecciones, contador_rondas_msg
+                            )
+                            contador_rondas_msg += 1
+                            pestana_detalle.close()
+                            pagina_lista.bring_to_front()
+                            pagina_lista.wait_for_timeout(800)
+                            if sms_ok:
+                                clientes_completos.append({"id": id_app, "nombre": nombre_cliente, "tipo": f"SMS Directo ({detalle_sms})"})
+                            else:
+                                clientes_fallidos.append({"id": id_app, "etapa": "Envío SMS", "motivo": detalle_sms})
+                            continue
+
+                        # =====================================================
+                        # MODOS 1, 2 Y 3: VERIFICACIÓN Y REGISTRO EN COLECCIÓN
+                        # =====================================================
+                        pestana_detalle.wait_for_timeout(3500)
+                        cant_colecciones = obtener_cantidad_colecciones(pestana_detalle)
+                        print(f"[{id_app}] Gestiones previas en Colección: {cant_colecciones}")
+
+                        if modo_limite and cant_colecciones >= 3:
+                            print(f"[{id_app}] ⛔ Ya tiene {cant_colecciones} gestiones registradas (Límite máximo 3 por día alcanzado). Omitiendo.")
+                            clientes_limite_alcanzado.append({"id": id_app, "nombre": nombre_cliente, "filas": cant_colecciones})
+                            pestana_detalle.close()
+                            pagina_lista.bring_to_front()
+                            pagina_lista.wait_for_timeout(800)
+                            continue
+
+                        # --- MODOS 1 Y 2: EMAIL COMPLETO ---
+                        if opcion in ("1", "2"):
+                            if correo:
+                                print(f"[{id_app}] Enviando correo formal completo por Gmail a {correo} ({nombre_cliente})...")
+                                enviar_correo_smtp(correo, nombre_cliente=nombre_cliente, server_smtp=server_persistente, gestor_imap=gestor_imap)
+                            else:
+                                print(f"[{id_app}] ⚠️ Sin correo para enviar por Gmail, continuando con plataforma...")
+
+                            sms_ok, detalle_sms = enviar_mensaje_plataforma_con_reintento(
+                                pestana_detalle, nombre_cliente, cant_colecciones, contador_rondas_msg
+                            )
+                            contador_rondas_msg += 1
+
+                            pestana_detalle.wait_for_timeout(1500)
+                            print(f"[{id_app}] Registrando en Añadir colección: Canal E-MAIL...")
+                            btn_col = pestana_detalle.locator("button:has-text('Agregar estado de colección')").first
+                            btn_col.scroll_into_view_if_needed()
+                            btn_col.click(force=True)
+                            llenar_modal_coleccion(pestana_detalle, tipo_canal="email")
+
+                        # --- MODO 3: SMS COMPLETO (ENVÍO + COLECCIÓN) ---
+                        elif opcion == "3":
+                            sms_ok, detalle_sms = enviar_mensaje_plataforma_con_reintento(
+                                pestana_detalle, nombre_cliente, cant_colecciones, contador_rondas_msg
+                            )
+                            contador_rondas_msg += 1
+
+                            pestana_detalle.wait_for_timeout(1500)
+                            print(f"[{id_app}] 📝 Registrando en Añadir colección: Canal SMS...")
+                            btn_col = pestana_detalle.locator("button:has-text('Agregar estado de colección')").first
+                            btn_col.scroll_into_view_if_needed()
+                            btn_col.click(force=True)
+                            llenar_modal_coleccion(pestana_detalle, tipo_canal="sms")
+
+                        pestana_detalle.close()
                         pagina_lista.bring_to_front()
-                    except Exception:
-                        pass
+                        pagina_lista.wait_for_timeout(1000)
+                        clientes_completos.append({"id": id_app, "nombre": nombre_cliente, "correo": correo})
+
+                    except Exception as e:
+                        print(f"[{id_app}] ⚠️ Error durante la gestión: {e}")
+                        clientes_fallidos.append({"id": id_app, "etapa": "Gestión en Plataforma", "motivo": str(e)})
+                        try:
+                            if pestana_detalle and not pestana_detalle.is_closed():
+                                pestana_detalle.close()
+                        except Exception:
+                            pass
+                        try:
+                            for p_abierta in context.pages:
+                                if p_abierta != pagina_lista and "detail" in p_abierta.url:
+                                    p_abierta.close()
+                            pagina_lista.bring_to_front()
+                        except Exception:
+                            pass
+
+                # Fin del ciclo for de la página actual
+                if limite_clientes and total_procesados >= limite_clientes:
+                    print(f"\n🎯 Límite establecido de {limite_clientes} clientes alcanzado con éxito.")
+                    break
+
+                # Fin del lote de la página actual -> Intentar avanzar a la siguiente página
+                print(f"\n🔄 Fin del lote de la página {pagina_actual} ({total_procesados} clientes procesados en total).")
+                print("Buscando si existe una página siguiente en la tabla de cobranzas...")
+                hay_siguiente = avanzar_siguiente_pagina(pagina_lista)
+                if not hay_siguiente:
+                    print("🏁 Se completaron todas las páginas disponibles en la plataforma.")
+                    break
+
+                pagina_actual += 1
 
         finally:
             # Limpieza y cierre ordenado de sesiones
@@ -945,7 +1037,8 @@ def ejecutar_scraper():
         print("\n" + "=" * 76)
         print("                  📊 REPORTE FINAL DE LA JORNADA                  ")
         print("=" * 76)
-        print(f"Total registros leídos:       {total_filas}")
+        print(f"Total registros leídos:       {total_procesados}")
+        print(f"Páginas recorridas:           {pagina_actual}")
         print(f"✅ Gestiones Completadas:      {len(clientes_completos)}")
         print(f"⛔ Omitidos por Límite (>= 3): {len(clientes_limite_alcanzado)}")
         print(f"❌ Fallidos / Con Incidencias: {len(clientes_fallidos)}")

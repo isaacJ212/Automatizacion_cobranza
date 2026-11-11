@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>CobranzaFlow Connect</title>
+    <style>
+        body {
+            width: 320px;
+            margin: 0;
+            padding: 16px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: #0f172a;
+            color: #f8fafc;
+        }
+        .header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+        .logo {
+            width: 32px;
+            height: 32px;
+            background: linear-gradient(135deg, #6366f1, #a855f7);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 900;
+            font-size: 16px;
+        }
+        .title {
+            font-size: 14px;
+            font-weight: 700;
+        }
+        .subtitle {
+            font-size: 10px;
+            color: #94a3b8;
+        }
+        .card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 12px;
+            margin-bottom: 12px;
+        }
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 8px;
+            border-radius: 999px;
+            font-size: 10px;
+            font-weight: 600;
+        }
+        .badge-online {
+            background: rgba(16, 185, 129, 0.15);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.3);
+        }
+        .badge-offline {
+            background: rgba(244, 63, 94, 0.15);
+            color: #fb7185;
+            border: 1px solid rgba(244, 63, 94, 0.3);
+        }
+        .dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: currentColor;
+        }
+        label {
+            display: block;
+            font-size: 10px;
+            color: #94a3b8;
+            margin-bottom: 4px;
+            font-weight: 600;
+        }
+        input {
+            width: 100%;
+            box-sizing: border-box;
+            background: #0f172a;
+            border: 1px solid #475569;
+            color: #fff;
+            padding: 8px 10px;
+            border-radius: 8px;
+            font-size: 11px;
+            margin-bottom: 10px;
+        }
+        button {
+            width: 100%;
+            padding: 10px;
+            border-radius: 8px;
+            border: none;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            color: #fff;
+            margin-bottom: 8px;
+        }
+        .btn-primary:hover {
+            opacity: 0.9;
+        }
+        .btn-secondary {
+            background: #334155;
+            color: #cbd5e1;
+        }
+        .btn-secondary:hover {
+            background: #475569;
+        }
+        .status-msg {
+            font-size: 10px;
+            color: #38bdf8;
+            margin-top: 8px;
+            text-align: center;
+            min-height: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="logo">⚡</div>
+        <div>
+            <div class="title">CobranzaFlow Connect</div>
+            <div class="subtitle">Conector Nativo de Pestañas (Sin Puertos)</div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+            <span style="font-size: 11px; font-weight: 600;">Estado de Pestaña:</span>
+            <div id="statusBadge" class="badge badge-offline">
+                <span class="dot"></span> Detectando...
+            </div>
+        </div>
+        <div id="infoPestana" style="font-size: 10px; color: #94a3b8; word-break: break-all;">
+            Buscando pestaña de cobranza activa...
+        </div>
+    </div>
+
+    <div class="card">
+        <label>URL de tu Servidor CobranzaFlow</label>
+        <input type="text" id="inputBackendUrl" value="http://localhost:8000">
+
+        <label>Tu Token de Acceso</label>
+        <input type="text" id="inputUserToken" placeholder="Ej: DEMO2026">
+
+        <button id="btnSincronizar" class="btn-primary">
+            <span>⚡ Sincronizar Sesión en 1 Clic</span>
+        </button>
+
+        <button id="btnAbrirDashboard" class="btn-secondary">
+            <span>🌐 Abrir Panel CobranzaFlow</span>
+        </button>
+
+        <div id="statusLog" class="status-msg"></div>
+    </div>
+
+    <script src="popup.js"></script>
+</body>
+</html>
+

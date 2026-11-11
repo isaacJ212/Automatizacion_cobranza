@@ -4,7 +4,9 @@ import smtplib
 import imaplib
 import email
 import time
-from datetime import datetime
+import random
+import gc
+from datetime import datetime, timezone
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.mime.image import MIMEImage
@@ -13,6 +15,31 @@ from typing import Callable, Optional, Dict, Any, List
 from playwright.sync_api import sync_playwright
 
 import config
+import db_client
+
+# =====================================================================
+# FLAGS DE OPTIMIZACIÓN CHROMIUM PARA VMS ECONÓMICAS (Azure B1s / 1GB RAM)
+# =====================================================================
+CHROMIUM_LOW_MEM_ARGS = [
+    "--no-sandbox",
+    "--disable-setuid-sandbox",
+    "--disable-dev-shm-usage",               # Evita caídas de memoria compartida (/dev/shm)
+    "--disable-gpu",                         # Ahorra ~150MB de RAM desactivando pipeline gráfico
+    "--no-zygote",                           # Reduce el número de procesos bifurcados
+    "--disable-background-networking",
+    "--disable-default-apps",
+    "--disable-extensions",
+    "--disable-sync",
+    "--disable-translate",
+    "--hide-scrollbars",
+    "--metrics-recording-only",
+    "--mute-audio",
+    "--no-first-run",
+    "--safebrowsing-disable-auto-update",
+    "--disable-features=AudioServiceOutOfProcess,IsolateOrigins,site-per-process",
+    "--disable-blink-features=AutomationControlled",
+    "--js-flags=--max-old-space-size=256"    # Limita el heap de JavaScript V8 a 256MB para forzar GC
+]
 
 # =====================================================================
 # PLANTILLAS DE COBRANZA (Fases 1, 2 y 3)
@@ -60,37 +87,76 @@ PLANTILLAS_MENSAJES_CORTOS = PLANTILLAS_FASE1 + PLANTILLAS_FASE2 + PLANTILLAS_FA
 URL_COBRANZA = "https://brmgr.dbaifin.com/#/collection/all/list"
 
 # =====================================================================
-# AUXILIARES DE TEXTO Y MENSAJERÍA
+# AUXILIARES DE TEXTO, MOTOR ANTI-SPAM Y MENSAJERÍA
 # =====================================================================
-def generar_asunto_email(nombre_cliente: str = "Cliente") -> str:
-    if nombre_cliente and nombre_cliente != "Cliente":
-        return f"NOTIFICAÇÃO ADMINISTRATIVA - {nombre_cliente.upper()}: Bloqueio de cadastro e encargos"
-    return "NOTIFICAÇÃO ADMINISTRATIVA: Bloqueio de cadastro e cobrança de encargos"
+def procesar_spintax(texto: str) -> str:
+    return db_client.procesar_spintax(texto)
 
-def generar_mensaje_email(nombre_cliente: str = "Cliente") -> str:
-    saludo = f"Prezado(a) {nombre_cliente}," if (nombre_cliente and nombre_cliente != "Cliente") else "Prezado(a) cliente,"
-    return (
-        f"{saludo}\n\n"
-        "Verificamos em nosso sistema que a pendência financeira referente ao seu contrato permanece "
-        "sem regularização, gerando a incidência diária de juros moratórios e atualização contínua do saldo devedor.\n\n"
-        "Informamos que, na ausência de retorno formal no dia de hoje, o seu cadastro será submetido a bloqueio "
-        "administrativo integral, com a suspensão de quaisquer novas solicitações de crédito e o encaminhamento "
-        "do processo aos órgãos de proteção ao crédito e protesto.\n\n"
-        "Ainda é possível liquidar o débito sem a aplicação de custas adicionais de cobrança externa, "
-        "desde que haja manifestação tempestiva por resposta a este comunicado.\n\n"
-        "Solicitamos o envio imediato do comprovante de pagamento ou que responda a esta mensagem para obter "
-        "a chave Pix de quitação ainda no expediente de hoje.\n\n"
-        "Atenciosamente,\n"
-        "Central de Regularização e Recuperação de Crédito"
-    )
+def formatear_variables(texto: str, variables: dict) -> str:
+    for k, v in variables.items():
+        texto = texto.replace(f"{{{k}}}", str(v)).replace(f"{{{{{k}}}}}", str(v))
+    return texto
 
-def obtener_mensaje_segun_historial(indice_variante: int, nombre_cliente: str = "Cliente", cant_colecciones: int = 0):
+def generar_asunto_email(nombre_cliente: str = "Cliente", plantillas_asuntos: Optional[List[str]] = None, indice_dia: Optional[int] = None) -> str:
+    partes = [p for p in (nombre_cliente or "").split() if len(p) > 1]
+    nombre_limpio = partes[0].title() if (partes and partes[0].lower() != "cliente") else "Cliente"
+    
+    lista = plantillas_asuntos if (plantillas_asuntos and len(plantillas_asuntos) > 0) else db_client.DEFAULT_PLANTILLAS_GLOBALES["asuntos_email"]
+    
+    if indice_dia is None:
+        dia_del_año = datetime.now(timezone.utc).timetuple().tm_yday
+        indice_dia = dia_del_año % len(lista)
+    else:
+        indice_dia = indice_dia % len(lista)
+        
+    plantilla = lista[indice_dia]
+    con_spintax = procesar_spintax(plantilla)
+    asunto_final = formatear_variables(con_spintax, {
+        "nome": nombre_limpio,
+        "nombre": nombre_limpio,
+        "fecha": datetime.now().strftime("%d/%m/%Y")
+    })
+    return asunto_final
+
+def generar_mensaje_email(nombre_cliente: str = "Cliente", plantillas_cuerpos: Optional[List[str]] = None, indice_dia: Optional[int] = None) -> str:
+    partes = [p for p in (nombre_cliente or "").split() if len(p) > 1]
+    nombre_limpio = partes[0].title() if (partes and partes[0].lower() != "cliente") else "Cliente"
+    
+    lista = plantillas_cuerpos if (plantillas_cuerpos and len(plantillas_cuerpos) > 0) else db_client.DEFAULT_PLANTILLAS_GLOBALES["cuerpos_email"]
+    
+    if indice_dia is None:
+        dia_del_año = datetime.now(timezone.utc).timetuple().tm_yday
+        indice_dia = dia_del_año % len(lista)
+    else:
+        indice_dia = indice_dia % len(lista)
+        
+    plantilla = lista[indice_dia]
+    con_spintax = procesar_spintax(plantilla)
+    cuerpo_final = formatear_variables(con_spintax, {
+        "nome": nombre_limpio,
+        "nombre": nombre_limpio,
+        "fecha": datetime.now().strftime("%d/%m/%Y")
+    })
+    return cuerpo_final
+
+def obtener_mensaje_segun_historial(indice_variante: int, nombre_cliente: str = "Cliente", cant_colecciones: int = 0, plantillas_sms: Optional[List[str]] = None):
     partes = [p for p in (nombre_cliente or "").split() if len(p) > 1]
     nombre_compacto = partes[0].title() if (partes and partes[0].lower() != "cliente") else "Cliente"
+    
+    if plantillas_sms and len(plantillas_sms) > 0:
+        idx_actual = indice_variante % len(plantillas_sms)
+        plantilla = plantillas_sms[idx_actual]
+        con_spintax = procesar_spintax(plantilla)
+        mensaje = formatear_variables(con_spintax, {"nome": nombre_compacto, "nombre": nombre_compacto, "fecha": datetime.now().strftime("%d/%m/%Y")})
+        if len(mensaje) > 285:
+            mensaje = mensaje[:282] + "..."
+        return mensaje, idx_actual + 1, "Plantilla Personalizada"
+        
     fase_base = min(cant_colecciones, 2)
     idx_actual = (fase_base * 10) + (indice_variante % 10)
     plantilla = PLANTILLAS_MENSAJES_CORTOS[idx_actual]
-    mensaje = plantilla.format(nome=nombre_compacto)
+    con_spintax = procesar_spintax(plantilla)
+    mensaje = formatear_variables(con_spintax, {"nome": nombre_compacto, "nombre": nombre_compacto})
     if len(mensaje) > 285:
         mensaje = mensaje[:282] + "..."
     nombres_fases = {0: "Fase 1 (Inicial)", 1: "Fase 2 (Intermedia)", 2: "Fase 3 (Urgente)"}
@@ -164,6 +230,14 @@ class SaaSAutomationEngine:
         self.smtp_user = self.config_user.get("smtp_email") or config.EMAIL_REMITENTE
         self.smtp_pass = self.config_user.get("smtp_password") or config.PASSWORD_APP
 
+        # Repositorio de plantillas activas y rotación diaria
+        p_info = db_client.obtener_plantillas(self.config_user.get("id"))
+        self.asuntos_email = p_info.get("asuntos_activos", [])
+        self.cuerpos_email = p_info.get("cuerpos_activos", [])
+        self.mensajes_sms = p_info.get("sms_activos", [])
+        self.mensajes_whatsapp = p_info.get("globales", {}).get("mensajes_whatsapp", []) or db_client.DEFAULT_PLANTILLAS_GLOBALES.get("mensajes_whatsapp", [])
+        self.indices_hoy = p_info.get("indices_hoy", {})
+
     def _default_logger(self, nivel: str, mensaje: str, cliente_id: Optional[str] = None):
         prefix = f"[{nivel.upper()}]"
         if cliente_id:
@@ -200,7 +274,7 @@ class SaaSAutomationEngine:
             msg = MIMEMultipart("alternative")
             msg["From"] = f"Central de Cobranza <{self.smtp_user}>"
             msg["To"] = destinatario
-            msg["Subject"] = generar_asunto_email(nombre_cliente)
+            msg["Subject"] = generar_asunto_email(nombre_cliente, self.asuntos_email, self.indices_hoy.get("asunto"))
 
             if gestor_imap:
                 try:
@@ -211,9 +285,12 @@ class SaaSAutomationEngine:
                 except Exception:
                     pass
 
-            cuerpo = generar_mensaje_email(nombre_cliente)
+            cuerpo = generar_mensaje_email(nombre_cliente, self.cuerpos_email, self.indices_hoy.get("cuerpo"))
             msg.attach(MIMEText(cuerpo, "plain", "utf-8"))
             servidor.sendmail(self.smtp_user, destinatario, msg.as_string())
+            
+            # Anti-Spam: Pausa aleatoria con jitter (2.5 a 4.5s) para simular envío humano
+            time.sleep(random.uniform(2.5, 4.5))
             return True
         except Exception as e:
             self.log("ERROR", f"Fallo en envío SMTP a {destinatario}: {e}")
@@ -290,7 +367,7 @@ class SaaSAutomationEngine:
                     pass
 
     def enviar_mensaje_plataforma_con_reintento(self, pestana_detalle, nombre_cliente: str, cant_colecciones: int, contador_rondas: int):
-        texto_msg, variante_num, nombre_fase = obtener_mensaje_segun_historial(contador_rondas, nombre_cliente, cant_colecciones)
+        texto_msg, variante_num, nombre_fase = obtener_mensaje_segun_historial(contador_rondas, nombre_cliente, cant_colecciones, self.mensajes_sms)
         self.log("INFO", f"Enviando mensaje interno ({nombre_fase} - Var #{variante_num})")
         
         try:
@@ -346,6 +423,56 @@ class SaaSAutomationEngine:
         except Exception:
             return 0
 
+    def avanzar_siguiente_pagina(self, pagina_lista) -> bool:
+        """
+        Detecta y hace clic en el botón de página siguiente en la tabla Ant Design de dbaifin.com.
+        Verifica que no esté deshabilitado y espera a que el contenido de la tabla cambie.
+        """
+        try:
+            # Selector para el botón de siguiente en Ant Design
+            btn_next = pagina_lista.locator("li.ant-pagination-next:not(.ant-pagination-disabled), li[title='Página siguiente']:not(.ant-pagination-disabled)").first
+            if not btn_next.is_visible():
+                return False
+
+            clases = btn_next.get_attribute("class") or ""
+            aria_disabled = btn_next.get_attribute("aria-disabled") or ""
+            if "ant-pagination-disabled" in clases or aria_disabled.lower() == "true":
+                return False
+
+            # Capturar el primer ID actual para asegurar que la tabla cambió
+            primer_id_previo = ""
+            try:
+                primer_id_previo = pagina_lista.locator(".ant-table-row td").first.inner_text().strip()
+            except Exception:
+                pass
+
+            btn_next.scroll_into_view_if_needed()
+            
+            # Clic en el enlace o botón interno
+            link_click = btn_next.locator("a, button, .ant-pagination-item-link").first
+            if link_click.is_visible():
+                link_click.click(force=True)
+            else:
+                btn_next.click(force=True)
+
+            self.log("INFO", "⏩ Avanzando a la siguiente página de la tabla de cobranzas...")
+            pagina_lista.wait_for_timeout(1200)
+
+            # Esperar a que la tabla se actualice con nuevos registros
+            for _ in range(15):
+                try:
+                    primer_id_nuevo = pagina_lista.locator(".ant-table-row td").first.inner_text().strip()
+                    if primer_id_nuevo and primer_id_nuevo != primer_id_previo:
+                        break
+                except Exception:
+                    pass
+                pagina_lista.wait_for_timeout(300)
+
+            return True
+        except Exception as e:
+            self.log("WARNING", f"No se pudo pasar a la siguiente página: {e}")
+            return False
+
     # =================================================================
     # EJECUCIÓN PRINCIPAL DEL PROCESO
     # =================================================================
@@ -366,7 +493,8 @@ class SaaSAutomationEngine:
             "3": "SMS Plataforma Completo (Envío + Colección SMS)",
             "4": "Solo Correos Gmail (Ultra Rápido vía SMTP)",
             "5": "Solo SMS Directo (Sin límites ni colección)",
-            "6": "Personalizado Premium (Captura de Costo + HTML)"
+            "6": "Personalizado Premium (Captura de Costo + HTML)",
+            "7": "WhatsApp Multicanal + Validación 1-Clic"
         }
         
         nombre_modo = descripciones.get(modo, "Modo Desconocido")
@@ -375,6 +503,7 @@ class SaaSAutomationEngine:
         solo_correo = (modo == "4")
         modo_solo_sms = (modo == "5")
         modo_personalizado_costo = (modo == "6")
+        modo_whatsapp = (modo == "7")
         modo_limite = (modo in ("2", "3"))
 
         stats = {
@@ -393,6 +522,11 @@ class SaaSAutomationEngine:
             context = None
             puerto_usado = None
 
+            user_id = self.config_user.get("id", "default")
+            dir_sesiones = os.path.join(config.BASE_DIR, "sessions")
+            os.makedirs(dir_sesiones, exist_ok=True)
+            session_file = os.path.join(dir_sesiones, f"session_{user_id}.json")
+
             # Conexión al navegador
             if browser_mode == "cdp":
                 # Intentar conectar a Chrome/Brave/Edge en puertos estándar
@@ -407,15 +541,52 @@ class SaaSAutomationEngine:
                         continue
 
             if not browser:
-                # Si falló CDP o el modo es headless, lanzar instancia de navegador
-                self.log("INFO", "Lanzando navegador Chromium para ejecución...")
-                browser = p.chromium.launch(headless=True)
-                context = browser.new_context(
-                    viewport={"width": 1366, "height": 768},
-                    user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+                # Si falló CDP o el modo es headless, lanzar instancia de navegador optimizada
+                self.log("INFO", "Lanzando navegador Chromium ultra-optimizado para bajo consumo de memoria...")
+                ctx_options = {
+                    "viewport": {"width": 1280, "height": 720},
+                    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+                }
+                if os.path.exists(session_file):
+                    self.log("SUCCESS", f"🔑 Sesión guardada encontrada ({os.path.basename(session_file)}). Cargando cookies de login...")
+                    ctx_options["storage_state"] = session_file
+                else:
+                    self.log("WARNING", "⚠️ Operando en modo Nube sin sesión guardada. Si la plataforma requiere login, sincronízala primero con la extensión CobranzaFlow Sync.")
+
+                browser = p.chromium.launch(
+                    headless=True,
+                    args=CHROMIUM_LOW_MEM_ARGS
                 )
+                context = browser.new_context(**ctx_options)
+
+                # Optimización de RAM: Interceptar y bloquear descargas de recursos pesados innecesarios
+                def _filtrar_recursos_pesados(route):
+                    try:
+                        req = route.request
+                        # En scraping de datos bancarios no necesitamos imágenes pesadas, fuentes o vídeos
+                        if req.resource_type in ["image", "media", "font"]:
+                            return route.abort()
+                        url = req.url.lower()
+                        if any(url.endswith(ext) or (ext + "?") in url for ext in [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".woff", ".woff2", ".ttf", ".mp4", ".ico"]):
+                            return route.abort()
+                        if any(tracker in url for tracker in ["google-analytics", "doubleclick", "clarity", "hotjar", "facebook"]):
+                            return route.abort()
+                        return route.continue_()
+                    except Exception:
+                        try:
+                            route.continue_()
+                        except Exception:
+                            pass
+
+                context.route("**/*", _filtrar_recursos_pesados)
             else:
                 context = browser.contexts[0] if browser.contexts else browser.new_context()
+                # En modo CDP guardamos la sesión activa para que el modo Nube/Móvil la use después
+                try:
+                    context.storage_state(path=session_file)
+                    self.log("SUCCESS", f"💾 Sesión web guardada ({os.path.basename(session_file)}). ¡Ya puedes usar modo Nube/Móvil!")
+                except Exception as e:
+                    self.log("INFO", f"Nota: No se pudo respaldar cookies de sesión: {e}")
 
             # Pestaña de cobranza
             pagina_lista = next((pg for pg in context.pages if "dbaifin.com" in pg.url and "detail" not in pg.url), None)
@@ -434,13 +605,17 @@ class SaaSAutomationEngine:
                 except Exception as e:
                     self.log("WARNING", f"Navegación lenta: {e}")
 
-            # Esperar tabla
-            selector_filas = ".ant-table-row, .ant-table-tbody tr:not(.ant-table-placeholder)"
+            # Selector estricto para evitar duplicados del panel derecho fijo (ant-table-fixed-right)
+            selector_filas = ".ant-table-scroll .ant-table-tbody tr.ant-table-row, .ant-table-scroll tbody tr:not(.ant-table-placeholder)"
             self.log("INFO", "Buscando clientes en la tabla...")
             try:
                 pagina_lista.wait_for_selector(selector_filas, timeout=12000)
             except Exception:
-                self.log("WARNING", "No se detectó la tabla en los primeros segundos. Verificando estado...")
+                selector_filas = ".ant-table-body:not(.ant-table-body-inner) tr.ant-table-row, .ant-table-row"
+                try:
+                    pagina_lista.wait_for_selector(selector_filas, timeout=8000)
+                except Exception:
+                    self.log("WARNING", "No se detectó la tabla en los primeros segundos. Verificando estado...")
 
             filas = pagina_lista.locator(selector_filas)
             total_filas = filas.count()
@@ -458,184 +633,254 @@ class SaaSAutomationEngine:
                 gestor_imap.conectar()
 
             contador_rondas_msg = 0
-            limite_a_procesar = min(total_filas, max_clientes)
+            total_procesados = 0
+            pagina_actual = 1
 
             try:
-                for i in range(limite_a_procesar):
-                    if self.stop_requested:
-                        self.log("WARNING", "⏹️ Proceso detenido por el usuario.")
+                while total_procesados < max_clientes and not self.stop_requested:
+                    filas = pagina_lista.locator(selector_filas)
+                    total_filas_pagina = filas.count()
+                    if total_filas_pagina == 0:
+                        self.log("INFO", f"No se detectaron más clientes en la página {pagina_actual}.")
                         break
 
-                    fila = filas.nth(i)
-                    columnas = fila.locator("td")
-                    if columnas.count() < 7:
-                        continue
+                    self.log("INFO", f"📄 [Página {pagina_actual}] Procesando lote de {total_filas_pagina} registros...")
 
-                    # 1. ID
-                    texto_col0 = columnas.nth(0).inner_text().strip()
-                    match_id = re.search(r"\d+", texto_col0)
-                    id_app = match_id.group(0) if match_id else None
-                    if not id_app:
-                        continue
-
-                    # 2. Nombre
-                    texto_col4 = columnas.nth(4).inner_text().strip()
-                    lineas_col4 = [l.strip() for l in texto_col4.split("\n") if l.strip()]
-                    nombre_cliente = "Cliente"
-                    for linea in lineas_col4:
-                        if not re.search(r"\d{3,}", linea) and len(linea) > 2:
-                            nombre_cliente = linea.title()
+                    for i in range(total_filas_pagina):
+                        if total_procesados >= max_clientes or self.stop_requested:
                             break
-                    if nombre_cliente == "Cliente" and lineas_col4:
-                        nombre_cliente = lineas_col4[-1].title()
 
-                    self.log("INFO", f"[{i+1}/{limite_a_procesar}] Procesando cliente: {nombre_cliente}", id_app)
+                        # Limpieza periódica de memoria RAM en procesos largos (Azure VM / 1GB RAM)
+                        if total_procesados > 0 and total_procesados % 10 == 0:
+                            gc.collect()
 
-                    # 3. Desenmascarar Email
-                    celda_email = columnas.nth(6)
-                    correo_texto = celda_email.inner_text().strip()
-                    if "*" in correo_texto:
-                        for _ in range(3):
-                            try:
-                                enlace_revelar = celda_email.locator("a, button, span, i").first
-                                enlace_revelar.scroll_into_view_if_needed()
-                                enlace_revelar.click(timeout=1000, force=True)
-                                pagina_lista.wait_for_timeout(400)
-                                correo_texto = celda_email.inner_text().strip()
-                                if "*" not in correo_texto and "@" in correo_texto:
-                                    break
-                            except Exception:
-                                pass
-
-                    match_email = re.search(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+", correo_texto)
-                    correo = match_email.group(0) if (match_email and "*" not in match_email.group(0)) else None
-
-                    # MODO 4: Solo Gmail (Ultra rápido)
-                    if solo_correo:
-                        if not correo:
-                            self.log("WARNING", "Sin correo o no se pudo desenmascarar.", id_app)
-                            stats["fallidos"] += 1
-                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Sin correo"})
+                        fila = filas.nth(i)
+                        columnas = fila.locator("td")
+                        if columnas.count() < 7:
                             continue
 
-                        ok = self.enviar_correo_smtp(correo, nombre_cliente=nombre_cliente, server_smtp=server_persistente, gestor_imap=gestor_imap)
-                        if ok:
-                            self.log("SUCCESS", f"Correo enviado a {correo}", id_app)
-                            stats["exitosos"] += 1
-                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "correo": correo})
-                        else:
-                            self.log("ERROR", f"Error enviando correo a {correo}", id_app)
-                            stats["fallidos"] += 1
-                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Error SMTP"})
-                        continue
+                        # 1. ID
+                        texto_col0 = columnas.nth(0).inner_text().strip()
+                        match_id = re.search(r"\d+", texto_col0)
+                        id_app = match_id.group(0) if match_id else None
+                        if not id_app:
+                            continue
 
-                    # MODOS 1, 2, 3, 5 y 6: Abrir Detalle
-                    pestana_detalle = None
-                    try:
-                        pagina_lista.bring_to_front()
-                        enlace_id = columnas.nth(0).locator("a").first
-                        if not enlace_id.is_visible():
-                            enlace_id = pagina_lista.locator(f"a:has-text('{id_app}')").first
-                        enlace_id.scroll_into_view_if_needed()
+                        # 2. Nombre
+                        texto_col4 = columnas.nth(4).inner_text().strip()
+                        lineas_col4 = [l.strip() for l in texto_col4.split("\n") if l.strip()]
+                        nombre_cliente = "Cliente"
+                        for linea in lineas_col4:
+                            if not re.search(r"\d{3,}", linea) and len(linea) > 2:
+                                nombre_cliente = linea.title()
+                                break
+                        if nombre_cliente == "Cliente" and lineas_col4:
+                            nombre_cliente = lineas_col4[-1].title()
 
-                        with context.expect_page() as nueva_p:
-                            enlace_id.click()
-                        pestana_detalle = nueva_p.value
-                        pestana_detalle.wait_for_load_state("domcontentloaded")
+                        total_procesados += 1
+                        self.log("INFO", f"[{total_procesados}/{max_clientes}] Procesando cliente: {nombre_cliente} (Pág {pagina_actual})", id_app)
 
-                        # MODO 6: Costo con Screenshot
-                        if modo_personalizado_costo:
-                            if not correo:
-                                self.log("WARNING", "Cliente sin correo para captura de costo.", id_app)
-                                pestana_detalle.close()
-                                pagina_lista.bring_to_front()
+                        # 3. Desenmascarar Email
+                        celda_email = columnas.nth(6)
+                        correo_texto = celda_email.inner_text().strip()
+                        if "*" in correo_texto:
+                            for _ in range(3):
+                                try:
+                                    enlace_revelar = celda_email.locator("a, button, span, i").first
+                                    enlace_revelar.scroll_into_view_if_needed()
+                                    enlace_revelar.click(timeout=1000, force=True)
+                                    pagina_lista.wait_for_timeout(400)
+                                    correo_texto = celda_email.inner_text().strip()
+                                    if "*" not in correo_texto and "@" in correo_texto:
+                                        break
+                                except Exception:
+                                    pass
+
+                        match_email = re.search(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+", correo_texto)
+                        correo = match_email.group(0) if (match_email and "*" not in match_email.group(0)) else None
+
+                        # 4. Extraer Teléfono y Validar WhatsApp
+                        texto_col5 = columnas.nth(5).inner_text().strip() if columnas.count() > 5 else ""
+                        match_tel = re.search(r"\d[\d*]{8,}\d", texto_col4) or re.search(r"\d[\d*]{8,}\d", texto_col5)
+                        telefono_raw = match_tel.group(0) if match_tel else ""
+
+                        if "*" in telefono_raw:
+                            celda_tel = columnas.nth(4)
+                            for _ in range(2):
+                                try:
+                                    btn_rev_tel = celda_tel.locator("a, button, span, i").first
+                                    if btn_rev_tel.is_visible():
+                                        btn_rev_tel.click(timeout=600, force=True)
+                                        pagina_lista.wait_for_timeout(250)
+                                        t_rev = celda_tel.inner_text().strip()
+                                        m_rev = re.search(r"\d{10,13}", t_rev)
+                                        if m_rev:
+                                            telefono_raw = m_rev.group(0)
+                                            break
+                                except Exception:
+                                    pass
+
+                        wa_plantilla = self.mensajes_whatsapp[self.indices_hoy.get("whatsapp", 0) % len(self.mensajes_whatsapp)] if self.mensajes_whatsapp else None
+                        info_wa = db_client.validar_y_formatear_whatsapp(telefono_raw, nombre_cliente, wa_plantilla)
+
+                        # MODO 7: Solo WhatsApp Directo
+                        if modo_whatsapp:
+                            if info_wa["es_valido"]:
+                                self.log("SUCCESS", f"📲 WhatsApp verificado para {nombre_cliente}: {info_wa['formato_visual']} -> {info_wa['link_whatsapp_api']}", id_app)
+                                stats["exitosos"] += 1
+                                stats["detalles"].append({
+                                    "id": id_app,
+                                    "nombre": nombre_cliente,
+                                    "telefono": info_wa["formato_visual"],
+                                    "whatsapp_link": info_wa["link_whatsapp_api"],
+                                    "estado": "WhatsApp Verificado"
+                                })
+                            else:
+                                self.log("WARNING", f"Teléfono inválido o enmascarado para WhatsApp ({telefono_raw or 'Sin teléfono'}).", id_app)
                                 stats["fallidos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Teléfono inválido"})
+                            continue
+
+                        # MODO 4: Solo Gmail (Ultra rápido)
+                        if solo_correo:
+                            if not correo:
+                                self.log("WARNING", "Sin correo o no se pudo desenmascarar.", id_app)
+                                stats["fallidos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Sin correo"})
                                 continue
 
-                            pestana_detalle.wait_for_timeout(2000)
-                            bloque_costo = pestana_detalle.locator("div").filter(has_text="restante sin pagar").filter(has_text="Monto del contrato").last
-                            bloque_costo.scroll_into_view_if_needed()
-                            ruta_img = os.path.join(config.DIR_COSTOS, f"costo_{id_app}.png")
-                            bloque_costo.screenshot(path=ruta_img)
-
-                            ok = self.enviar_correo_con_costo(correo, nombre_cliente, ruta_img, server_smtp=server_persistente, gestor_imap=gestor_imap)
-                            pestana_detalle.close()
-                            pagina_lista.bring_to_front()
+                            ok = self.enviar_correo_smtp(correo, nombre_cliente=nombre_cliente, server_smtp=server_persistente, gestor_imap=gestor_imap)
                             if ok:
-                                self.log("SUCCESS", f"Correo con captura de costo enviado a {correo}", id_app)
+                                self.log("SUCCESS", f"Correo enviado a {correo}", id_app)
                                 stats["exitosos"] += 1
-                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "tipo": "HTML Costo"})
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "correo": correo})
                             else:
+                                self.log("ERROR", f"Error enviando correo a {correo}", id_app)
                                 stats["fallidos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Error SMTP"})
                             continue
 
-                        # MODO 5: Solo SMS Directo
-                        if modo_solo_sms:
-                            pestana_detalle.wait_for_timeout(1500)
-                            cant_col = self.obtener_cantidad_colecciones(pestana_detalle)
-                            ok, det = self.enviar_mensaje_plataforma_con_reintento(pestana_detalle, nombre_cliente, cant_col, contador_rondas_msg)
-                            contador_rondas_msg += 1
-                            pestana_detalle.close()
-                            pagina_lista.bring_to_front()
-                            if ok:
-                                self.log("SUCCESS", f"SMS enviado ({det})", id_app)
-                                stats["exitosos"] += 1
-                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "tipo": det})
-                            else:
-                                stats["fallidos"] += 1
-                            continue
-
-                        # MODOS 1, 2 Y 3: Verificar gestiones previas
-                        pestana_detalle.wait_for_timeout(2500)
-                        cant_col = self.obtener_cantidad_colecciones(pestana_detalle)
-
-                        if modo_limite and cant_col >= 3:
-                            self.log("WARNING", f"⛔ Omitido: Ya tiene {cant_col} gestiones previas hoy (Límite máx 3 alcanzado)", id_app)
-                            stats["omitidos"] += 1
-                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Omitido", "filas": cant_col})
-                            pestana_detalle.close()
-                            pagina_lista.bring_to_front()
-                            continue
-
-                        # MODOS 1 y 2: Email Completo
-                        if modo in ("1", "2"):
-                            if correo:
-                                self.enviar_correo_smtp(correo, nombre_cliente=nombre_cliente, server_smtp=server_persistente, gestor_imap=gestor_imap)
-                                self.log("SUCCESS", f"Correo Gmail enviado a {correo}", id_app)
-                            self.enviar_mensaje_plataforma_con_reintento(pestana_detalle, nombre_cliente, cant_col, contador_rondas_msg)
-                            contador_rondas_msg += 1
-
-                            # Colección Email
-                            btn_col = pestana_detalle.locator("button:has-text('Agregar estado de colección')").first
-                            if btn_col.is_visible():
-                                btn_col.click(force=True)
-                                self.llenar_modal_coleccion(pestana_detalle, tipo_canal="email")
-                                self.log("SUCCESS", "Colección registrada (Canal: E-MAIL)", id_app)
-
-                        # MODO 3: SMS Completo
-                        elif modo == "3":
-                            self.enviar_mensaje_plataforma_con_reintento(pestana_detalle, nombre_cliente, cant_col, contador_rondas_msg)
-                            contador_rondas_msg += 1
-                            btn_col = pestana_detalle.locator("button:has-text('Agregar estado de colección')").first
-                            if btn_col.is_visible():
-                                btn_col.click(force=True)
-                                self.llenar_modal_coleccion(pestana_detalle, tipo_canal="sms")
-                                self.log("SUCCESS", "Colección registrada (Canal: SMS)", id_app)
-
-                        pestana_detalle.close()
-                        pagina_lista.bring_to_front()
-                        stats["exitosos"] += 1
-                        stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "correo": correo})
-
-                    except Exception as e:
-                        self.log("ERROR", f"Error procesando ficha: {e}", id_app)
-                        stats["fallidos"] += 1
+                        # MODOS 1, 2, 3, 5 y 6: Abrir Detalle
+                        pestana_detalle = None
                         try:
-                            if pestana_detalle and not pestana_detalle.is_closed():
+                            pagina_lista.bring_to_front()
+                            enlace_id = columnas.nth(0).locator("a").first
+                            if not enlace_id.is_visible():
+                                enlace_id = pagina_lista.locator(f"a:has-text('{id_app}')").first
+                            enlace_id.scroll_into_view_if_needed()
+
+                            with context.expect_page() as nueva_p:
+                                enlace_id.click()
+                            pestana_detalle = nueva_p.value
+                            pestana_detalle.wait_for_load_state("domcontentloaded")
+
+                            # MODO 6: Costo con Screenshot
+                            if modo_personalizado_costo:
+                                if not correo:
+                                    self.log("WARNING", "Cliente sin correo para captura de costo.", id_app)
+                                    pestana_detalle.close()
+                                    pagina_lista.bring_to_front()
+                                    stats["fallidos"] += 1
+                                    continue
+
+                                pestana_detalle.wait_for_timeout(2000)
+                                bloque_costo = pestana_detalle.locator("div").filter(has_text="restante sin pagar").filter(has_text="Monto del contrato").last
+                                bloque_costo.scroll_into_view_if_needed()
+                                ruta_img = os.path.join(config.DIR_COSTOS, f"costo_{id_app}.png")
+                                bloque_costo.screenshot(path=ruta_img)
+
+                                ok = self.enviar_correo_con_costo(correo, nombre_cliente, ruta_img, server_smtp=server_persistente, gestor_imap=gestor_imap)
                                 pestana_detalle.close()
-                        except Exception:
-                            pass
-                        pagina_lista.bring_to_front()
+                                pagina_lista.bring_to_front()
+                                if ok:
+                                    self.log("SUCCESS", f"Correo con captura de costo enviado a {correo}", id_app)
+                                    stats["exitosos"] += 1
+                                    stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "tipo": "HTML Costo"})
+                                else:
+                                    stats["fallidos"] += 1
+                                continue
+
+                            # MODO 5: Solo SMS Directo
+                            if modo_solo_sms:
+                                pestana_detalle.wait_for_timeout(1500)
+                                cant_col = self.obtener_cantidad_colecciones(pestana_detalle)
+                                ok, det = self.enviar_mensaje_plataforma_con_reintento(pestana_detalle, nombre_cliente, cant_col, contador_rondas_msg)
+                                contador_rondas_msg += 1
+                                pestana_detalle.close()
+                                pagina_lista.bring_to_front()
+                                if ok:
+                                    self.log("SUCCESS", f"SMS enviado ({det})", id_app)
+                                    stats["exitosos"] += 1
+                                    stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "tipo": det})
+                                else:
+                                    stats["fallidos"] += 1
+                                continue
+
+                            # MODOS 1, 2 Y 3: Verificar gestiones previas
+                            pestana_detalle.wait_for_timeout(2500)
+                            cant_col = self.obtener_cantidad_colecciones(pestana_detalle)
+
+                            if modo_limite and cant_col >= 3:
+                                self.log("WARNING", f"⛔ Omitido: Ya tiene {cant_col} gestiones previas hoy (Límite máx 3 alcanzado)", id_app)
+                                stats["omitidos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Omitido", "filas": cant_col})
+                                pestana_detalle.close()
+                                pagina_lista.bring_to_front()
+                                continue
+
+                            # MODOS 1 y 2: Email Completo
+                            if modo in ("1", "2"):
+                                if correo:
+                                    self.enviar_correo_smtp(correo, nombre_cliente=nombre_cliente, server_smtp=server_persistente, gestor_imap=gestor_imap)
+                                    self.log("SUCCESS", f"Correo Gmail enviado a {correo}", id_app)
+                                self.enviar_mensaje_plataforma_con_reintento(pestana_detalle, nombre_cliente, cant_col, contador_rondas_msg)
+                                contador_rondas_msg += 1
+
+                                # Colección Email
+                                btn_col = pestana_detalle.locator("button:has-text('Agregar estado de colección')").first
+                                if btn_col.is_visible():
+                                    btn_col.click(force=True)
+                                    self.llenar_modal_coleccion(pestana_detalle, tipo_canal="email")
+                                    self.log("SUCCESS", "Colección registrada (Canal: E-MAIL)", id_app)
+
+                            # MODO 3: SMS Completo
+                            elif modo == "3":
+                                self.enviar_mensaje_plataforma_con_reintento(pestana_detalle, nombre_cliente, cant_col, contador_rondas_msg)
+                                contador_rondas_msg += 1
+                                btn_col = pestana_detalle.locator("button:has-text('Agregar estado de colección')").first
+                                if btn_col.is_visible():
+                                    btn_col.click(force=True)
+                                    self.llenar_modal_coleccion(pestana_detalle, tipo_canal="sms")
+                                    self.log("SUCCESS", "Colección registrada (Canal: SMS)", id_app)
+
+                            pestana_detalle.close()
+                            pagina_lista.bring_to_front()
+                            stats["exitosos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "correo": correo})
+
+                        except Exception as e:
+                            self.log("ERROR", f"Error procesando ficha: {e}", id_app)
+                            stats["fallidos"] += 1
+                            try:
+                                if pestana_detalle and not pestana_detalle.is_closed():
+                                    pestana_detalle.close()
+                            except Exception:
+                                pass
+                            pagina_lista.bring_to_front()
+
+                    # Fin del ciclo for de filas de la página actual
+                    if total_procesados >= max_clientes or self.stop_requested:
+                        break
+
+                    # Avanzar a la siguiente página de cobranzas
+                    self.log("INFO", f"📄 Fin de la página {pagina_actual} ({total_procesados}/{max_clientes} clientes procesados en total).")
+                    self.log("INFO", "Verificando si existe siguiente página en la plataforma...")
+                    hay_siguiente = self.avanzar_siguiente_pagina(pagina_lista)
+                    if not hay_siguiente:
+                        self.log("SUCCESS", f"🏁 Se completaron todas las páginas disponibles en la plataforma (Total procesados: {total_procesados}).")
+                        break
+
+                    pagina_actual += 1
 
             finally:
                 if server_persistente:
@@ -645,6 +890,12 @@ class SaaSAutomationEngine:
                         pass
                 if gestor_imap:
                     gestor_imap.cerrar()
+                if context:
+                    try:
+                        if not puerto_usado:
+                            context.close()
+                    except Exception:
+                        pass
                 if browser:
                     try:
                         # Si no es CDP, cerramos browser
@@ -652,7 +903,10 @@ class SaaSAutomationEngine:
                             browser.close()
                     except Exception:
                         pass
+                # Forzar recolección de basura para liberar RAM de inmediato
+                gc.collect()
 
+        stats["total_leidos"] = total_procesados
         stats["completado"] = True
         self.log("SUCCESS", f"🏁 Jornada finalizada: {stats['exitosos']} éxitos, {stats['omitidos']} omitidos, {stats['fallidos']} fallidos.")
         return stats

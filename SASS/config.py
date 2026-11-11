@@ -1,10 +1,15 @@
 import os
 from dotenv import load_dotenv
 
-load_dotenv()
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+env_file = os.path.join(BASE_DIR, ".env")
+if os.path.exists(env_file):
+    load_dotenv(dotenv_path=env_file)
+else:
+    load_dotenv()
 
 # =====================================================================
-# CONFIGURACIÓN GENERAL DEL SAAS DOXEO
+# CONFIGURACIÓN GENERAL DE COBRANZAFLOW 360
 # =====================================================================
 
 # Supabase
@@ -20,6 +25,7 @@ APP_BASE_URL = os.getenv("APP_BASE_URL", "http://localhost:8000")
 # Puerto y Host del servidor
 SERVER_HOST = os.getenv("SERVER_HOST", "0.0.0.0")
 SERVER_PORT = int(os.getenv("PORT", 8000))
+RELOAD = os.getenv("RELOAD", "false").lower() == "true"
 
 # Credenciales predeterminadas para envío de correo (si el usuario no tiene las suyas)
 SMTP_SERVER = os.getenv("SMTP_SERVER", "smtp.gmail.com")

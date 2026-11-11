@@ -1,0 +1,65 @@
+{
+  "cookies": [
+    {
+      "name": "wa_ul",
+      "value": "7a15340e-94ab-4ffa-8e50-f6e603d40da8",
+      "domain": ".api.whatsapp.com",
+      "path": "/send",
+      "expires": 1802199271.865791,
+      "httpOnly": true,
+      "secure": true,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "SESSION",
+      "value": "ODc4ODlkMTctNDg4MS00ZTFmLWJkMWMtZTQyYzcxYTI2MGIw",
+      "domain": "brmgr.dbaifin.com",
+      "path": "/",
+      "expires": -1,
+      "httpOnly": true,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "SEARCH_SAMESITE",
+      "value": "CgQIoKIB",
+      "domain": ".google.com",
+      "path": "/",
+      "expires": 1809971106.380605,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Strict"
+    },
+    {
+      "name": "AEC",
+      "value": "Aaa9EJqJyP4o07EqHx0-NG3NCIPp6NfMUF-Kad4OLLvFUGU4zPbDGWNWuQ",
+      "domain": ".google.com",
+      "path": "/",
+      "expires": 1809971106.380668,
+      "httpOnly": true,
+      "secure": true,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "NID",
+      "value": "CpYCCAESyAEBM9Agl5hJD1X1kXodCsOSWkeu9CYbiJ36DE4hMav6vcba4eT8-GislHcWd7ey9Su_JFqWj3w5nkXe3kPseePWH61ofZzvrdBp6zSJp0IcLFkpYOK8nutfUf-168oYSvDpDt1A9wECv6qEpzgV-uUvqbD6saUd5tGq25iTJiMDxsumPKWddwEFtP21rBjGXC3yzmE79ewvP3wNatCNn1xszXQtmOGEfx9RIoMJ3v-ydOBWVAMVRtZA71ZWHDVC6QAQwpSCEQDNoigBMkUBcEpCz1XKPGgrupNg_76rSgTfMWcuq1zoD0-reOO-KIh07yni8Nnw1o4as2TU2cr2BPiVb-sHftKK6hjl64pLDftLQgA",
+      "domain": ".google.com",
+      "path": "/",
+      "expires": 1809971115.274225,
+      "httpOnly": true,
+      "secure": true,
+      "sameSite": "None"
+    },
+    {
+      "name": "wa_lang_pref",
+      "value": "es",
+      "domain": ".whatsapp.com",
+      "path": "/",
+      "expires": 1795028071.865674,
+      "httpOnly": false,
+      "secure": true,
+      "sameSite": "Lax"
+    }
+  ],
+  "origins": []
+}

@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "CobranzaFlow Connect - Conector Nativo",
+  "version": "1.0.0",
+  "description": "Conecta de forma nativa tus pestañas de cobranza con CobranzaFlow 360 sin necesidad de abrir puertos de depuración (9222).",
+  "permissions": [
+    "cookies",
+    "storage",
+    "tabs",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "*://*.dbaifin.com/*",
+    "http://localhost:*/*",
+    "http://127.0.0.1:*/*",
+    "https://*.hf.space/*",
+    "https://*.railway.app/*",
+    "https://*.onrender.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "CobranzaFlow Connect"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.dbaifin.com/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
+
