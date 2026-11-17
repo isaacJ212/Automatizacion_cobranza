@@ -1,9 +1,11 @@
 // ==UserScript==
 // @name         CobranzaFlow 360 — Automação Nativa
 // @namespace    cobranzaflow360
-// @version      1.0
+// @version      1.1
 // @description  Automação de cobrança diretamente na página do dbaifin.com — sem extensão, sem CDP, sem porta 9222
 // @match        *://*.dbaifin.com/*
+// @match        *://brmgr.dbaifin.com/*
+// @include      *://*.dbaifin.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_setValue
 // @grant        GM_getValue
@@ -13,6 +15,8 @@
 
 (function() {
     'use strict';
+
+    console.log('[CobranzaFlow] Userscript cargado en:', window.location.href);
 
     // =================================================================
     // CONFIGURACIÓN (se guarda en GM storage)
@@ -615,12 +619,46 @@
         });
     }
 
-    // Esperar a que la página cargue
-    setTimeout(crearPanel, 2000);
+    // Esperar a que la página cargue y crear el panel
+    function iniciarPanel() {
+        try {
+            if (!document.body) {
+                console.log('[CobranzaFlow] document.body no listo, reintentando...');
+                setTimeout(iniciarPanel, 1000);
+                return;
+            }
+            crearPanel();
+            console.log('[CobranzaFlow] Panel creado correctamente');
+        } catch(e) {
+            console.error('[CobranzaFlow] Error al crear panel:', e);
+            // Mostrar el error como banner en la página
+            const err = document.createElement('div');
+            err.style.cssText = 'position:fixed;top:0;left:0;right:0;background:red;color:white;padding:10px;z-index:999999;font-family:sans-serif;font-size:12px;';
+            err.textContent = '[CobranzaFlow] Error: ' + e.message + ' — Abre la consola (F12) para más detalles';
+            document.body.appendChild(err);
+        }
+    }
+
+    // Intentar después de 2s, y reintentar si falla
+    setTimeout(iniciarPanel, 2000);
+    // Reintento adicional a los 5s por si la SPA tarda en cargar
+    setTimeout(() => {
+        if (!document.getElementById('cf_panel')) iniciarPanel();
+    }, 5000);
 
     GM_registerMenuCommand('Mostrar/Ocultar panel', () => {
-        const p = document.getElementById('cf_panel');
-        if (p) p.style.display = p.style.display === 'none' ? 'block' : 'none';
-        else crearPanel();
+        let p = document.getElementById('cf_panel');
+        if (p) {
+            p.style.display = p.style.display === 'none' ? 'block' : 'none';
+        } else {
+            iniciarPanel();
+        }
+    });
+    GM_registerMenuCommand('Forzar creación del panel', () => {
+        if (document.getElementById('cf_panel')) {
+            document.getElementById('cf_panel').remove();
+        }
+        iniciarPanel();
+        alert('Panel forzado. Si no aparece, revisa la consola (F12).');
     });
 })();
