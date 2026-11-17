@@ -13,6 +13,10 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
+import smtplib
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+
 import config
 import db_client
 from saas_engine_v2 import SaaSAutomationEngine
@@ -112,6 +116,11 @@ class StartAutomationRequest(BaseModel):
 
 class StopAutomationRequest(BaseModel):
     token: str
+
+class SendEmailApiRequest(BaseModel):
+    token: str
+    destinatario: str
+    nombre_cliente: str = "Cliente"
 
 # Almacén de ejecuciones en memoria para streaming en tiempo real
 active_engines: Dict[str, SaaSAutomationEngine] = {}
@@ -371,6 +380,60 @@ async def api_validate_whatsapp(req: ValidateWhatsAppRequest):
         texto_plantilla=req.mensaje
     )
     return res
+
+
+# =====================================================================
+# ENVIO DE CORREO SMTP VIA API (userscript nativo Tampermonkey)
+# =====================================================================
+@app.post("/api/email/send")
+async def api_send_email_api(req: SendEmailApiRequest):
+    """Envia un correo SMTP usando las credenciales del usuario (o las globales)."""
+    valid, user, _ = db_client.validar_acceso_token(req.token, device_id="email_api")
+    if not user:
+        return {"success": False, "message": "Token de acceso no valido"}
+
+    creds = user.get("credenciales_smtp") or {}
+    smtp_email = creds.get("smtp_email") or config.EMAIL_REMITENTE
+    smtp_pass = (creds.get("smtp_password") or config.PASSWORD_APP).replace(" ", "")
+    smtp_server = creds.get("smtp_server") or config.SMTP_SERVER
+    smtp_port = int(creds.get("smtp_port") or config.SMTP_PORT)
+
+    nombre = req.nombre_cliente or "Cliente"
+    msg = MIMEMultipart()
+    msg["From"] = smtp_email
+    msg["To"] = req.destinatario
+    if nombre and nombre != "Cliente":
+        msg["Subject"] = f"NOTIFICACAO ADMINISTRATIVA - {nombre.upper()}: Bloqueio de cadastro e encargos"
+    else:
+        msg["Subject"] = "NOTIFICACAO ADMINISTRATIVA: Bloqueio de cadastro e cobranca de encargos"
+
+    saludo = f"Prezado(a) {nombre}," if (nombre and nombre != "Cliente") else "Prezado(a) cliente,"
+    cuerpo = (
+        f"{saludo}\n\n"
+        "Verificamos em nosso sistema que a pendencia financeira referente ao seu contrato permanece "
+        "sem regularizacao, gerando a incidencia diaria de juros moratorios e atualizacao continua do saldo devedor.\n\n"
+        "Informamos que, na ausencia de retorno formal no dia de hoje, o seu cadastro sera submetido a bloqueio "
+        "administrativo integral, com a suspensao de quaisquer novas solicitacoes de credito e o encaminhamento "
+        "do processo aos orgaos de protecao ao credito e protesto.\n\n"
+        "Ainda e possivel liquidar o debito sem a aplicacao de custas adicionais de cobranca externa, "
+        "desde que haja manifestacao tempestiva por resposta a este comunicado.\n\n"
+        "Solicitamos o envio imediato do comprovante de pagamento ou que responda a esta mensagem para obter "
+        "a chave Pix de quitacao ainda no expediente de hoje.\n\n"
+        "Atenciosamente,\n"
+        "Central de Regularizacao e Recuperacao de Credito"
+    )
+    msg.attach(MIMEText(cuerpo, "plain", "utf-8"))
+
+    try:
+        with smtplib.SMTP(smtp_server, smtp_port, timeout=20) as server:
+            server.starttls()
+            server.login(smtp_email, smtp_pass)
+            server.send_message(msg)
+        logger.info(f"Correo enviado a {req.destinatario} via API")
+        return {"success": True, "message": f"Correo enviado a {req.destinatario}"}
+    except Exception as e:
+        logger.error(f"Error enviando correo via API: {e}")
+        return {"success": False, "message": str(e)}
 
 # =====================================================================
 # BRIDGE EXTENSIÓN (modo local SIN puerto 9222) + estado CDP opcional
