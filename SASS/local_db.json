@@ -83,13 +83,13 @@
       "id": "ed85cbaf-6d09-4f14-b0c2-b78a61bb2c14",
       "tiempo_restante": {
         "expirado": false,
-        "segundos_restantes": 2579987,
-        "dias_restantes": 29,
-        "horas_restantes": 20,
-        "minutos_restantes": 39,
-        "texto": "29d 20h restantes"
+        "segundos_restantes": 2066795,
+        "dias_restantes": 23,
+        "horas_restantes": 22,
+        "minutos_restantes": 6,
+        "texto": "23d 22h restantes"
       },
-      "ultimo_acceso": "2026-11-11T21:39:19.914179+00:00",
+      "ultimo_acceso": "2026-11-17T20:02:15.679712+00:00",
       "permisos": {
         "modos_habilitados": [
           "1",
@@ -148,7 +148,7 @@
       "device_name": "Linux (Escritorio)",
       "ip_address": "127.0.0.1",
       "conectado": true,
-      "ultima_actividad": "2026-11-11T21:39:19.914179+00:00",
+      "ultima_actividad": "2026-11-11T23:05:29.018939+00:00",
       "fecha_vinculacion": "2026-11-11T17:51:08.540029+00:00"
     },
     {
@@ -158,8 +158,28 @@
       "device_name": "Navegador Web",
       "ip_address": "127.0.0.1",
       "conectado": true,
-      "ultima_actividad": "2026-11-11T21:11:15.420571+00:00",
+      "ultima_actividad": "2026-11-17T19:16:16.991967+00:00",
       "fecha_vinculacion": "2026-11-11T17:51:18.894270+00:00"
+    },
+    {
+      "id": "13a88fe9-b8bd-45ab-9a95-6fd0c69a5f8d",
+      "usuario_id": "ed85cbaf-6d09-4f14-b0c2-b78a61bb2c14",
+      "device_id": "dev_b80bc055-e6f",
+      "device_name": "Linux (Escritorio)",
+      "ip_address": "127.0.0.1",
+      "conectado": true,
+      "ultima_actividad": "2026-11-17T20:02:15.679712+00:00",
+      "fecha_vinculacion": "2026-11-11T23:06:58.953207+00:00"
+    },
+    {
+      "id": "93017685-e646-4318-9d8a-57f8937ec5b1",
+      "usuario_id": "ed85cbaf-6d09-4f14-b0c2-b78a61bb2c14",
+      "device_id": "dev_42956d7f-2d8",
+      "device_name": "Linux (Escritorio)",
+      "ip_address": "127.0.0.1",
+      "conectado": true,
+      "ultima_actividad": "2026-11-17T19:04:21.692001+00:00",
+      "fecha_vinculacion": "2026-11-11T23:21:39.443287+00:00"
     }
   ],
   "ejecuciones": [],

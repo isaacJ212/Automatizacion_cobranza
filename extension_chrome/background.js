@@ -1,0 +1,413 @@
+// ==============================================================
+// CobranzaFlow Connect — Bridge nativo (SIN puerto 9222)
+// Se conecta al SaaS por WebSocket y controla la pestaña activa
+// de dbaifin.com en la sesión actual de Brave/Chrome.
+// ==============================================================
+
+const DEFAULT_BACKENDS = [
+  "http://localhost:8000",
+  "http://localhost:8001",
+  "http://127.0.0.1:8000",
+  "http://127.0.0.1:8001"
+];
+
+let ws = null;
+let backendUrl = null;
+let reconnectTimer = null;
+let agentId = null;
+
+chrome.runtime.onInstalled.addListener(() => {
+  conectarBridge();
+});
+chrome.runtime.onStartup.addListener(() => {
+  conectarBridge();
+});
+
+// Listener para ejecución en Main World (bypassea CSP y da acceso a React Fiber / rc-form)
+chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.action === "EXECUTE_MAIN_SCRIPT" && sender && sender.tab) {
+    if (chrome.scripting && chrome.scripting.executeScript) {
+      chrome.scripting.executeScript({
+        target: { tabId: sender.tab.id },
+        world: "MAIN",
+        func: (code) => {
+          try {
+            const s = document.createElement("script");
+            s.textContent = code;
+            (document.head || document.documentElement).appendChild(s);
+            s.remove();
+          } catch (e) {
+            console.warn("Main script exec err:", e);
+          }
+        },
+        args: [request.code]
+      }).then(() => sendResponse({ ok: true })).catch(e => sendResponse({ ok: false, error: e.message }));
+      return true;
+    }
+  }
+});
+
+// Mantener vivo el service worker y el bridge
+chrome.alarms.create("cf_bridge_keepalive", { periodInMinutes: 1 });
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === "cf_bridge_keepalive") {
+    if (!ws || ws.readyState !== WebSocket.OPEN) conectarBridge();
+    else safeSend({ type: "ping", ts: Date.now() });
+  }
+});
+
+chrome.storage.onChanged.addListener((changes) => {
+  if (changes.backendUrl) {
+    backendUrl = (changes.backendUrl.newValue || "").replace(/\/$/, "");
+    desconectar();
+    conectarBridge();
+  }
+});
+
+async function resolverBackend() {
+  const stored = await chrome.storage.local.get(["backendUrl"]);
+  if (stored.backendUrl) {
+    const candidate = stored.backendUrl.replace(/\/$/, "");
+    try {
+      const r = await fetch(`${candidate}/api/local/status`, { method: "GET" });
+      if (r.ok) return candidate;
+    } catch (_) {}
+  }
+
+  for (const base of DEFAULT_BACKENDS) {
+    try {
+      const r = await fetch(`${base}/api/local/status`, { method: "GET" });
+      if (r.ok) {
+        await chrome.storage.local.set({ backendUrl: base });
+        return base;
+      }
+    } catch (_) { /* siguiente */ }
+  }
+  return stored.backendUrl ? stored.backendUrl.replace(/\/$/, "") : DEFAULT_BACKENDS[0];
+}
+
+async function conectarBridge() {
+  try {
+    backendUrl = await resolverBackend();
+    const wsUrl = backendUrl.replace(/^http/, "ws") + "/ws/extension-bridge";
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+      return;
+    }
+
+    ws = new WebSocket(wsUrl);
+
+    ws.onopen = () => {
+      console.log("[CobranzaFlow] Bridge conectado a", wsUrl);
+      safeSend({
+        type: "hello",
+        name: "CobranzaFlow Connect",
+        version: chrome.runtime.getManifest().version,
+        userAgent: navigator.userAgent
+      });
+      actualizarBadge(true);
+    };
+
+    ws.onmessage = async (ev) => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.type === "welcome") {
+        agentId = msg.agent_id;
+        return;
+      }
+      if (msg.type === "pong" || msg.type === "ping") return;
+      if (msg.type === "rpc") {
+        const result = await ejecutarRpc(msg.method, msg.params || {});
+        safeSend({
+          type: "rpc_result",
+          id: msg.id,
+          ok: !result.error,
+          result: result.error ? undefined : result,
+          error: result.error || undefined
+        });
+      }
+    };
+
+    ws.onclose = () => {
+      actualizarBadge(false);
+      programarReintento();
+    };
+    ws.onerror = () => {
+      try { ws.close(); } catch (_) {}
+    };
+  } catch (e) {
+    console.warn("[CobranzaFlow] Bridge error:", e);
+    programarReintento();
+  }
+}
+
+function desconectar() {
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  if (ws) {
+    try { ws.close(); } catch (_) {}
+    ws = null;
+  }
+}
+
+function programarReintento() {
+  if (reconnectTimer) return;
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    conectarBridge();
+  }, 3000);
+}
+
+function safeSend(obj) {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(obj));
+  }
+}
+
+function actualizarBadge(online) {
+  try {
+    chrome.action.setBadgeText({ text: online ? "ON" : "OFF" });
+    chrome.action.setBadgeBackgroundColor({ color: online ? "#10b981" : "#f43f5e" });
+  } catch (_) {}
+}
+
+async function encontrarPestanaCobranza() {
+  const tabs = await chrome.tabs.query({ url: "*://*.dbaifin.com/*" });
+  if (!tabs.length) return null;
+  // Preferir lista (sin detail) y pestaña activa
+  const lista = tabs.find(t => t.url && t.url.includes("dbaifin.com") && !t.url.includes("detail"));
+  const activa = tabs.find(t => t.active);
+  return lista || activa || tabs[0];
+}
+
+async function asegurarContentScript(tabId) {
+  try {
+    await chrome.tabs.sendMessage(tabId, { action: "PING_AGENT" });
+    return true;
+  } catch (_) {
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        files: ["content.js"]
+      });
+      await new Promise(r => setTimeout(r, 200));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+}
+
+async function enviarAPestana(tabId, payload, timeoutMs = 20000) {
+  const ok = await asegurarContentScript(tabId);
+  if (!ok) throw new Error("No se pudo inyectar el agente en la pestaña de cobranza");
+
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Timeout esperando respuesta de la pestaña")), timeoutMs);
+    chrome.tabs.sendMessage(tabId, payload, (response) => {
+      clearTimeout(timer);
+      if (chrome.runtime.lastError) {
+        reject(new Error(chrome.runtime.lastError.message));
+        return;
+      }
+      resolve(response);
+    });
+  });
+}
+
+async function ejecutarRpc(method, params) {
+  try {
+    switch (method) {
+      case "status": {
+        const tab = await encontrarPestanaCobranza();
+        return {
+          connected: true,
+          backendUrl,
+          tab: tab ? { id: tab.id, url: tab.url, title: tab.title } : null,
+          hasTab: !!tab
+        };
+      }
+
+      case "list_tabs": {
+        const tabs = await chrome.tabs.query({ url: "*://*.dbaifin.com/*" });
+        return {
+          tabs: tabs.map(t => ({ id: t.id, url: t.url, title: t.title, active: t.active }))
+        };
+      }
+
+      case "get_cobranza_tab": {
+        const tab = await encontrarPestanaCobranza();
+        if (!tab) return { error: "No hay pestaña de dbaifin.com abierta. Ábrela en Chrome, Edge, Brave u Opera (con sesión iniciada)." };
+        return { tab_id: tab.id, url: tab.url, title: tab.title };
+      }
+
+      case "activate_tab": {
+        const tabId = params.tab_id;
+        await chrome.tabs.update(tabId, { active: true });
+        const tab = await chrome.tabs.get(tabId);
+        if (tab.windowId) await chrome.windows.update(tab.windowId, { focused: true });
+        return { ok: true };
+      }
+
+      case "goto": {
+        const tabId = params.tab_id;
+        await chrome.tabs.update(tabId, { url: params.url });
+        // Esperar carga
+        await esperarTabCompleta(tabId, params.timeout || 20000);
+        await asegurarContentScript(tabId);
+        const tab = await chrome.tabs.get(tabId);
+        return { ok: true, url: tab.url };
+      }
+
+      case "get_url": {
+        const tab = await chrome.tabs.get(params.tab_id);
+        return { url: tab.url };
+      }
+
+      case "evaluate": {
+        return await enviarAPestana(params.tab_id, {
+          action: "EVAL",
+          expression: params.expression,
+          args: params.args || []
+        }, params.timeout || 20000);
+      }
+
+      case "locator_count":
+      case "locator_texts":
+      case "locator_click":
+      case "locator_inner_text":
+      case "wait_for_selector":
+      case "reveal_email":
+      case "scrape_rows":
+      case "click_client_open_detail":
+      case "send_platform_sms":
+      case "add_collection":
+      case "count_collections":
+      case "next_page":
+      case "wait_detail_ready":
+      case "press_escape":
+      case "dom_action": {
+        return await enviarAPestana(params.tab_id, {
+          action: "DOM",
+          method,
+          params
+        }, params.timeout || 30000);
+      }
+
+      case "open_client_detail": {
+        const listTab = params.list_tab_id
+          ? await chrome.tabs.get(params.list_tab_id).catch(() => null)
+          : await encontrarPestanaCobranza();
+        if (!listTab) return { error: "No hay pestaña de dbaifin.com abierta (Chrome/Edge/Brave/Opera/Firefox)." };
+
+        const detailUrl = `https://brmgr.dbaifin.com/#/evaluation/detail/${params.id}/collection`;
+
+        // Abrir pestaña directamente usando la API de pestañas del navegador (sin depender de clics SPA)
+        let detailTab;
+        try {
+          detailTab = await chrome.tabs.create({
+            url: detailUrl,
+            active: true,
+            openerTabId: listTab.id
+          });
+        } catch (_) {
+          detailTab = await chrome.tabs.create({
+            url: detailUrl,
+            active: true
+          });
+        }
+
+        // Enfocar la ventana del navegador para Modo Visual (ver SMS y colección en tiempo real)
+        if (detailTab && detailTab.windowId) {
+          try {
+            await chrome.windows.update(detailTab.windowId, { focused: true });
+          } catch (_) {}
+        }
+
+        await esperarTabCompleta(detailTab.id, 20000).catch(() => null);
+        await new Promise(r => setTimeout(r, 600));
+        await asegurarContentScript(detailTab.id);
+
+        const ready = await enviarAPestana(detailTab.id, {
+          action: "DOM",
+          method: "wait_detail_ready",
+          params: { timeout: 18000 }
+        }, 22000);
+
+        if (ready && ready.error) return { error: ready.error };
+        const fresh = await chrome.tabs.get(detailTab.id);
+        return { tab_id: detailTab.id, list_tab_id: listTab.id, url: fresh.url };
+      }
+
+      case "close_detail": {
+        const listId = params.list_tab_id;
+        const detailId = params.tab_id;
+        if (detailId && listId && detailId !== listId) {
+          try { await chrome.tabs.remove(detailId); } catch (_) {}
+        } else if (listId) {
+          try {
+            await chrome.tabs.update(listId, { url: "https://brmgr.dbaifin.com/#/collection/all/list" });
+            await esperarTabCompleta(listId, 15000);
+            await asegurarContentScript(listId);
+          } catch (_) {}
+        }
+        if (listId) {
+          try {
+            await chrome.tabs.update(listId, { active: true });
+            const t = await chrome.tabs.get(listId);
+            if (t.windowId) await chrome.windows.update(t.windowId, { focused: true });
+          } catch (_) {}
+        }
+        return { ok: true, tab_id: listId };
+      }
+
+      case "screenshot": {
+        const tabId = params.tab_id;
+        await chrome.tabs.update(tabId, { active: true });
+        const dataUrl = await chrome.tabs.captureVisibleTab(null, { format: "jpeg", quality: 55 });
+        return { data_url: dataUrl };
+      }
+
+      case "sync_cookies": {
+        const cookies = await chrome.cookies.getAll({ domain: "dbaifin.com" });
+        return { cookies };
+      }
+
+      default:
+        return { error: `Método desconocido: ${method}` };
+    }
+  } catch (e) {
+    return { error: e.message || String(e) };
+  }
+}
+
+function esperarTabCompleta(tabId, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const start = Date.now();
+    const listener = (id, info) => {
+      if (id === tabId && info.status === "complete") {
+        chrome.tabs.onUpdated.removeListener(listener);
+        resolve(true);
+      }
+    };
+    chrome.tabs.onUpdated.addListener(listener);
+    const iv = setInterval(async () => {
+      if (Date.now() - start > timeoutMs) {
+        clearInterval(iv);
+        chrome.tabs.onUpdated.removeListener(listener);
+        reject(new Error("Timeout navegando pestaña"));
+        return;
+      }
+      try {
+        const t = await chrome.tabs.get(tabId);
+        if (t.status === "complete") {
+          clearInterval(iv);
+          chrome.tabs.onUpdated.removeListener(listener);
+          resolve(true);
+        }
+      } catch (_) {}
+    }, 300);
+  });
+}
+
+// Arranque inmediato
+conectarBridge();

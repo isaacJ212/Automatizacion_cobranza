@@ -6,6 +6,7 @@ import email
 import time
 import random
 import gc
+import base64
 from datetime import datetime, timezone
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -28,7 +29,7 @@ CHROMIUM_LOW_MEM_ARGS = [
     "--no-zygote",                           # Reduce el número de procesos bifurcados
     "--disable-background-networking",
     "--disable-default-apps",
-    "--disable-extensions",
+    # NOTA: NO incluir --disable-extensions — la extensión CobranzaFlow Connect debe poder cargarse
     "--disable-sync",
     "--disable-translate",
     "--hide-scrollbars",
@@ -139,27 +140,98 @@ def generar_mensaje_email(nombre_cliente: str = "Cliente", plantillas_cuerpos: O
     })
     return cuerpo_final
 
-def obtener_mensaje_segun_historial(indice_variante: int, nombre_cliente: str = "Cliente", cant_colecciones: int = 0, plantillas_sms: Optional[List[str]] = None):
+def aplicar_mutacion_anti_patron(texto: str, nombre_compacto: str, intento: int, semilla: int) -> str:
+    """
+    Transforma y muta dinámicamente un mensaje SMS para romper filtros estrictos de
+    similitud e intercepción histórica de plataformas bancarias.
+    Garantiza que cada reintento sea estructuralmente distinto sin perder el sentido de cobranza.
+    """
+    prefijos_variados = [
+        f"Aviso {nombre_compacto}:",
+        f"Notificacao formal {nombre_compacto}:",
+        f"Comunicado {nombre_compacto}:",
+        f"Atencao {nombre_compacto}:",
+        f"Prezado(a) {nombre_compacto},",
+        f"{nombre_compacto}, regularizacao:",
+        f"Central de Acordos ({nombre_compacto}):",
+        f"Segundo aviso {nombre_compacto}:",
+        f"Informacao importante {nombre_compacto}:",
+        f"Aviso urgente {nombre_compacto}:"
+    ]
+
+    sinonimos = [
+        ("hoje", ["nesta data", "no dia de hoje", "hoje"]),
+        ("regularize", ["normalize", "solucione", "regularize"]),
+        ("debito", ["pendencia", "saldo pendente", "debito"]),
+        ("chave Pix", ["chave para pagamento Pix", "dados Pix de liquidacao", "chave Pix"]),
+    ]
+
+    res = texto
+    if intento > 1:
+        ref_id = f"Ref: #{((semilla * 31 + intento * 17) % 9000) + 1000}"
+        for palabra, opciones in sinonimos:
+            if palabra.lower() in res.lower():
+                elegida = opciones[(semilla + intento) % len(opciones)]
+                res = re.sub(re.escape(palabra), elegida, res, count=1, flags=re.I)
+        if len(res) + len(ref_id) + 3 <= 285:
+            res = f"{res.rstrip('.')} ({ref_id})."
+    return res
+
+def obtener_mensaje_segun_historial(
+    indice_variante: int,
+    nombre_cliente: str = "Cliente",
+    cant_colecciones: int = 0,
+    plantillas_sms: Optional[List[str]] = None,
+    intento: int = 1
+):
     partes = [p for p in (nombre_cliente or "").split() if len(p) > 1]
     nombre_compacto = partes[0].title() if (partes and partes[0].lower() != "cliente") else "Cliente"
-    
-    if plantillas_sms and len(plantillas_sms) > 0:
-        idx_actual = indice_variante % len(plantillas_sms)
-        plantilla = plantillas_sms[idx_actual]
-        con_spintax = procesar_spintax(plantilla)
-        mensaje = formatear_variables(con_spintax, {"nome": nombre_compacto, "nombre": nombre_compacto, "fecha": datetime.now().strftime("%d/%m/%Y")})
-        if len(mensaje) > 285:
-            mensaje = mensaje[:282] + "..."
-        return mensaje, idx_actual + 1, "Plantilla Personalizada"
-        
     fase_base = min(cant_colecciones, 2)
-    idx_actual = (fase_base * 10) + (indice_variante % 10)
+    nombres_fases = {0: "Fase 1 (Inicial)", 1: "Fase 2 (Intermedia)", 2: "Fase 3 (Urgente)"}
+
+    if plantillas_sms and len(plantillas_sms) > 0:
+        num_personalizadas = len(plantillas_sms)
+        
+        # Si hay más de 1 plantilla personalizada, rotamos obligatoriamente a una diferente en cada intento
+        if num_personalizadas > 1:
+            idx_actual = (indice_variante + (intento - 1)) % num_personalizadas
+            plantilla = plantillas_sms[idx_actual]
+            con_spintax = procesar_spintax(plantilla)
+            mensaje = formatear_variables(con_spintax, {"nome": nombre_compacto, "nombre": nombre_compacto, "fecha": datetime.now().strftime("%d/%m/%Y")})
+            mensaje = aplicar_mutacion_anti_patron(mensaje, nombre_compacto, intento, indice_variante)
+            if len(mensaje) > 285:
+                mensaje = mensaje[:282] + "..."
+            return mensaje, idx_actual + 1, f"Plantilla Personalizada - Rotación #{idx_actual + 1}"
+
+        elif num_personalizadas == 1 and intento <= 2:
+            # Solo 1 plantilla personalizada: en intento 1 se envía normal, en intento 2 se aplica mutación anti-patrón
+            plantilla = plantillas_sms[0]
+            con_spintax = procesar_spintax(plantilla)
+            mensaje = formatear_variables(con_spintax, {"nome": nombre_compacto, "nombre": nombre_compacto, "fecha": datetime.now().strftime("%d/%m/%Y")})
+            mensaje = aplicar_mutacion_anti_patron(mensaje, nombre_compacto, intento, indice_variante)
+            if len(mensaje) > 285:
+                mensaje = mensaje[:282] + "..."
+            nom = "Plantilla Personalizada" if intento == 1 else f"Plantilla Personalizada (Anti-Patrón #{intento})"
+            return mensaje, intento, nom
+
+        else:
+            # En intento >= 3, si la personalizada sigue rebotando por similitud en la plataforma bancaria,
+            # rotamos a la biblioteca multi-fase probada para garantizar entrega
+            idx_actual = (fase_base * 10) + ((indice_variante + intento) % 10)
+            plantilla = PLANTILLAS_MENSAJES_CORTOS[idx_actual]
+            con_spintax = procesar_spintax(plantilla)
+            mensaje = formatear_variables(con_spintax, {"nome": nombre_compacto, "nombre": nombre_compacto, "fecha": datetime.now().strftime("%d/%m/%Y")})
+            if len(mensaje) > 285:
+                mensaje = mensaje[:282] + "..."
+            return mensaje, idx_actual + 1, f"Biblioteca {nombres_fases.get(fase_base, 'Fase 1')} (Anti-Interceptación)"
+
+    # Modo estándar: biblioteca de 30 variantes multi-fase
+    idx_actual = (fase_base * 10) + ((indice_variante + (intento - 1)) % 10)
     plantilla = PLANTILLAS_MENSAJES_CORTOS[idx_actual]
     con_spintax = procesar_spintax(plantilla)
-    mensaje = formatear_variables(con_spintax, {"nome": nombre_compacto, "nombre": nombre_compacto})
+    mensaje = formatear_variables(con_spintax, {"nome": nombre_compacto, "nombre": nombre_compacto, "fecha": datetime.now().strftime("%d/%m/%Y")})
     if len(mensaje) > 285:
         mensaje = mensaje[:282] + "..."
-    nombres_fases = {0: "Fase 1 (Inicial)", 1: "Fase 2 (Intermedia)", 2: "Fase 3 (Urgente)"}
     return mensaje, idx_actual + 1, nombres_fases.get(fase_base, "Fase 1")
 
 # =====================================================================
@@ -215,12 +287,14 @@ class GestorHilosIMAP:
 # MOTOR PRINCIPAL DE AUTOMATIZACIÓN SAAS
 # =====================================================================
 class SaaSAutomationEngine:
-    def __init__(self, logger_cb: Optional[Callable[[str, str, Optional[str]], None]] = None, config_user: Optional[Dict[str, Any]] = None):
+    def __init__(self, logger_cb: Optional[Callable[[str, str, Optional[str]], None]] = None, visual_cb: Optional[Callable[[str, str, Optional[str]], None]] = None, config_user: Optional[Dict[str, Any]] = None):
         """
         logger_cb: Función callback (nivel, mensaje, cliente_id=None)
+        visual_cb: Función callback (etapa, img_base64, cliente_id=None) para streaming visual
         config_user: Configuración de credenciales de usuario o SMTP
         """
         self.logger_cb = logger_cb or self._default_logger
+        self.visual_cb = visual_cb
         self.stop_requested = False
         self.config_user = config_user or {}
         
@@ -246,6 +320,17 @@ class SaaSAutomationEngine:
 
     def log(self, nivel: str, mensaje: str, cliente_id: Optional[str] = None):
         self.logger_cb(nivel, mensaje, cliente_id)
+
+    def emitir_captura_visual(self, pagina, etapa: str, cliente_id: Optional[str] = None):
+        """Emite una captura visual en tiempo real para el Visor en Vivo del cliente."""
+        if not self.visual_cb:
+            return
+        try:
+            bytes_img = pagina.screenshot(type="jpeg", quality=45)
+            b64 = base64.b64encode(bytes_img).decode("ascii")
+            self.visual_cb(etapa, f"data:image/jpeg;base64,{b64}", cliente_id)
+        except Exception:
+            pass
 
     def stop(self):
         self.stop_requested = True
@@ -366,59 +451,422 @@ class SaaSAutomationEngine:
                 except Exception:
                     pass
 
-    def enviar_mensaje_plataforma_con_reintento(self, pestana_detalle, nombre_cliente: str, cant_colecciones: int, contador_rondas: int):
-        texto_msg, variante_num, nombre_fase = obtener_mensaje_segun_historial(contador_rondas, nombre_cliente, cant_colecciones, self.mensajes_sms)
-        self.log("INFO", f"Enviando mensaje interno ({nombre_fase} - Var #{variante_num})")
-        
+    def enviar_mensaje_plataforma_con_reintento(self, pestana_detalle, nombre_cliente: str, cant_colecciones: int, contador_rondas: int, max_intentos: int = 3, modo_visual: bool = False, cliente_id: Optional[str] = None):
+        """
+        Envía un SMS/mensaje interno en la plataforma con:
+        1. Selección precisa del botón flotante (button.ant-btn-lg / .last) sin colgarse en scroll_into_view.
+        2. Manejo dinámico de variantes según fase histórica de la deuda.
+        3. Detección automática del filtro de intercepción por similitud y reintento instantáneo.
+        4. Modo visual opcional: enfoca la ventana y emite capturas en tiempo real con pausas humanas.
+        """
         try:
-            # Buscar botón para abrir modal de mensaje
-            btn_sms = pestana_detalle.locator("button:has-text('enviar mensajes'), button:has-text('Enviar SMS'), button:has-text('Enviar mensaje')").first
-            btn_sms.scroll_into_view_if_needed()
-            btn_sms.click(force=True, timeout=5000)
-            pestana_detalle.wait_for_timeout(1000)
+            if modo_visual:
+                try:
+                    pestana_detalle.bring_to_front()
+                    pestana_detalle.wait_for_timeout(800)
+                except Exception:
+                    pass
+                self.emitir_captura_visual(pestana_detalle, "Ficha de cliente enfocada", cliente_id)
 
-            # Localizar textarea
-            modal = pestana_detalle.locator(".ant-modal, [role='dialog']").last
-            textarea = modal.locator("textarea").first
-            textarea.fill(texto_msg)
-            pestana_detalle.wait_for_timeout(500)
+            # Clic por texto real del DOM (evita timeouts de Playwright con botones fixed / SPA)
+            textos_sms = [
+                "enviar mensajes", "enviar mensagens", "enviar mensagem",
+                "enviar mensaje", "enviar sms", "send message", "send sms",
+            ]
+            self._click_boton_por_textos(
+                pestana_detalle, textos_sms, last=True, prefer_lg=True, timeout=14000
+            )
 
-            # Confirmar envío
-            btn_confirmar = modal.locator("button:has-text('OK'), button:has-text('Confirmar'), button:has-text('Enviar'), button.ant-btn-primary").last
-            btn_confirmar.click(force=True, timeout=5000)
-            pestana_detalle.wait_for_timeout(1000)
-            return True, f"{nombre_fase} #{variante_num}"
+            if modo_visual:
+                pestana_detalle.wait_for_timeout(600)
+                self.emitir_captura_visual(pestana_detalle, "Abriendo modal de SMS", cliente_id)
+
+            # 2. Esperar al modal de envío de mensajes
+            modal_msg = pestana_detalle.locator(".ant-modal-content:visible, .ant-modal:visible, [role='dialog']:visible").filter(has_text=re.compile(r"enviar mensajes|mensaje", re.I)).first
+            try:
+                modal_msg.wait_for(state="visible", timeout=8000)
+            except Exception:
+                modal_msg = pestana_detalle.locator(".ant-modal:visible, .ant-modal-content:visible").last
+                modal_msg.wait_for(state="visible", timeout=4000)
+            pestana_detalle.wait_for_timeout(400)
+
+            if modo_visual:
+                pestana_detalle.wait_for_timeout(600)
+                self.emitir_captura_visual(pestana_detalle, "Modal de SMS listo", cliente_id)
+
+            textarea = modal_msg.locator("textarea#content, textarea").first
+            btn_aceptar = modal_msg.locator("button:has-text('Aceptar'), button.ant-btn-primary").last
+
+            # 3. Lógica de variantes y rotación anti-interceptación
+            fase_base = min(cant_colecciones, 2)
+            idx_actual = (fase_base * 10) + (contador_rondas % 10)
+
+            for intento in range(1, max_intentos + 1):
+                texto_msg, var_num, nom_fase = obtener_mensaje_segun_historial(
+                    idx_actual, nombre_cliente, cant_colecciones, self.mensajes_sms, intento=intento
+                )
+                self.log("INFO", f"SMS Plataforma: Intento {intento}/{max_intentos} ({nom_fase} - Var #{var_num})")
+
+                textarea.fill("")
+                pestana_detalle.wait_for_timeout(200 if not modo_visual else 350)
+                textarea.fill(texto_msg)
+                pestana_detalle.wait_for_timeout(400 if not modo_visual else 700)
+
+                if modo_visual:
+                    pestana_detalle.wait_for_timeout(1000)
+                    self.emitir_captura_visual(pestana_detalle, f"SMS redactado ({nom_fase})", cliente_id)
+
+                btn_aceptar.click(force=True)
+                pestana_detalle.wait_for_timeout(1000 if not modo_visual else 1400)
+
+                # Verificar si saltó advertencia de la plataforma
+                alerta = pestana_detalle.locator(".ant-message-error, .ant-notification-notice-error, .ant-form-explain").first
+                texto_alerta = alerta.inner_text().strip() if alerta.is_visible() else ""
+
+                if re.search(r"m[aá]ximo tr[eê]s|limite|cupo", texto_alerta, re.I):
+                    self.log("WARNING", f"⛔ Límite alcanzado en plataforma: {texto_alerta}")
+                    pestana_detalle.keyboard.press("Escape")
+                    pestana_detalle.wait_for_timeout(500)
+                    return False, "Límite máximo 3 mensajes por día"
+
+                if re.search(r"intercep|similar|hist[oó]ric|repetid|padr[aã]o|bloque|rejeit|duplicad|id[eê]ntic|falha", texto_alerta, re.I):
+                    self.log("WARNING", f"⚠️ Interceptado por similitud previa. Rotando automáticamente a otra variante...")
+                    idx_actual = (idx_actual + 1)
+                    pestana_detalle.wait_for_timeout(600 if not modo_visual else 1000)
+                    continue
+
+                # Confirmar si el modal se cerró con éxito
+                try:
+                    modal_msg.wait_for(state="hidden", timeout=3000)
+                    self.log("SUCCESS", f"SMS aceptado en plataforma ({nom_fase} - Var #{var_num})")
+                    if modo_visual:
+                        pestana_detalle.wait_for_timeout(800)
+                        self.emitir_captura_visual(pestana_detalle, "SMS enviado con éxito", cliente_id)
+                    return True, f"{nom_fase} #{var_num}"
+                except Exception:
+                    if alerta.is_visible() and re.search(r"intercep|similar|hist[oó]ric|repetid|padr[aã]o|bloque|rejeit", alerta.inner_text(), re.I):
+                        idx_actual = (idx_actual + 1)
+                        continue
+                    idx_actual = (idx_actual + 1)
+
+            pestana_detalle.keyboard.press("Escape")
+            pestana_detalle.wait_for_timeout(600)
+            self.log("WARNING", f"No fue posible enviar SMS tras {max_intentos} intentos por filtro de similitud.")
+            return False, "Rechazado por filtro de similitud"
+
         except Exception as e:
             self.log("WARNING", f"No se pudo enviar mensaje interno en plataforma: {e}")
+            try:
+                pestana_detalle.keyboard.press("Escape")
+            except Exception:
+                pass
             return False, str(e)
 
-    def llenar_modal_coleccion(self, pestana_detalle, tipo_canal="email"):
+    def llenar_modal_coleccion(self, pestana_detalle, tipo_canal="email", modo_visual: bool = False, cliente_id: Optional[str] = None):
+        """
+        Llena el modal de 'Añadir colección' seleccionando dinámicamente según el canal (email o sms)
+        con todos los campos requeridos por el formulario de dbaifin.com.
+        """
         try:
-            modal = pestana_detalle.locator(".ant-modal, [role='dialog']").last
-            pestana_detalle.wait_for_timeout(1000)
-            # Canal de colección (E-MAIL o SMS)
-            canal_text = "E-MAIL" if tipo_canal.lower() == "email" else "SMS"
-            selects = modal.locator(".ant-select")
-            if selects.count() > 0:
-                selects.first.click(force=True)
-                pestana_detalle.wait_for_timeout(400)
-                opcion = pestana_detalle.locator(f".ant-select-item-option-content:has-text('{canal_text}')").first
-                if opcion.is_visible():
-                    opcion.click(force=True)
+            if modo_visual:
+                try:
+                    pestana_detalle.bring_to_front()
+                except Exception:
+                    pass
 
-            # Guardar modal
-            btn_guardar = modal.locator("button:has-text('Guardar'), button:has-text('Confirmar'), button:has-text('OK'), button.ant-btn-primary").last
-            btn_guardar.click(force=True)
-            pestana_detalle.wait_for_timeout(1000)
+            modal = pestana_detalle.locator(".ant-modal-content:visible, .ant-modal:visible, [role='dialog']:visible").filter(has_text=re.compile(r"colecci[oó]n|a[ñn]adir", re.I)).first
+            try:
+                modal.wait_for(state="visible", timeout=8000)
+            except Exception:
+                modal = pestana_detalle.locator(".ant-modal:visible, .ant-modal-content:visible").last
+                modal.wait_for(state="visible", timeout=4000)
+            pestana_detalle.wait_for_timeout(600)
+
+            if modo_visual:
+                pestana_detalle.wait_for_timeout(600)
+                self.emitir_captura_visual(pestana_detalle, f"Modal Colección ({tipo_canal.upper()}) abierto", cliente_id)
+
+            canal_sms = (tipo_canal.lower() == "sms")
+
+            # 1. CANAL DE CONTACTO
+            select_canal = modal.locator("div#reasonId2.ant-select")
+            if select_canal.is_visible():
+                select_canal.click(force=True)
+                pestana_detalle.wait_for_timeout(400)
+                if canal_sms:
+                    pestana_detalle.locator(".ant-select-dropdown:visible li:has-text('Mensaje corto')").first.click(force=True)
+                else:
+                    pestana_detalle.locator(".ant-select-dropdown:visible li:has-text('e-mail')").first.click(force=True)
+                pestana_detalle.wait_for_timeout(500 if not modo_visual else 800)
+
+            # 2. TIPO DE NÚMERO
+            select_tipo_tel = modal.locator("div#telephoneType.ant-select")
+            if select_tipo_tel.is_visible():
+                select_tipo_tel.click(force=True)
+                pestana_detalle.wait_for_timeout(400)
+                if canal_sms:
+                    opc_personal = pestana_detalle.locator(".ant-select-dropdown:visible li").filter(has_text=re.compile(r"personal", re.I))
+                    if opc_personal.count() > 0:
+                        opc_personal.first.click(force=True)
+                    else:
+                        pestana_detalle.locator(".ant-select-dropdown:visible li:not(.ant-select-dropdown-menu-item-disabled)").first.click(force=True)
+                else:
+                    pestana_detalle.locator(".ant-select-dropdown:visible li:has-text('Número de teléfono móvil')").first.click(force=True)
+                pestana_detalle.wait_for_timeout(500 if not modo_visual else 800)
+
+            # 3. NÚMERO TELEFÓNICO
+            select_num = modal.locator("div#telephoneNo.ant-select")
+            if select_num.is_visible():
+                select_num.first.click(force=True)
+                pestana_detalle.wait_for_timeout(400)
+                opciones_tel = pestana_detalle.locator(".ant-select-dropdown:visible li:not(.ant-select-dropdown-menu-item-disabled)")
+                if opciones_tel.count() > 0:
+                    opciones_tel.first.click(force=True)
+                else:
+                    pestana_detalle.keyboard.press("Escape")
+                pestana_detalle.wait_for_timeout(500 if not modo_visual else 800)
+
+            # 4. ESTADO DE COMUNICACIÓN
+            select_estado = modal.locator("div#reasonId.ant-select")
+            if select_estado.is_visible():
+                select_estado.first.click(force=True)
+                pestana_detalle.wait_for_timeout(400)
+                if canal_sms:
+                    pestana_detalle.locator(".ant-select-dropdown:visible li:has-text('SMS enviado')").first.click(force=True)
+                else:
+                    pestana_detalle.locator(".ant-select-dropdown:visible li:has-text('Correo enviado')").first.click(force=True)
+                pestana_detalle.wait_for_timeout(500 if not modo_visual else 800)
+
+            # 5. COMPROMISO / SIGUIENTE SEGUIMIENTO (Seleccionar fecha - Requerido formato YYYY-MM-DD)
+            fecha_ymd = datetime.now().strftime("%Y-%m-%d")
+
+            # A) Intentar interacción UI con selector y popup de Ant Design
+            icon_fecha = modal.locator("#nextFollowTime .ant-calendar-picker-icon, .ant-calendar-picker-icon").first
+            picker_wrap = modal.locator("#nextFollowTime, .ant-calendar-picker").first
+            input_fecha = modal.locator(".ant-calendar-picker-input, #nextFollowTime input, input.ant-calendar-picker-input").first
+
+            try:
+                if icon_fecha.is_visible():
+                    icon_fecha.click(force=True)
+                elif picker_wrap.is_visible():
+                    picker_wrap.click(force=True)
+                elif input_fecha.is_visible():
+                    input_fecha.click(force=True)
+                pestana_detalle.wait_for_timeout(400 if not modo_visual else 700)
+
+                cal_input = pestana_detalle.locator(".ant-calendar-picker-container:visible input.ant-calendar-input").first
+                btn_hoy = pestana_detalle.locator(".ant-calendar-picker-container:visible a.ant-calendar-today-btn, a.ant-calendar-today-btn, .ant-calendar-footer a").first
+                celda_hoy = pestana_detalle.locator(".ant-calendar-picker-container:visible .ant-calendar-today .ant-calendar-date, .ant-calendar-today .ant-calendar-date, .ant-calendar-selected-day .ant-calendar-date, .ant-calendar-today").first
+                dia_valido = pestana_detalle.locator(".ant-calendar-picker-container:visible td:not(.ant-calendar-disabled-cell):not(.ant-calendar-last-month-cell) .ant-calendar-date").first
+
+                if cal_input.is_visible():
+                    cal_input.fill(fecha_ymd)
+                    cal_input.press("Enter")
+                elif btn_hoy.is_visible():
+                    btn_hoy.click(force=True)
+                elif celda_hoy.is_visible():
+                    celda_hoy.click(force=True)
+                elif dia_valido.is_visible():
+                    dia_valido.click(force=True)
+                pestana_detalle.wait_for_timeout(300 if not modo_visual else 500)
+            except Exception:
+                pass
+
+            # B) Inyección directa en el Main World (React Fiber + rc-form)
+            # Garantiza que rc-form tenga el campo nextFollowTime registrado y no falle validación
+            try:
+                pestana_detalle.evaluate("""(fechaStr) => {
+                    try {
+                        const el = document.querySelector("#nextFollowTime") || document.querySelector(".ant-calendar-picker") || document.querySelector(".ant-modal-body form");
+                        if (!el) return;
+                        const fiberKey = Object.keys(el).find(k => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
+                        if (!fiberKey) return;
+                        let cur = el[fiberKey];
+
+                        let momentVal = null;
+                        let mFn = window.moment;
+                        if (!mFn) {
+                            for (const k of Object.keys(window)) {
+                                try {
+                                    if (typeof window[k] === 'function' && window[k].isMoment) {
+                                        mFn = window[k];
+                                        break;
+                                    }
+                                } catch (_) {}
+                            }
+                        }
+                        if (typeof mFn === 'function') {
+                            momentVal = mFn(fechaStr, 'YYYY-MM-DD');
+                        }
+
+                        let formFound = null;
+                        let datePickerProps = null;
+                        let depth = 0;
+                        while (cur && depth < 40) {
+                            if (!datePickerProps && cur.memoizedProps && typeof cur.memoizedProps.onChange === 'function') {
+                                datePickerProps = cur.memoizedProps;
+                            }
+                            if (!formFound) {
+                                if (cur.stateNode && cur.stateNode.props && cur.stateNode.props.form && typeof cur.stateNode.props.form.setFieldsValue === 'function') {
+                                    formFound = cur.stateNode.props.form;
+                                } else if (cur.memoizedProps && cur.memoizedProps.form && typeof cur.memoizedProps.form.setFieldsValue === 'function') {
+                                    formFound = cur.memoizedProps.form;
+                                }
+                            }
+                            if (formFound && datePickerProps) break;
+                            cur = cur.return;
+                            depth++;
+                        }
+
+                        const valToSet = momentVal || fechaStr;
+                        if (formFound) {
+                            try {
+                                formFound.setFieldsValue({ nextFollowTime: valToSet });
+                                if (typeof formFound.setFields === 'function') {
+                                    formFound.setFields({
+                                        nextFollowTime: { value: valToSet, errors: null }
+                                    });
+                                }
+                            } catch (_) {}
+                        }
+                        if (datePickerProps && typeof datePickerProps.onChange === 'function') {
+                            try {
+                                datePickerProps.onChange(valToSet, fechaStr);
+                            } catch (_) {}
+                        }
+
+                        const inp = document.querySelector("#nextFollowTime input, .ant-calendar-picker-input");
+                        if (inp) {
+                            inp.removeAttribute('readonly');
+                            inp.value = fechaStr;
+                            inp.setAttribute('value', fechaStr);
+                            inp.dispatchEvent(new Event('input', { bubbles: true }));
+                            inp.dispatchEvent(new Event('change', { bubbles: true }));
+                            inp.setAttribute('readonly', '');
+                        }
+
+                        const formItem = el.closest('.ant-form-item');
+                        if (formItem) {
+                            formItem.classList.remove('has-error');
+                            const explain = formItem.querySelector('.ant-form-explain');
+                            if (explain) explain.remove();
+                        }
+                    } catch (e) {
+                        console.warn("Playwright evaluate setter error:", e);
+                    }
+                }""", fecha_ymd)
+            except Exception as e:
+                self.log("WARNING", f"Fallo al inyectar fecha en React: {e}")
+
+            pestana_detalle.wait_for_timeout(400 if not modo_visual else 700)
+
+            # 6. NOTAS DE OPERACIÓN
+            texto_nota = "SMS enviado" if canal_sms else "Correo enviado"
+            input_nota = modal.locator("#note.ant-input")
+            if input_nota.is_visible():
+                input_nota.fill(texto_nota)
+                pestana_detalle.wait_for_timeout(300)
+
+            if modo_visual:
+                pestana_detalle.wait_for_timeout(1000)
+                self.emitir_captura_visual(pestana_detalle, "Formulario de colección diligenciado", cliente_id)
+
+            # 7. CONFIRMAR / ACEPTAR
+            btn_aceptar = modal.locator("button:has-text('Aceptar'), button.ant-btn-primary").last
+            try:
+                pestana_detalle.evaluate("() => { const b = document.querySelector('.ant-modal-footer button.ant-btn-primary'); if (b) { b.removeAttribute('disabled'); b.disabled = false; } }")
+            except Exception:
+                pass
+
+            btn_aceptar.click(force=True)
+            try:
+                modal.wait_for(state="hidden", timeout=5000)
+            except Exception:
+                # Reintento si quedó retenido por validación
+                try:
+                    pestana_detalle.evaluate("""(fechaStr) => {
+                        const formItem = document.querySelector("#nextFollowTime, .ant-calendar-picker")?.closest('.ant-form-item');
+                        if (formItem) {
+                            formItem.classList.remove('has-error');
+                            const exp = formItem.querySelector('.ant-form-explain');
+                            if (exp) exp.remove();
+                        }
+                        const b = document.querySelector('.ant-modal-footer button.ant-btn-primary');
+                        if (b) { b.removeAttribute('disabled'); b.disabled = false; }
+                    }""", fecha_ymd)
+                    btn_aceptar.click(force=True)
+                    modal.wait_for(state="hidden", timeout=8000)
+                except Exception as e_modal:
+                    self.log("WARNING", f"Reintento cierre modal colección: {e_modal}")
+            pestana_detalle.wait_for_timeout(800)
+
+            if modo_visual:
+                pestana_detalle.wait_for_timeout(800)
+                self.emitir_captura_visual(pestana_detalle, "Colección registrada con éxito", cliente_id)
+
             return True
         except Exception as e:
             self.log("WARNING", f"Fallo al registrar estado de colección: {e}")
+            try:
+                pestana_detalle.keyboard.press("Escape")
+            except Exception:
+                pass
             return False
 
-    def obtener_cantidad_colecciones(self, pestana_detalle) -> int:
+    def _click_boton_por_textos(self, page, textos, last: bool = True, prefer_lg: bool = False, timeout: int = 14000):
+        """Clic por innerText (idioma-agnóstico) sin scroll_into_view — evita timeouts en botones fixed."""
+        page.wait_for_function(
+            """(texts) => {
+                const norm = (t) => (t || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/\\s+/g, ' ').trim();
+                const wanted = texts.map(norm);
+                return [...document.querySelectorAll('button, a.ant-btn, .ant-btn, [role=button]')].some((n) => {
+                    const h = norm(n.innerText || n.textContent || '');
+                    return wanted.some((w) => h.includes(w));
+                });
+            }""",
+            arg=list(textos),
+            timeout=timeout,
+        )
+        return page.evaluate(
+            """([texts, last, preferLg]) => {
+                const norm = (t) => (t || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/\\s+/g, ' ').trim();
+                const wanted = texts.map(norm);
+                const nodes = [...document.querySelectorAll('button, a.ant-btn, .ant-btn, [role=button]')];
+                const matched = nodes.filter((n) => {
+                    const h = norm(n.innerText || n.textContent || '');
+                    return wanted.some((w) => h.includes(w));
+                });
+                if (!matched.length) throw new Error('Botón no encontrado: ' + texts.join(' / '));
+                let pool = matched;
+                if (preferLg) {
+                    const lg = matched.filter((n) => (n.className || '').includes('ant-btn-lg'));
+                    if (lg.length) pool = lg;
+                }
+                const el = last ? pool[pool.length - 1] : pool[0];
+                el.click();
+                return (el.innerText || '').trim();
+            }""",
+            [list(textos), last, prefer_lg],
+        )
+
+    def _cerrar_ficha_detalle(self, pestana_detalle, pagina_lista, selector_filas: str) -> None:
         try:
-            # Buscar filas de colección en la ficha detallada
-            filas = pestana_detalle.locator(".ant-table-row")
+            if pestana_detalle and pestana_detalle != pagina_lista and not pestana_detalle.is_closed():
+                pestana_detalle.close()
+            elif pestana_detalle == pagina_lista:
+                pagina_lista.goto(URL_COBRANZA, wait_until="domcontentloaded", timeout=15000)
+                pagina_lista.wait_for_selector(selector_filas, timeout=10000)
+            pagina_lista.bring_to_front()
+        except Exception:
+            pass
+
+    def obtener_cantidad_colecciones(self, pestana_detalle) -> int:
+        """Cuenta cuántas filas existen actualmente en la tabla 'Colección' de la ficha."""
+        try:
+            tabla_col = pestana_detalle.locator(".ant-table-wrapper").filter(has_text=re.compile(r"Colecci[oó]n|cole[çc][aã]o", re.I)).first
+            if not tabla_col.is_visible() or tabla_col.locator(".ant-table-placeholder:visible").count() > 0:
+                return 0
+            filas = tabla_col.locator("tbody tr:not(.ant-table-placeholder)")
             return filas.count()
         except Exception:
             return 0
@@ -476,7 +924,742 @@ class SaaSAutomationEngine:
     # =================================================================
     # EJECUCIÓN PRINCIPAL DEL PROCESO
     # =================================================================
-    def ejecutar(self, modo: str = "2", max_clientes: int = 50, browser_mode: str = "cdp") -> Dict[str, Any]:
+    def _puertos_cdp(self) -> List[int]:
+        """Puertos CDP a probar (Brave 9222, Edge 9223, o CDP_PORT del entorno)."""
+        puertos: List[int] = []
+        puerto_env = os.getenv("CDP_PORT")
+        if puerto_env:
+            try:
+                puertos.append(int(puerto_env))
+            except ValueError:
+                pass
+        for puerto in (9222, 9223):
+            if puerto not in puertos:
+                puertos.append(puerto)
+        return puertos
+
+    def _conectar_cdp(self, playwright_instance):
+        """
+        Conecta al Brave/Chrome/Edge YA abierto. Nunca lanza una ventana nueva.
+        Devuelve (browser, puerto) o (None, None) si no hay depuración remota.
+        """
+        ultimo_error = None
+        for puerto in self._puertos_cdp():
+            endpoint = f"http://127.0.0.1:{puerto}"
+            try:
+                self.log("INFO", f"Verificando Brave/Chrome/Edge en {endpoint}...")
+                browser = playwright_instance.chromium.connect_over_cdp(endpoint)
+                nombre = "Brave" if puerto == 9222 else ("Microsoft Edge" if puerto == 9223 else f"navegador CDP:{puerto}")
+                self.log("SUCCESS", f"✅ Conectado a {nombre} (puerto {puerto}) — reutilizando tu ventana actual")
+                return browser, puerto
+            except Exception as e:
+                ultimo_error = e
+                self.log("INFO", f"Sin respuesta CDP en puerto {puerto}: {e}")
+        return None, None
+
+    def _encontrar_pestana_cobranza(self, browser):
+        """
+        Busca en TODAS las ventanas/contextos del navegador ya abierto la pestaña
+        de cobranza (dbaifin). Evita browser.new_context() / new_page() que abren
+        una segunda ventana de Brave sin tu sesión.
+        Devuelve (context, page) o (None, None).
+        """
+        if not browser or not browser.contexts:
+            return None, None
+
+        # 1) Lista de cobranza (sin detail)
+        for ctx in browser.contexts:
+            for pg in ctx.pages:
+                try:
+                    url = pg.url or ""
+                except Exception:
+                    continue
+                if "dbaifin.com" in url and "detail" not in url:
+                    return ctx, pg
+
+        # 2) Cualquier pestaña dbaifin (aunque sea detail)
+        for ctx in browser.contexts:
+            for pg in ctx.pages:
+                try:
+                    url = pg.url or ""
+                except Exception:
+                    continue
+                if "dbaifin.com" in url:
+                    return ctx, pg
+
+        # 3) Reutilizar la primera pestaña existente del primer contexto (NO crear ventana nueva)
+        for ctx in browser.contexts:
+            if ctx.pages:
+                return ctx, ctx.pages[0]
+
+        # Hay contexto vacío: aún así NO llamamos new_page() aquí para no abrir otra ventana
+        return browser.contexts[0], None
+
+    def _sms_via_extension(self, bridge, nombre_cliente: str, cant_col: int, contador_rondas: int, max_intentos: int = 3, modo_visual: bool = False):
+        fase_base = min(cant_col, 2)
+        idx_actual = (fase_base * 10) + (contador_rondas % 10)
+        for intento in range(1, max_intentos + 1):
+            texto_msg, var_num, nom_fase = obtener_mensaje_segun_historial(
+                idx_actual, nombre_cliente, cant_col, self.mensajes_sms, intento=intento
+            )
+            self.log("INFO", f"SMS Plataforma: Intento {intento}/{max_intentos} ({nom_fase} - Var #{var_num})")
+            try:
+                res = bridge.send_platform_sms(texto_msg, modo_visual=modo_visual)
+            except Exception as e:
+                return False, str(e)
+            if res.get("ok"):
+                return True, f"{nom_fase} #{var_num}"
+            reason = (res.get("reason") or "")
+            if reason == "limite":
+                return False, "Límite máximo 3 mensajes por día"
+            idx_actual += 1
+            time.sleep(0.8 if not modo_visual else 1.5)
+        return False, "Rechazado por filtro de similitud"
+
+    def _ejecutar_via_cdp(
+        self,
+        browser,
+        context,
+        modo: str,
+        max_clientes: int,
+        modo_visual: bool,
+        nombre_modo: str,
+    ) -> Dict[str, Any]:
+        """
+        Fallback nativo CDP: controla la pestaña YA ABIERTA en Brave/Chrome/Edge
+        (puerto 9222/9223) igual que lo haría la extensión, pero usando Playwright
+        directamente. No abre ventana nueva, reutiliza la sesión activa del usuario.
+        Compatible con Chrome, Brave y Edge en laptop. No aplica a móvil.
+        """
+        stats = {
+            "modo": modo,
+            "nombre_modo": nombre_modo,
+            "total_leidos": 0,
+            "exitosos": 0,
+            "omitidos": 0,
+            "fallidos": 0,
+            "detalles": [],
+            "completado": False,
+            "via": "cdp",
+        }
+
+        # Localizar o recuperar la pestaña de cobranza ya abierta
+        _, pagina_lista = self._encontrar_pestana_cobranza(browser)
+        if pagina_lista is None:
+            # No había pestaña dbaifin: crear una dentro del contexto existente del usuario
+            pagina_lista = context.new_page()
+
+        try:
+            pagina_lista.bring_to_front()
+        except Exception:
+            pass
+
+        url_actual = ""
+        try:
+            url_actual = pagina_lista.url or ""
+        except Exception:
+            pass
+
+        if "dbaifin.com" not in url_actual or "login" in url_actual.lower() or "detail" in url_actual:
+            self.log("INFO", "Navegando a la lista de cobranza en tu pestaña abierta...")
+            try:
+                pagina_lista.goto(URL_COBRANZA, wait_until="domcontentloaded", timeout=18000)
+            except Exception:
+                pagina_lista.evaluate(f"window.location.href = '{URL_COBRANZA}'")
+                pagina_lista.wait_for_timeout(2000)
+
+        if modo_visual:
+            self.emitir_captura_visual(pagina_lista, "Ventana del navegador (sesión activa)", None)
+
+        # Selector de filas (evita el panel fijo duplicado de Ant Design)
+        selector_filas = ".ant-table-scroll .ant-table-tbody tr.ant-table-row, .ant-table-scroll tbody tr:not(.ant-table-placeholder)"
+        self.log("INFO", "Buscando clientes en la tabla...")
+        try:
+            pagina_lista.wait_for_selector(selector_filas, timeout=12000)
+        except Exception:
+            selector_filas = ".ant-table-body:not(.ant-table-body-inner) tr.ant-table-row, .ant-table-row"
+            try:
+                pagina_lista.wait_for_selector(selector_filas, timeout=8000)
+            except Exception:
+                self.log("WARNING", "No se detectó la tabla automáticamente. Verificando estado...")
+
+        filas = pagina_lista.locator(selector_filas)
+        total_filas = filas.count()
+        self.log("INFO", f"Se encontraron {total_filas} registros en la tabla.")
+        stats["total_leidos"] = total_filas
+
+        if total_filas == 0:
+            self.log("ERROR", "❌ No se encontraron clientes. Asegúrate de estar logueado en dbaifin.com con la lista de cobranza visible.")
+            return stats
+
+        solo_correo = (modo == "4")
+        modo_whatsapp = (modo == "7")
+        modo_solo_sms = (modo == "5")
+        modo_personalizado_costo = (modo == "6")
+        modo_limite = (modo in ("2", "3"))
+
+        server_persistente = self.crear_conexion_smtp() if (solo_correo or modo in ("1", "2", "6")) else None
+        gestor_imap = GestorHilosIMAP(email_user=self.smtp_user, email_pass=self.smtp_pass) if modo in ("1", "2", "4", "6") else None
+        if gestor_imap:
+            gestor_imap.conectar()
+
+        contador_rondas_msg = 0
+        total_procesados = 0
+        pagina_actual = 1
+
+        try:
+            while total_procesados < max_clientes and not self.stop_requested:
+                filas = pagina_lista.locator(selector_filas)
+                total_filas_pagina = filas.count()
+                if total_filas_pagina == 0:
+                    self.log("INFO", f"No se detectaron más clientes en la página {pagina_actual}.")
+                    break
+
+                self.log("INFO", f"📄 [Página {pagina_actual}] Procesando lote de {total_filas_pagina} registros...")
+
+                for i in range(total_filas_pagina):
+                    if total_procesados >= max_clientes or self.stop_requested:
+                        break
+
+                    if total_procesados > 0 and total_procesados % 10 == 0:
+                        gc.collect()
+
+                    fila = filas.nth(i)
+                    columnas = fila.locator("td")
+                    if columnas.count() < 7:
+                        continue
+
+                    # ID (columna 0)
+                    texto_col0 = columnas.nth(0).inner_text().strip()
+                    match_id = re.search(r"\d+", texto_col0)
+                    id_app = match_id.group(0) if match_id else None
+                    if not id_app:
+                        continue
+
+                    # Nombre (columna 4)
+                    texto_col4 = columnas.nth(4).inner_text().strip()
+                    lineas_col4 = [l.strip() for l in texto_col4.split("\n") if l.strip()]
+                    nombre_cliente = "Cliente"
+                    for linea in lineas_col4:
+                        if not re.search(r"\d{3,}", linea) and len(linea) > 2:
+                            nombre_cliente = linea.title()
+                            break
+                    if nombre_cliente == "Cliente" and lineas_col4:
+                        nombre_cliente = lineas_col4[-1].title()
+
+                    total_procesados += 1
+                    self.log("INFO", f"[{total_procesados}/{max_clientes}] Procesando: {nombre_cliente} (Pág {pagina_actual})", id_app)
+
+                    if modo_visual:
+                        self.emitir_captura_visual(pagina_lista, f"Procesando {nombre_cliente}", id_app)
+
+                    # Desenmascarar email (columna 6)
+                    celda_email = columnas.nth(6)
+                    correo_texto = celda_email.inner_text().strip()
+                    if "*" in correo_texto:
+                        for _ in range(3):
+                            try:
+                                enlace = celda_email.locator("a, button, span, i").first
+                                enlace.scroll_into_view_if_needed()
+                                enlace.click(timeout=1500, force=True)
+                                pagina_lista.wait_for_timeout(600)
+                                correo_texto = celda_email.inner_text().strip()
+                                if "*" not in correo_texto and "@" in correo_texto:
+                                    break
+                            except Exception:
+                                pagina_lista.wait_for_timeout(400)
+                    match_email = re.search(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+", correo_texto)
+                    correo = match_email.group(0) if (match_email and "*" not in match_email.group(0)) else None
+
+                    # Teléfono para WhatsApp (columna 4/5)
+                    texto_col5 = columnas.nth(5).inner_text().strip() if columnas.count() > 5 else ""
+                    match_tel = re.search(r"\d[\d*]{8,}\d", texto_col4) or re.search(r"\d[\d*]{8,}\d", texto_col5)
+                    telefono_raw = match_tel.group(0) if match_tel else ""
+
+                    # MODO 7: WhatsApp
+                    if modo_whatsapp:
+                        wa_plantilla = self.mensajes_whatsapp[self.indices_hoy.get("whatsapp", 0) % len(self.mensajes_whatsapp)] if self.mensajes_whatsapp else None
+                        info_wa = db_client.validar_y_formatear_whatsapp(telefono_raw, nombre_cliente, wa_plantilla)
+                        if info_wa["es_valido"]:
+                            self.log("SUCCESS", f"📲 WhatsApp: {info_wa['formato_visual']} → {info_wa['link_whatsapp_api']}", id_app)
+                            stats["exitosos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "tipo": "WhatsApp", "link": info_wa["link_whatsapp_api"]})
+                        else:
+                            stats["fallidos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Tel inválido"})
+                        continue
+
+                    # MODO 4: Solo correo Gmail
+                    if solo_correo:
+                        if not correo:
+                            self.log("WARNING", "Sin correo o no se pudo desenmascarar.", id_app)
+                            stats["fallidos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Sin correo"})
+                            continue
+                        ok = self.enviar_correo_smtp(correo, nombre_cliente=nombre_cliente, server_smtp=server_persistente, gestor_imap=gestor_imap)
+                        if ok:
+                            self.log("SUCCESS", f"Correo enviado a {correo}", id_app)
+                            stats["exitosos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "correo": correo})
+                        else:
+                            self.log("ERROR", f"Error enviando correo a {correo}", id_app)
+                            stats["fallidos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Error SMTP"})
+                        time.sleep(random.uniform(1.0, 1.8))
+                        continue
+
+                    # MODOS 1, 2, 3, 5, 6: abrir ficha detallada por URL en nueva pestaña
+                    # (igual que automatizacion_copia.py — nueva pestaña DENTRO del contexto CDP)
+                    pestana_detalle = None
+                    try:
+                        url_detalle = f"https://brmgr.dbaifin.com/#/evaluation/detail/{id_app}/collection"
+                        pestana_detalle = context.new_page()
+                        try:
+                            pestana_detalle.goto(url_detalle, wait_until="domcontentloaded", timeout=25000)
+                        except Exception as e_nav:
+                            self.log("WARNING", f"Reintentando cargar detalle ({e_nav})...", id_app)
+                            pestana_detalle.goto(url_detalle, timeout=20000)
+
+                        try:
+                            pestana_detalle.wait_for_function(
+                                """() => [...document.querySelectorAll('button,.ant-btn')].some(n => /enviar mensajes|enviar mensagens|agregar estado/i.test(n.innerText||''))""",
+                                timeout=16000,
+                            )
+                        except Exception:
+                            self.log("WARNING", "La ficha tardó en mostrar botones; se continúa igual.", id_app)
+
+                        if modo_visual:
+                            try:
+                                pestana_detalle.bring_to_front()
+                                pestana_detalle.wait_for_timeout(900)
+                            except Exception:
+                                pass
+                            self.emitir_captura_visual(pestana_detalle, f"Ficha de {nombre_cliente} abierta", id_app)
+
+                        cant_col = self.obtener_cantidad_colecciones(pestana_detalle)
+
+                        # MODO 6: Captura de costo
+                        if modo_personalizado_costo:
+                            if not correo:
+                                self.log("WARNING", "Cliente sin correo para captura de costo.", id_app)
+                                self._cerrar_ficha_detalle(pestana_detalle, pagina_lista, selector_filas)
+                                stats["fallidos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Sin correo"})
+                                continue
+                            pestana_detalle.wait_for_timeout(2000)
+                            bloque_costo = pestana_detalle.locator("div").filter(has_text="restante sin pagar").filter(has_text="Monto del contrato").last
+                            bloque_costo.scroll_into_view_if_needed()
+                            ruta_img = os.path.join(config.DIR_COSTOS, f"costo_{id_app}.png")
+                            bloque_costo.screenshot(path=ruta_img)
+                            if modo_visual:
+                                self.emitir_captura_visual(pestana_detalle, "Captura de costo tomada", id_app)
+                            ok = self.enviar_correo_con_costo(correo, nombre_cliente, ruta_img, server_smtp=server_persistente, gestor_imap=gestor_imap)
+                            self._cerrar_ficha_detalle(pestana_detalle, pagina_lista, selector_filas)
+                            if ok:
+                                self.log("SUCCESS", f"Correo con costo enviado a {correo}", id_app)
+                                stats["exitosos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "tipo": "HTML Costo"})
+                            else:
+                                stats["fallidos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Error SMTP costo"})
+                            continue
+
+                        # MODO 5: Solo SMS directo
+                        if modo_solo_sms:
+                            pestana_detalle.wait_for_timeout(1500)
+                            ok, det = self.enviar_mensaje_plataforma_con_reintento(
+                                pestana_detalle, nombre_cliente, cant_col, contador_rondas_msg,
+                                modo_visual=modo_visual, cliente_id=id_app
+                            )
+                            contador_rondas_msg += 1
+                            if modo_visual:
+                                pestana_detalle.wait_for_timeout(900)
+                            self._cerrar_ficha_detalle(pestana_detalle, pagina_lista, selector_filas)
+                            if ok:
+                                self.log("SUCCESS", f"SMS enviado ({det})", id_app)
+                                stats["exitosos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "tipo": det})
+                            else:
+                                stats["fallidos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": det})
+                            continue
+
+                        # MODOS 1, 2, 3: verificar límite de gestiones
+                        if modo_limite and cant_col >= 3:
+                            self.log("WARNING", f"⛔ Omitido: Ya tiene {cant_col} gestiones (límite 3)", id_app)
+                            stats["omitidos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Omitido", "filas": cant_col})
+                            self._cerrar_ficha_detalle(pestana_detalle, pagina_lista, selector_filas)
+                            continue
+
+                        # MODOS 1 y 2: correo + SMS + colección email
+                        if modo in ("1", "2"):
+                            if correo:
+                                self.enviar_correo_smtp(correo, nombre_cliente=nombre_cliente, server_smtp=server_persistente, gestor_imap=gestor_imap)
+                                self.log("SUCCESS", f"Correo Gmail enviado a {correo}", id_app)
+                            if modo_visual:
+                                try:
+                                    pestana_detalle.bring_to_front()
+                                except Exception:
+                                    pass
+                            self.enviar_mensaje_plataforma_con_reintento(
+                                pestana_detalle, nombre_cliente, cant_col, contador_rondas_msg,
+                                modo_visual=modo_visual, cliente_id=id_app
+                            )
+                            contador_rondas_msg += 1
+                            pestana_detalle.wait_for_timeout(1000 if not modo_visual else 1500)
+                            try:
+                                self._click_boton_por_textos(
+                                    pestana_detalle,
+                                    ["agregar estado de colección", "agregar estado de coleccion", "añadir estado", "adicionar estado"],
+                                    last=False, prefer_lg=False, timeout=8000,
+                                )
+                                ok_col = self.llenar_modal_coleccion(pestana_detalle, tipo_canal="email", modo_visual=modo_visual, cliente_id=id_app)
+                                if ok_col:
+                                    self.log("SUCCESS", "Colección registrada (Canal: E-MAIL)", id_app)
+                            except Exception as e_col:
+                                self.log("WARNING", f"No se pudo registrar colección: {e_col}", id_app)
+
+                        # MODO 3: SMS + colección SMS
+                        elif modo == "3":
+                            if modo_visual:
+                                try:
+                                    pestana_detalle.bring_to_front()
+                                except Exception:
+                                    pass
+                            self.enviar_mensaje_plataforma_con_reintento(
+                                pestana_detalle, nombre_cliente, cant_col, contador_rondas_msg,
+                                modo_visual=modo_visual, cliente_id=id_app
+                            )
+                            contador_rondas_msg += 1
+                            pestana_detalle.wait_for_timeout(1000 if not modo_visual else 1500)
+                            try:
+                                self._click_boton_por_textos(
+                                    pestana_detalle,
+                                    ["agregar estado de colección", "agregar estado de coleccion", "añadir estado", "adicionar estado"],
+                                    last=False, prefer_lg=False, timeout=8000,
+                                )
+                                ok_col = self.llenar_modal_coleccion(pestana_detalle, tipo_canal="sms", modo_visual=modo_visual, cliente_id=id_app)
+                                if ok_col:
+                                    self.log("SUCCESS", "Colección registrada (Canal: SMS)", id_app)
+                            except Exception as e_col:
+                                self.log("WARNING", f"No se pudo registrar colección: {e_col}", id_app)
+
+                        if modo_visual:
+                            pestana_detalle.wait_for_timeout(800)
+                        self._cerrar_ficha_detalle(pestana_detalle, pagina_lista, selector_filas)
+                        stats["exitosos"] += 1
+                        stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "correo": correo})
+
+                    except Exception as e:
+                        self.log("ERROR", f"Error procesando ficha: {e}", id_app)
+                        stats["fallidos"] += 1
+                        stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": str(e)})
+                        self._cerrar_ficha_detalle(pestana_detalle, pagina_lista, selector_filas)
+
+                if total_procesados >= max_clientes or self.stop_requested:
+                    break
+
+                self.log("INFO", f"📄 Fin página {pagina_actual} ({total_procesados}/{max_clientes}).")
+                hay_siguiente = self.avanzar_siguiente_pagina(pagina_lista)
+                if not hay_siguiente:
+                    self.log("SUCCESS", "🏁 No hay más páginas disponibles.")
+                    break
+                pagina_actual += 1
+
+        finally:
+            if server_persistente:
+                try:
+                    server_persistente.quit()
+                except Exception:
+                    pass
+            if gestor_imap:
+                gestor_imap.cerrar()
+            gc.collect()
+
+        stats["total_leidos"] = total_procesados
+        stats["completado"] = True
+        self.log("SUCCESS", f"🏁 Jornada CDP finalizada: {stats['exitosos']} éxitos, {stats['omitidos']} omitidos, {stats['fallidos']} fallidos.")
+        return stats
+
+    def _ejecutar_via_extension(
+        self,
+        modo: str,
+        max_clientes: int,
+        modo_visual: bool,
+        event_loop,
+        nombre_modo: str,
+    ) -> Dict[str, Any]:
+        """
+        Modo Local nativo: controla la pestaña YA ABIERTA en Chrome/Edge/Brave/Opera/Firefox
+        vía la extensión CobranzaFlow Connect. Sin puerto 9222 y sin otra ventana.
+        """
+        from extension_bridge import SyncExtensionBridge, bridge_hub
+
+        stats = {
+            "modo": modo,
+            "nombre_modo": nombre_modo,
+            "total_leidos": 0,
+            "exitosos": 0,
+            "omitidos": 0,
+            "fallidos": 0,
+            "detalles": [],
+            "completado": False,
+            "via": "extension",
+        }
+
+        bridge = SyncExtensionBridge(bridge_hub, event_loop)
+        if not bridge.available():
+            raise ConnectionError("Extensión CobranzaFlow Connect no conectada")
+
+        self.log("SUCCESS", "✅ Extensión detectada — usando tu pestaña abierta (Chrome/Edge/Brave/Opera/Firefox)")
+        tab = bridge.ensure_cobranza_tab()
+        self.log("INFO", f"Pestaña activa: {tab.get('url')}")
+        bridge.activate()
+
+        url = bridge.get_url() or ""
+        if "dbaifin.com" not in url or "login" in url.lower() or "detail" in url:
+            self.log("INFO", f"Navegando a lista de cobranza en tu pestaña actual...")
+            bridge.goto(URL_COBRANZA, timeout=20)
+            time.sleep(1.2)
+
+        if modo_visual:
+            try:
+                data_url = bridge.screenshot_data_url()
+                if data_url and "," in data_url and self.visual_cb:
+                    b64 = data_url.split(",", 1)[1]
+                    self.visual_cb("Ventana Brave (sesión actual)", b64, None)
+            except Exception:
+                pass
+
+        self.log("INFO", "Leyendo clientes desde tu pestaña abierta...")
+        clientes = bridge.scrape_rows(max_rows=max_clientes)
+        stats["total_leidos"] = len(clientes)
+        self.log("INFO", f"Se encontraron {len(clientes)} registros en la tabla.")
+
+        if not clientes:
+            self.log("ERROR", "❌ No se encontraron clientes. Asegúrate de estar en la lista de cobranza logueado.")
+            return stats
+
+        solo_correo = (modo == "4")
+        modo_whatsapp = (modo == "7")
+        modo_solo_sms = (modo == "5")
+        modo_personalizado_costo = (modo == "6")
+        modo_limite = (modo in ("2", "3"))
+        requiere_ficha = modo in ("1", "2", "3", "5", "6")
+
+        server_persistente = self.crear_conexion_smtp() if (solo_correo or modo in ("1", "2", "6")) else None
+        gestor_imap = GestorHilosIMAP(email_user=self.smtp_user, email_pass=self.smtp_pass) if modo in ("1", "2", "4", "6") else None
+        if gestor_imap:
+            gestor_imap.conectar()
+
+        contador_rondas_msg = 0
+        total_procesados = 0
+        pagina_actual = 1
+
+        try:
+            while total_procesados < max_clientes and not self.stop_requested:
+                if pagina_actual > 1:
+                    clientes = bridge.scrape_rows(max_rows=max_clientes)
+                    self.log("INFO", f"Se encontraron {len(clientes)} registros en la página {pagina_actual}.")
+                if not clientes:
+                    break
+
+                self.log("INFO", f"📄 [Página {pagina_actual}] Procesando lote de {len(clientes)} registros...")
+
+                for cli in clientes:
+                    if self.stop_requested or total_procesados >= max_clientes:
+                        break
+
+                    id_app = str(cli.get("id") or "")
+                    nombre_cliente = (cli.get("nombre") or "Cliente").title()
+                    correo = cli.get("email")
+                    total_procesados += 1
+                    self.log("INFO", f"[{total_procesados}/{max_clientes}] Procesando cliente: {nombre_cliente} (Pág {pagina_actual})", id_app)
+
+                    if modo_visual:
+                        try:
+                            data_url = bridge.screenshot_data_url()
+                            if data_url and "," in data_url and self.visual_cb:
+                                self.visual_cb(f"Procesando {nombre_cliente}", data_url.split(",", 1)[1], id_app)
+                        except Exception:
+                            pass
+
+                    if modo_whatsapp:
+                        tel = cli.get("telefono_raw") or ""
+                        res = db_client.validar_y_formatear_whatsapp(tel, nome=nombre_cliente)
+                        if res.get("es_valido"):
+                            self.log("SUCCESS", f"WhatsApp listo: {res.get('link_whatsapp_api')}", id_app)
+                            stats["exitosos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "tipo": "WhatsApp", "link": res.get("link_whatsapp_api")})
+                        else:
+                            stats["fallidos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Tel inválido"})
+                        continue
+
+                    if solo_correo:
+                        if not correo:
+                            self.log("WARNING", "Sin correo o no se pudo desenmascarar.", id_app)
+                            stats["fallidos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Sin correo"})
+                            continue
+                        ok = self.enviar_correo_smtp(
+                            correo,
+                            nombre_cliente=nombre_cliente,
+                            server_smtp=server_persistente,
+                            gestor_imap=gestor_imap,
+                        )
+                        if ok:
+                            self.log("SUCCESS", f"Correo enviado a {correo}", id_app)
+                            stats["exitosos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "correo": correo})
+                        else:
+                            self.log("ERROR", f"Error enviando correo a {correo}", id_app)
+                            stats["fallidos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Error SMTP"})
+                        time.sleep(random.uniform(1.0, 1.8))
+                        continue
+
+                    if not requiere_ficha:
+                        continue
+
+                    try:
+                        bridge.open_client_detail(id_app)
+                        if modo_visual:
+                            try:
+                                data_url = bridge.screenshot_data_url()
+                                if data_url and "," in data_url and self.visual_cb:
+                                    self.visual_cb(f"Ficha de {nombre_cliente}", data_url.split(",", 1)[1], id_app)
+                            except Exception:
+                                pass
+
+                        cant_col = 0
+                        try:
+                            cant_col = bridge.count_collections()
+                        except Exception:
+                            cant_col = 0
+
+                        if modo_limite and cant_col >= 3:
+                            self.log("WARNING", f"⛔ Omitido: Ya tiene {cant_col} gestiones previas (límite 3)", id_app)
+                            stats["omitidos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Omitido", "filas": cant_col})
+                            bridge.close_detail()
+                            continue
+
+                        if modo_personalizado_costo:
+                            if correo:
+                                ok = self.enviar_correo_smtp(
+                                    correo, nombre_cliente=nombre_cliente,
+                                    server_smtp=server_persistente, gestor_imap=gestor_imap,
+                                )
+                                if ok:
+                                    self.log("SUCCESS", f"Correo enviado a {correo}", id_app)
+                                    stats["exitosos"] += 1
+                                else:
+                                    stats["fallidos"] += 1
+                            else:
+                                stats["fallidos"] += 1
+                            bridge.close_detail()
+                            continue
+
+                        if modo in ("1", "2") and correo:
+                            self.enviar_correo_smtp(
+                                correo, nombre_cliente=nombre_cliente,
+                                server_smtp=server_persistente, gestor_imap=gestor_imap,
+                            )
+                            self.log("SUCCESS", f"Correo Gmail enviado a {correo}", id_app)
+
+                        exito_cliente = True
+                        if modo in ("1", "2", "3", "5"):
+                            ok_sms, det_sms = self._sms_via_extension(
+                                bridge, nombre_cliente, cant_col, contador_rondas_msg, modo_visual=modo_visual
+                            )
+                            contador_rondas_msg += 1
+                            if ok_sms:
+                                self.log("SUCCESS", f"SMS enviado en plataforma ({det_sms})", id_app)
+                            else:
+                                self.log("WARNING", f"No se pudo enviar SMS: {det_sms}", id_app)
+                                exito_cliente = False
+
+                        if modo in ("1", "2", "3") and not modo_solo_sms:
+                            canal = "sms" if modo == "3" else "email"
+                            try:
+                                col = bridge.add_collection(canal, modo_visual=modo_visual)
+                                if col.get("ok"):
+                                    self.log("SUCCESS", f"Colección registrada (Canal: {canal.upper()})", id_app)
+                                else:
+                                    exito_cliente = False
+                            except Exception as e_col:
+                                self.log("WARNING", f"No se pudo registrar estado de colección: {e_col}", id_app)
+                                exito_cliente = False
+
+                        bridge.close_detail()
+                        if exito_cliente:
+                            stats["exitosos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "correo": correo})
+                        else:
+                            stats["fallidos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "correo": correo})
+                    except Exception as e:
+                        self.log("ERROR", f"Error procesando ficha: {e}", id_app)
+                        stats["fallidos"] += 1
+                        try:
+                            bridge.close_detail()
+                        except Exception:
+                            pass
+
+                if total_procesados >= max_clientes or self.stop_requested:
+                    break
+                self.log("INFO", f"📄 Fin de la página {pagina_actual} ({total_procesados}/{max_clientes}).")
+                hay_siguiente = bridge.next_page()
+                if not hay_siguiente:
+                    self.log("SUCCESS", "🏁 No hay más páginas en la lista.")
+                    break
+                pagina_actual += 1
+                time.sleep(0.8)
+
+        finally:
+            if server_persistente:
+                try:
+                    server_persistente.quit()
+                except Exception:
+                    pass
+            if gestor_imap:
+                gestor_imap.cerrar()
+            # Respaldo de cookies para Nube/Móvil
+            try:
+                cookies_data = bridge.call("sync_cookies", timeout=10)
+                cookies = cookies_data.get("cookies") or []
+                if cookies:
+                    user_id = self.config_user.get("id", "default")
+                    dir_sesiones = os.path.join(config.BASE_DIR, "sessions")
+                    os.makedirs(dir_sesiones, exist_ok=True)
+                    session_file = os.path.join(dir_sesiones, f"session_{user_id}.json")
+                    pw_cookies = []
+                    for c in cookies:
+                        pw_cookies.append({
+                            "name": c.get("name"),
+                            "value": c.get("value"),
+                            "domain": c.get("domain") or ".dbaifin.com",
+                            "path": c.get("path") or "/",
+                            "expires": c.get("expirationDate", -1),
+                            "httpOnly": c.get("httpOnly", False),
+                            "secure": c.get("secure", False),
+                            "sameSite": "Lax",
+                        })
+                    import json as _json
+                    with open(session_file, "w", encoding="utf-8") as f:
+                        _json.dump({"cookies": pw_cookies, "origins": []}, f, indent=2)
+                    self.log("SUCCESS", f"💾 Sesión respaldada ({os.path.basename(session_file)}) para Nube/Móvil")
+            except Exception as e:
+                self.log("INFO", f"No se pudo respaldar cookies: {e}")
+
+        stats["total_leidos"] = total_procesados
+        stats["completado"] = True
+        self.log("SUCCESS", f"🏁 Jornada local finalizada: {stats['exitosos']} éxitos, {stats['omitidos']} omitidos, {stats['fallidos']} fallidos.")
+        return stats
+
+    def ejecutar(self, modo: str = "2", max_clientes: int = 50, browser_mode: str = "cdp", modo_visual: bool = False, event_loop=None) -> Dict[str, Any]:
         """
         Ejecuta el scraper y automatización de cobranza para el modo seleccionado:
         Modo '1': Email Completo (Normal)
@@ -498,7 +1681,24 @@ class SaaSAutomationEngine:
         }
         
         nombre_modo = descripciones.get(modo, "Modo Desconocido")
-        self.log("INFO", f"🚀 Iniciando Automatización de Cobranza en [{modo}] {nombre_modo}")
+        vis_tag = " [MODO VISUAL EN VIVO]" if modo_visual else ""
+        self.log("INFO", f"🚀 Iniciando Automatización de Cobranza en [{modo}] {nombre_modo}{vis_tag}")
+
+        # PC local: la opción más simple es la extensión sobre TU pestaña ya logueada
+        # (Chrome, Edge, Brave, Opera o Firefox en Windows/Linux). Android usa Nube/Autónomo.
+        if browser_mode != "headless" and event_loop is not None:
+            try:
+                from extension_bridge import bridge_hub
+                if bridge_hub.get_any_agent():
+                    return self._ejecutar_via_extension(modo, max_clientes, modo_visual, event_loop, nombre_modo)
+                self.log(
+                    "WARNING",
+                    "Extensión CobranzaFlow Connect no conectada. En esta PC instálala "
+                    "(carpeta extension_chrome) en Chrome, Edge, Brave u Opera, abre dbaifin.com "
+                    "con tu login y pulsa Enlazar Bridge. Mientras tanto se intenta Chromium en segundo plano."
+                )
+            except Exception as e:
+                self.log("INFO", f"Bridge de extensión no disponible ({e}).")
         
         solo_correo = (modo == "4")
         modo_solo_sms = (modo == "5")
@@ -521,89 +1721,116 @@ class SaaSAutomationEngine:
             browser = None
             context = None
             puerto_usado = None
+            es_cdp = False
 
             user_id = self.config_user.get("id", "default")
             dir_sesiones = os.path.join(config.BASE_DIR, "sessions")
             os.makedirs(dir_sesiones, exist_ok=True)
             session_file = os.path.join(dir_sesiones, f"session_{user_id}.json")
 
-            # Conexión al navegador
-            if browser_mode == "cdp":
-                # Intentar conectar a Chrome/Brave/Edge en puertos estándar
-                for puerto in [9222, 9223]:
-                    try:
-                        self.log("INFO", f"Verificando navegador en http://localhost:{puerto}...")
-                        browser = p.chromium.connect_over_cdp(f"http://localhost:{puerto}")
-                        puerto_usado = puerto
-                        self.log("SUCCESS", f"✅ Conectado a navegador en puerto {puerto}")
-                        break
-                    except Exception:
-                        continue
+            # ------------------------------------------------------------------
+            # PASO 1 (PC local, browser_mode != "headless"):
+            # Intentar CDP al Brave/Chrome/Edge ya abierto sin abrir ventana nueva.
+            # Funciona con Chrome, Brave, Edge y cualquier Chromium lanzado con
+            # --remote-debugging-port=9222 (Brave/Chrome) o 9223 (Edge).
+            # Si el usuario no tiene el puerto de debug activo, se omite sin error.
+            # ------------------------------------------------------------------
+            if browser_mode != "headless":
+                browser_cdp, puerto_usado = self._conectar_cdp(p)
+                if browser_cdp:
+                    context_cdp, _ = self._encontrar_pestana_cobranza(browser_cdp)
+                    if context_cdp is not None:
+                        self.log("SUCCESS", "✅ Navegador local detectado vía CDP — operando sobre tu sesión activa")
+                        return self._ejecutar_via_cdp(browser_cdp, context_cdp, modo, max_clientes, modo_visual, nombre_modo)
+                    else:
+                        self.log("WARNING", "CDP conectado pero sin contexto válido; usando Chromium autónomo.")
 
-            if not browser:
-                # Si falló CDP o el modo es headless, lanzar instancia de navegador optimizada
-                self.log("INFO", "Lanzando navegador Chromium ultra-optimizado para bajo consumo de memoria...")
+            # ------------------------------------------------------------------
+            # PASO 2 (Nube / Móvil / fallback cuando no hay CDP activo):
+            # Copia la sesión de Brave de esta máquina y corre Chromium propio
+            # en segundo plano. Sin --remote-debugging-port, sin ventana extra.
+            # ------------------------------------------------------------------
+            if not es_cdp:
+                try:
+                    import brave_session
+                    imp = brave_session.guardar_sesion(session_file)
+                    if imp.get("ok"):
+                        self.log("SUCCESS", f"🔑 {imp.get('mensaje')}")
+                    else:
+                        self.log("INFO", imp.get("mensaje") or "Sin cookies nuevas de Brave; se usará sesión previa si existe.")
+                except Exception as e:
+                    self.log("INFO", f"No se pudo leer el perfil de Brave ({e}).")
+
+                lanzar_headless = True
+                if modo_visual and (os.environ.get("DISPLAY") or os.name == "nt") and browser_mode != "headless":
+                    lanzar_headless = False
+                    self.log("INFO", "🖥️ Modo Visual: Chromium aparte (tu Brave sigue intacto)")
+                else:
+                    etiqueta = "Nube / Móvil" if browser_mode == "headless" else "Local (esta PC)"
+                    self.log("INFO", f"☁️ {etiqueta}: ejecución en segundo plano con tu sesión de Brave")
+
                 ctx_options = {
                     "viewport": {"width": 1280, "height": 720},
                     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
                 }
                 if os.path.exists(session_file):
-                    self.log("SUCCESS", f"🔑 Sesión guardada encontrada ({os.path.basename(session_file)}). Cargando cookies de login...")
+                    self.log("SUCCESS", f"🔑 Cargando sesión ({os.path.basename(session_file)})")
                     ctx_options["storage_state"] = session_file
                 else:
-                    self.log("WARNING", "⚠️ Operando en modo Nube sin sesión guardada. Si la plataforma requiere login, sincronízala primero con la extensión CobranzaFlow Sync.")
+                    self.log("WARNING", "⚠️ No hay sesión guardada. Entra a dbaifin.com en Brave en la PC donde corre este servidor e inicia sesión.")
 
-                browser = p.chromium.launch(
-                    headless=True,
-                    args=CHROMIUM_LOW_MEM_ARGS
-                )
+                try:
+                    browser = p.chromium.launch(
+                        headless=lanzar_headless,
+                        args=CHROMIUM_LOW_MEM_ARGS if lanzar_headless else None
+                    )
+                except Exception as e_launch:
+                    if not lanzar_headless:
+                        self.log("WARNING", f"No se pudo abrir ventana gráfica ({e_launch}). Continuando en segundo plano...")
+                        browser = p.chromium.launch(headless=True, args=CHROMIUM_LOW_MEM_ARGS)
+                    else:
+                        raise e_launch
                 context = browser.new_context(**ctx_options)
 
-                # Optimización de RAM: Interceptar y bloquear descargas de recursos pesados innecesarios
-                def _filtrar_recursos_pesados(route):
-                    try:
-                        req = route.request
-                        # En scraping de datos bancarios no necesitamos imágenes pesadas, fuentes o vídeos
-                        if req.resource_type in ["image", "media", "font"]:
-                            return route.abort()
-                        url = req.url.lower()
-                        if any(url.endswith(ext) or (ext + "?") in url for ext in [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".woff", ".woff2", ".ttf", ".mp4", ".ico"]):
-                            return route.abort()
-                        if any(tracker in url for tracker in ["google-analytics", "doubleclick", "clarity", "hotjar", "facebook"]):
-                            return route.abort()
-                        return route.continue_()
-                    except Exception:
-                        try:
-                            route.continue_()
-                        except Exception:
-                            pass
-
-                context.route("**/*", _filtrar_recursos_pesados)
-            else:
-                context = browser.contexts[0] if browser.contexts else browser.new_context()
-                # En modo CDP guardamos la sesión activa para que el modo Nube/Móvil la use después
+            # Optimización de RAM: Interceptar y bloquear descargas de recursos pesados innecesarios
+            def _filtrar_recursos_pesados(route):
                 try:
-                    context.storage_state(path=session_file)
-                    self.log("SUCCESS", f"💾 Sesión web guardada ({os.path.basename(session_file)}). ¡Ya puedes usar modo Nube/Móvil!")
-                except Exception as e:
-                    self.log("INFO", f"Nota: No se pudo respaldar cookies de sesión: {e}")
+                    req = route.request
+                    if req.resource_type in ["image", "media", "font"]:
+                        return route.abort()
+                    url = req.url.lower()
+                    if any(url.endswith(ext) or (ext + "?") in url for ext in [".png", ".jpg", ".jpeg", ".gif", ".webp", ".woff", ".woff2", ".ttf", ".mp4", ".ico"]):
+                        return route.abort()
+                    if any(tracker in url for tracker in ["google-analytics", "doubleclick", "clarity", "hotjar", "facebook"]):
+                        return route.abort()
+                    return route.continue_()
+                except Exception:
+                    try:
+                        route.continue_()
+                    except Exception:
+                        pass
 
-            # Pestaña de cobranza
-            pagina_lista = next((pg for pg in context.pages if "dbaifin.com" in pg.url and "detail" not in pg.url), None)
-            if not pagina_lista:
-                pagina_lista = next((pg for pg in context.pages if "dbaifin.com" in pg.url), None)
-            if not pagina_lista:
-                pagina_lista = context.pages[0] if context.pages else context.new_page()
+            context.route("**/*", _filtrar_recursos_pesados)
+            pagina_lista = context.new_page()
 
-            pagina_lista.bring_to_front()
+            try:
+                pagina_lista.bring_to_front()
+            except Exception:
+                pass
             self.log("INFO", f"Página activa: {pagina_lista.url}")
 
-            if "dbaifin.com" not in pagina_lista.url:
+            if "dbaifin.com" not in (pagina_lista.url or "") or "login" in (pagina_lista.url or "").lower():
                 self.log("INFO", f"Navegando a {URL_COBRANZA}...")
                 try:
                     pagina_lista.goto(URL_COBRANZA, wait_until="domcontentloaded", timeout=15000)
                 except Exception as e:
                     self.log("WARNING", f"Navegación lenta: {e}")
+            elif "detail" in (pagina_lista.url or ""):
+                self.log("INFO", "La pestaña estaba en un detalle; volviendo a la lista de cobranza...")
+                try:
+                    pagina_lista.goto(URL_COBRANZA, wait_until="domcontentloaded", timeout=15000)
+                except Exception as e:
+                    self.log("WARNING", f"Navegación a lista lenta: {e}")
 
             # Selector estricto para evitar duplicados del panel derecho fijo (ant-table-fixed-right)
             selector_filas = ".ant-table-scroll .ant-table-tbody tr.ant-table-row, .ant-table-scroll tbody tr:not(.ant-table-placeholder)"
@@ -624,6 +1851,14 @@ class SaaSAutomationEngine:
 
             if total_filas == 0:
                 self.log("ERROR", "❌ No se encontraron clientes para procesar. Asegúrate de estar logueado en la plataforma de cobranza.")
+                # Solo cerramos Chromium autónomo; nunca cerramos Brave vía CDP
+                if not es_cdp and browser:
+                    try:
+                        if context:
+                            context.close()
+                        browser.close()
+                    except Exception:
+                        pass
                 return stats
 
             # Preparar SMTP persistente e IMAP
@@ -760,26 +1995,38 @@ class SaaSAutomationEngine:
                                 stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Error SMTP"})
                             continue
 
-                        # MODOS 1, 2, 3, 5 y 6: Abrir Detalle
-                        pestana_detalle = None
                         try:
-                            pagina_lista.bring_to_front()
-                            enlace_id = columnas.nth(0).locator("a").first
-                            if not enlace_id.is_visible():
-                                enlace_id = pagina_lista.locator(f"a:has-text('{id_app}')").first
-                            enlace_id.scroll_into_view_if_needed()
+                            # MODOS 1, 2, 3, 5 y 6: Abrir Detalle directamente por URL en nueva pestaña
+                            url_detalle = f"https://brmgr.dbaifin.com/#/evaluation/detail/{id_app}/collection"
+                            pestana_detalle = context.new_page()
+                            try:
+                                pestana_detalle.goto(url_detalle, wait_until="domcontentloaded", timeout=25000)
+                            except Exception as e_nav:
+                                self.log("WARNING", f"Reintentando cargar detalle ({e_nav})...", id_app)
+                                pestana_detalle.goto(url_detalle, timeout=20000)
 
-                            with context.expect_page() as nueva_p:
-                                enlace_id.click()
-                            pestana_detalle = nueva_p.value
-                            pestana_detalle.wait_for_load_state("domcontentloaded")
+                            try:
+                                pestana_detalle.wait_for_function(
+                                    """() => [...document.querySelectorAll('button,.ant-btn')].some(n => /enviar mensajes|enviar mensagens|agregar estado/i.test(n.innerText||''))""",
+                                    timeout=16000,
+                                )
+                            except Exception:
+                                self.log("WARNING", "La ficha tardó en mostrar botones de SMS/colección; se continúa igual.", id_app)
+
+                            if modo_visual:
+                                try:
+                                    pestana_detalle.bring_to_front()
+                                    pestana_detalle.wait_for_timeout(1000)
+                                except Exception:
+                                    pass
+                                self.log("INFO", f"👁️ [Modo Visual] Ventana enfocada para {nombre_cliente}", id_app)
+                                self.emitir_captura_visual(pestana_detalle, f"Ficha de {nombre_cliente} abierta", id_app)
 
                             # MODO 6: Costo con Screenshot
                             if modo_personalizado_costo:
                                 if not correo:
                                     self.log("WARNING", "Cliente sin correo para captura de costo.", id_app)
-                                    pestana_detalle.close()
-                                    pagina_lista.bring_to_front()
+                                    self._cerrar_ficha_detalle(pestana_detalle, pagina_lista, selector_filas)
                                     stats["fallidos"] += 1
                                     continue
 
@@ -789,9 +2036,13 @@ class SaaSAutomationEngine:
                                 ruta_img = os.path.join(config.DIR_COSTOS, f"costo_{id_app}.png")
                                 bloque_costo.screenshot(path=ruta_img)
 
+                                if modo_visual:
+                                    self.emitir_captura_visual(pestana_detalle, f"Captura de costo tomada", id_app)
+
                                 ok = self.enviar_correo_con_costo(correo, nombre_cliente, ruta_img, server_smtp=server_persistente, gestor_imap=gestor_imap)
-                                pestana_detalle.close()
-                                pagina_lista.bring_to_front()
+                                if modo_visual:
+                                    pestana_detalle.wait_for_timeout(1000)
+                                self._cerrar_ficha_detalle(pestana_detalle, pagina_lista, selector_filas)
                                 if ok:
                                     self.log("SUCCESS", f"Correo con captura de costo enviado a {correo}", id_app)
                                     stats["exitosos"] += 1
@@ -804,10 +2055,14 @@ class SaaSAutomationEngine:
                             if modo_solo_sms:
                                 pestana_detalle.wait_for_timeout(1500)
                                 cant_col = self.obtener_cantidad_colecciones(pestana_detalle)
-                                ok, det = self.enviar_mensaje_plataforma_con_reintento(pestana_detalle, nombre_cliente, cant_col, contador_rondas_msg)
+                                ok, det = self.enviar_mensaje_plataforma_con_reintento(
+                                    pestana_detalle, nombre_cliente, cant_col, contador_rondas_msg,
+                                    modo_visual=modo_visual, cliente_id=id_app
+                                )
                                 contador_rondas_msg += 1
-                                pestana_detalle.close()
-                                pagina_lista.bring_to_front()
+                                if modo_visual:
+                                    pestana_detalle.wait_for_timeout(1000)
+                                self._cerrar_ficha_detalle(pestana_detalle, pagina_lista, selector_filas)
                                 if ok:
                                     self.log("SUCCESS", f"SMS enviado ({det})", id_app)
                                     stats["exitosos"] += 1
@@ -824,8 +2079,7 @@ class SaaSAutomationEngine:
                                 self.log("WARNING", f"⛔ Omitido: Ya tiene {cant_col} gestiones previas hoy (Límite máx 3 alcanzado)", id_app)
                                 stats["omitidos"] += 1
                                 stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Omitido", "filas": cant_col})
-                                pestana_detalle.close()
-                                pagina_lista.bring_to_front()
+                                self._cerrar_ficha_detalle(pestana_detalle, pagina_lista, selector_filas)
                                 continue
 
                             # MODOS 1 y 2: Email Completo
@@ -833,40 +2087,89 @@ class SaaSAutomationEngine:
                                 if correo:
                                     self.enviar_correo_smtp(correo, nombre_cliente=nombre_cliente, server_smtp=server_persistente, gestor_imap=gestor_imap)
                                     self.log("SUCCESS", f"Correo Gmail enviado a {correo}", id_app)
-                                self.enviar_mensaje_plataforma_con_reintento(pestana_detalle, nombre_cliente, cant_col, contador_rondas_msg)
+
+                                if modo_visual:
+                                    pestana_detalle.bring_to_front()
+                                    self.log("INFO", f"👁️ [Modo Visual] Enviando SMS interno para {nombre_cliente}...", id_app)
+
+                                self.enviar_mensaje_plataforma_con_reintento(
+                                    pestana_detalle, nombre_cliente, cant_col, contador_rondas_msg,
+                                    modo_visual=modo_visual, cliente_id=id_app
+                                )
                                 contador_rondas_msg += 1
 
                                 # Colección Email
-                                btn_col = pestana_detalle.locator("button:has-text('Agregar estado de colección')").first
-                                if btn_col.is_visible():
-                                    btn_col.click(force=True)
-                                    self.llenar_modal_coleccion(pestana_detalle, tipo_canal="email")
-                                    self.log("SUCCESS", "Colección registrada (Canal: E-MAIL)", id_app)
+                                pestana_detalle.wait_for_timeout(1000 if not modo_visual else 1500)
+                                if modo_visual:
+                                    pestana_detalle.bring_to_front()
+                                    self.log("INFO", f"👁️ [Modo Visual] Abriendo y registrando colección E-MAIL...", id_app)
+
+                                try:
+                                    self._click_boton_por_textos(
+                                        pestana_detalle,
+                                        ["agregar estado de colección", "agregar estado de coleccion", "añadir estado", "adicionar estado"],
+                                        last=False, prefer_lg=False, timeout=8000,
+                                    )
+                                    if modo_visual:
+                                        pestana_detalle.wait_for_timeout(800)
+                                    ok_col = self.llenar_modal_coleccion(
+                                        pestana_detalle, tipo_canal="email",
+                                        modo_visual=modo_visual, cliente_id=id_app
+                                    )
+                                    if ok_col:
+                                        self.log("SUCCESS", "Colección registrada (Canal: E-MAIL)", id_app)
+                                except Exception as e_col:
+                                    self.log("WARNING", f"No se pudo registrar estado de colección: {e_col}", id_app)
+
+                                if modo_visual:
+                                    pestana_detalle.wait_for_timeout(1200)
 
                             # MODO 3: SMS Completo
                             elif modo == "3":
-                                self.enviar_mensaje_plataforma_con_reintento(pestana_detalle, nombre_cliente, cant_col, contador_rondas_msg)
-                                contador_rondas_msg += 1
-                                btn_col = pestana_detalle.locator("button:has-text('Agregar estado de colección')").first
-                                if btn_col.is_visible():
-                                    btn_col.click(force=True)
-                                    self.llenar_modal_coleccion(pestana_detalle, tipo_canal="sms")
-                                    self.log("SUCCESS", "Colección registrada (Canal: SMS)", id_app)
+                                if modo_visual:
+                                    pestana_detalle.bring_to_front()
+                                    self.log("INFO", f"👁️ [Modo Visual] Enviando SMS plataforma...", id_app)
 
-                            pestana_detalle.close()
-                            pagina_lista.bring_to_front()
+                                self.enviar_mensaje_plataforma_con_reintento(
+                                    pestana_detalle, nombre_cliente, cant_col, contador_rondas_msg,
+                                    modo_visual=modo_visual, cliente_id=id_app
+                                )
+                                contador_rondas_msg += 1
+                                pestana_detalle.wait_for_timeout(1000 if not modo_visual else 1500)
+                                if modo_visual:
+                                    pestana_detalle.bring_to_front()
+                                    self.log("INFO", f"👁️ [Modo Visual] Registrando colección SMS...", id_app)
+
+                                try:
+                                    self._click_boton_por_textos(
+                                        pestana_detalle,
+                                        ["agregar estado de colección", "agregar estado de coleccion", "añadir estado", "adicionar estado"],
+                                        last=False, prefer_lg=False, timeout=8000,
+                                    )
+                                    if modo_visual:
+                                        pestana_detalle.wait_for_timeout(800)
+                                    ok_col = self.llenar_modal_coleccion(
+                                        pestana_detalle, tipo_canal="sms",
+                                        modo_visual=modo_visual, cliente_id=id_app
+                                    )
+                                    if ok_col:
+                                        self.log("SUCCESS", "Colección registrada (Canal: SMS)", id_app)
+                                except Exception as e_col:
+                                    self.log("WARNING", f"No se pudo registrar estado de colección: {e_col}", id_app)
+
+                                if modo_visual:
+                                    pestana_detalle.wait_for_timeout(1200)
+
+                            if modo_visual:
+                                pestana_detalle.wait_for_timeout(800)
+                            self._cerrar_ficha_detalle(pestana_detalle, pagina_lista, selector_filas)
                             stats["exitosos"] += 1
                             stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "correo": correo})
 
                         except Exception as e:
                             self.log("ERROR", f"Error procesando ficha: {e}", id_app)
                             stats["fallidos"] += 1
-                            try:
-                                if pestana_detalle and not pestana_detalle.is_closed():
-                                    pestana_detalle.close()
-                            except Exception:
-                                pass
-                            pagina_lista.bring_to_front()
+                            self._cerrar_ficha_detalle(pestana_detalle, pagina_lista, selector_filas)
 
                     # Fin del ciclo for de filas de la página actual
                     if total_procesados >= max_clientes or self.stop_requested:

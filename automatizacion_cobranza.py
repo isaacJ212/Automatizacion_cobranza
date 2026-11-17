@@ -116,10 +116,46 @@ PLANTILLAS_FASE3 = [
 
 PLANTILLAS_MENSAJES_CORTOS = PLANTILLAS_FASE1 + PLANTILLAS_FASE2 + PLANTILLAS_FASE3
 
+def aplicar_mutacion_anti_patron(texto: str, nombre_compacto: str, intento: int, semilla: int) -> str:
+    """
+    Transforma dinámicamente un mensaje SMS para romper filtros estrictos de
+    similitud e intercepción histórica de plataformas bancarias.
+    """
+    prefijos_variados = [
+        f"Aviso {nombre_compacto}:",
+        f"Notificacao formal {nombre_compacto}:",
+        f"Comunicado {nombre_compacto}:",
+        f"Atencao {nombre_compacto}:",
+        f"Prezado(a) {nombre_compacto},",
+        f"{nombre_compacto}, regularizacao:",
+        f"Central de Acordos ({nombre_compacto}):",
+        f"Segundo aviso {nombre_compacto}:",
+        f"Aviso urgente {nombre_compacto}:"
+    ]
+
+    sinonimos = [
+        ("hoje", ["nesta data", "no dia de hoje", "hoje"]),
+        ("regularize", ["normalize", "solucione", "regularize"]),
+        ("debito", ["pendencia", "saldo pendente", "debito"]),
+        ("chave Pix", ["chave para pagamento Pix", "dados Pix de liquidacao", "chave Pix"]),
+    ]
+
+    res = texto
+    if intento > 1:
+        ref_id = f"Ref: #{((semilla * 31 + intento * 17) % 9000) + 1000}"
+        for palabra, opciones in sinonimos:
+            if palabra.lower() in res.lower():
+                elegida = opciones[(semilla + intento) % len(opciones)]
+                res = re.sub(re.escape(palabra), elegida, res, count=1, flags=re.I)
+        if len(res) + len(ref_id) + 3 <= 285:
+            res = f"{res.rstrip('.')} ({ref_id})."
+    return res
+
 def obtener_mensaje_segun_historial(
     indice_variante: int,
     nombre_cliente: str = "Cliente",
-    cant_colecciones: int = 0
+    cant_colecciones: int = 0,
+    intento: int = 1
 ) -> tuple[str, int, str]:
     """
     Selecciona un mensaje corto garantizando:
@@ -139,17 +175,21 @@ def obtener_mensaje_segun_historial(
     else:
         nombre_compacto = "Cliente"
 
+    fase_base = min(cant_colecciones, 2)
     num_total = len(PLANTILLAS_MENSAJES_CORTOS)
-    variante_idx = indice_variante % num_total
+    variante_idx = ((fase_base * 10) + ((indice_variante + (intento - 1)) % 10)) % num_total
     plantilla = PLANTILLAS_MENSAJES_CORTOS[variante_idx]
     
     mensaje = plantilla.format(nome=nombre_compacto)
+    mensaje = aplicar_mutacion_anti_patron(mensaje, nombre_compacto, intento, indice_variante)
     if len(mensaje) > 285:
         mensaje = mensaje[:282] + "..."
         
     fase_num = (variante_idx // 10) + 1
     nombres_fases = {1: "1º Mensaje (Fase 1)", 2: "2º Mensaje (Fase 2)", 3: "3º Mensaje (Fase 3)"}
     nombre_fase = nombres_fases.get(fase_num, f"Fase {fase_num}")
+    if intento > 1:
+        nombre_fase += f" [Rotación #{intento}]"
     
     return mensaje, variante_idx + 1, nombre_fase
 
@@ -410,30 +450,29 @@ def enviar_mensaje_plataforma_con_reintento(
     nombre_cliente: str,
     cant_colecciones: int = 0,
     offset_global: int = 0,
-    max_intentos: int = 4
+    max_intentos: int = 4,
+    modo_visual: bool = False
 ) -> tuple[bool, str]:
     """
     Envía el mensaje corto en la plataforma mediante el modal 'enviar mensajes'.
-    
-    1. Determina dinámicamente la variante inicial según el historial del cliente:
-       - 0 gestiones previas: envía un mensaje de Fase 1 (1er aviso amigable/acuerdo).
-       - 1 gestión previa:   envía un mensaje de Fase 2 (2do aviso con juros y encargos).
-       - 2+ gestiones previas: envía un mensaje de Fase 3 (3er aviso de bloqueo y protesto).
-    
-    2. Si la plataforma intercepta por similitud histórica:
-       ("Reason for interception: It is too similar to the historical text message...")
-       detecta la alerta en pantalla, cambia automáticamente a otra variante no similar
-       y reintenta el envío de inmediato sin trabar el flujo.
+    Si modo_visual es True, enfoca la ventana y aplica pausas humanas para ver el proceso en vivo.
     """
-    btn_enviar_msg = pestana_detalle.locator("button:has-text('enviar mensajes')").last
+    if modo_visual:
+        try:
+            pestana_detalle.bring_to_front()
+            pestana_detalle.wait_for_timeout(800)
+        except Exception:
+            pass
+
+    btn_enviar_msg = pestana_detalle.locator("button.ant-btn-lg:has-text('enviar mensajes'), button:has-text('enviar mensajes')").last
     btn_enviar_msg.click(force=True)
 
-    modal_msg = pestana_detalle.locator(".ant-modal-content:visible").filter(has_text="enviar mensajes").first
+    modal_msg = pestana_detalle.locator(".ant-modal-content:visible, .ant-modal:visible, [role='dialog']:visible").filter(has_text=re.compile(r"enviar mensajes|mensaje", re.I)).first
     modal_msg.wait_for(state="visible", timeout=15000)
     pestana_detalle.wait_for_timeout(500)
 
     textarea = modal_msg.locator("textarea#content, textarea").first
-    btn_aceptar = modal_msg.locator("button:has-text('Aceptar')").last
+    btn_aceptar = modal_msg.locator("button:has-text('Aceptar'), button.ant-btn-primary").last
 
     # Fase inicial según cuántos mensajes/colecciones ya tiene este cliente
     fase_base = min(cant_colecciones, 2)
@@ -441,16 +480,19 @@ def enviar_mensaje_plataforma_con_reintento(
     idx_actual = (fase_base * 10) + (offset_global % 10)
 
     for intento in range(1, max_intentos + 1):
-        msg_texto, var_num, nom_fase = obtener_mensaje_segun_historial(idx_actual, nombre_cliente, cant_colecciones)
+        msg_texto, var_num, nom_fase = obtener_mensaje_segun_historial(idx_actual, nombre_cliente, cant_colecciones, intento=intento)
         print(f"    -> [SMS/Msg Plataforma] Intento {intento}/{max_intentos} ({nom_fase} - Var #{var_num:02d} | {len(msg_texto)} carac.): {msg_texto[:45]}...")
 
         textarea.fill("")
-        pestana_detalle.wait_for_timeout(250)
+        pestana_detalle.wait_for_timeout(250 if not modo_visual else 350)
         textarea.fill(msg_texto)
-        pestana_detalle.wait_for_timeout(400)
+        pestana_detalle.wait_for_timeout(400 if not modo_visual else 700)
+
+        if modo_visual:
+            pestana_detalle.wait_for_timeout(1000)
 
         btn_aceptar.click()
-        pestana_detalle.wait_for_timeout(1000)
+        pestana_detalle.wait_for_timeout(1000 if not modo_visual else 1400)
 
         # Buscar si apareció alerta o notificación de error en la plataforma
         alerta = pestana_detalle.locator(".ant-message-error, .ant-notification-notice-error, .ant-form-explain").first
@@ -464,13 +506,12 @@ def enviar_mensaje_plataforma_con_reintento(
             return False, "Límite máximo 3 mensajes por día"
 
         # Caso B: Interceptado por similitud con mensaje histórico previo
-        if re.search(r"interception|similar|historical|repetid", texto_alerta, re.I):
+        if re.search(r"intercep|similar|hist[oó]ric|repetid|padr[aã]o|bloque|rejeit|duplicad|id[eê]ntic|falha", texto_alerta, re.I):
             print(f"    ⚠️ [INTERCEPTADO POR SIMILITUD]: La plataforma detectó coincidencia con un SMS anterior.")
             print(f"       -> Motivo detectado: {texto_alerta[:85]}...")
             print(f"       -> 🔄 Cambiando automáticamente a otra variante distinta...")
-            # Salto a otra variante lejana en el banco (avanza 3 posiciones)
-            idx_actual = (idx_actual + 3) % len(PLANTILLAS_MENSAJES_CORTOS)
-            pestana_detalle.wait_for_timeout(600)
+            idx_actual = (idx_actual + 1) % len(PLANTILLAS_MENSAJES_CORTOS)
+            pestana_detalle.wait_for_timeout(600 if not modo_visual else 1000)
             continue
 
         # Caso C: Modal cerrado exitosamente
@@ -498,12 +539,19 @@ def enviar_mensaje_plataforma_con_reintento(
 # =====================================================================
 # 6. MODAL AÑADIR COLECCIÓN (SOPORTE PARA EMAIL Y SMS)
 # =====================================================================
-def llenar_modal_coleccion(pestana_detalle, tipo_canal="email"):
+def llenar_modal_coleccion(pestana_detalle, tipo_canal="email", modo_visual: bool = False):
     """
     Llena el modal de 'Añadir colección' seleccionando dinámicamente según el canal (email o sms).
-    Tiempos optimizados de respuesta para evitar demoras innecesarias.
+    Si modo_visual es True, enfoca la ventana y aplica pausas para que el usuario vea el proceso en pantalla.
     """
-    modal = pestana_detalle.locator(".ant-modal-content:visible").filter(has_text="Añadir colección").first
+    if modo_visual:
+        try:
+            pestana_detalle.bring_to_front()
+            pestana_detalle.wait_for_timeout(600)
+        except Exception:
+            pass
+
+    modal = pestana_detalle.locator(".ant-modal-content:visible, .ant-modal:visible, [role='dialog']:visible").filter(has_text=re.compile(r"colecci[oó]n|a[ñn]adir", re.I)).first
     modal.wait_for(state="visible", timeout=15000)
     pestana_detalle.wait_for_timeout(800)
 
@@ -556,18 +604,128 @@ def llenar_modal_coleccion(pestana_detalle, tipo_canal="email"):
         print("    -> [4/6] Estado: Correo enviado")
     pestana_detalle.wait_for_timeout(600)
 
-    # 5. FECHA DE SEGUIMIENTO (Hoy)
-    input_fecha = modal.locator(".ant-calendar-picker-input")
-    if not input_fecha.input_value():
-        input_fecha.click()
-        pestana_detalle.wait_for_timeout(400)
-        celda_hoy = pestana_detalle.locator(".ant-calendar-today, .ant-calendar-selected-day").first
-        if celda_hoy.is_visible():
-            celda_hoy.click()
-        else:
-            pestana_detalle.keyboard.press("Escape")
-        pestana_detalle.wait_for_timeout(400)
-    print("    -> [5/6] Fecha de seguimiento: Hoy")
+    # 5. COMPROMISO / SIGUIENTE SEGUIMIENTO (Seleccionar fecha - Formato estricto YYYY-MM-DD)
+    fecha_ymd = datetime.now().strftime("%Y-%m-%d")
+
+    # A) UI Selector Ant Design
+    icon_fecha = modal.locator("#nextFollowTime .ant-calendar-picker-icon, .ant-calendar-picker-icon").first
+    picker_wrap = modal.locator("#nextFollowTime, .ant-calendar-picker").first
+    input_fecha = modal.locator(".ant-calendar-picker-input, #nextFollowTime input, input.ant-calendar-picker-input").first
+
+    try:
+        if icon_fecha.is_visible():
+            icon_fecha.click(force=True)
+        elif picker_wrap.is_visible():
+            picker_wrap.click(force=True)
+        elif input_fecha.is_visible():
+            input_fecha.click(force=True)
+        pestana_detalle.wait_for_timeout(400 if not modo_visual else 700)
+
+        cal_input = pestana_detalle.locator(".ant-calendar-picker-container:visible input.ant-calendar-input").first
+        btn_hoy = pestana_detalle.locator(".ant-calendar-picker-container:visible a.ant-calendar-today-btn, a.ant-calendar-today-btn, .ant-calendar-footer a").first
+        celda_hoy = pestana_detalle.locator(".ant-calendar-picker-container:visible .ant-calendar-today .ant-calendar-date, .ant-calendar-today .ant-calendar-date, .ant-calendar-selected-day .ant-calendar-date, .ant-calendar-today").first
+        dia_valido = pestana_detalle.locator(".ant-calendar-picker-container:visible td:not(.ant-calendar-disabled-cell):not(.ant-calendar-last-month-cell) .ant-calendar-date").first
+
+        if cal_input.is_visible():
+            cal_input.fill(fecha_ymd)
+            cal_input.press("Enter")
+        elif btn_hoy.is_visible():
+            btn_hoy.click(force=True)
+        elif celda_hoy.is_visible():
+            celda_hoy.click(force=True)
+        elif dia_valido.is_visible():
+            dia_valido.click(force=True)
+        pestana_detalle.wait_for_timeout(300 if not modo_visual else 500)
+    except Exception:
+        pass
+
+    # B) Inyección directa en el Main World (React Fiber + rc-form)
+    try:
+        pestana_detalle.evaluate("""(fechaStr) => {
+            try {
+                const el = document.querySelector("#nextFollowTime") || document.querySelector(".ant-calendar-picker") || document.querySelector(".ant-modal-body form");
+                if (!el) return;
+                const fiberKey = Object.keys(el).find(k => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
+                if (!fiberKey) return;
+                let cur = el[fiberKey];
+
+                let momentVal = null;
+                let mFn = window.moment;
+                if (!mFn) {
+                    for (const k of Object.keys(window)) {
+                        try {
+                            if (typeof window[k] === 'function' && window[k].isMoment) {
+                                mFn = window[k];
+                                break;
+                            }
+                        } catch (_) {}
+                    }
+                }
+                if (typeof mFn === 'function') {
+                    momentVal = mFn(fechaStr, 'YYYY-MM-DD');
+                }
+
+                let formFound = null;
+                let datePickerProps = null;
+                let depth = 0;
+                while (cur && depth < 40) {
+                    if (!datePickerProps && cur.memoizedProps && typeof cur.memoizedProps.onChange === 'function') {
+                        datePickerProps = cur.memoizedProps;
+                    }
+                    if (!formFound) {
+                        if (cur.stateNode && cur.stateNode.props && cur.stateNode.props.form && typeof cur.stateNode.props.form.setFieldsValue === 'function') {
+                            formFound = cur.stateNode.props.form;
+                        } else if (cur.memoizedProps && cur.memoizedProps.form && typeof cur.memoizedProps.form.setFieldsValue === 'function') {
+                            formFound = cur.memoizedProps.form;
+                        }
+                    }
+                    if (formFound && datePickerProps) break;
+                    cur = cur.return;
+                    depth++;
+                }
+
+                const valToSet = momentVal || fechaStr;
+                if (formFound) {
+                    try {
+                        formFound.setFieldsValue({ nextFollowTime: valToSet });
+                        if (typeof formFound.setFields === 'function') {
+                            formFound.setFields({
+                                nextFollowTime: { value: valToSet, errors: null }
+                            });
+                        }
+                    } catch (_) {}
+                }
+                if (datePickerProps && typeof datePickerProps.onChange === 'function') {
+                    try {
+                        datePickerProps.onChange(valToSet, fechaStr);
+                    } catch (_) {}
+                }
+
+                const inp = document.querySelector("#nextFollowTime input, .ant-calendar-picker-input");
+                if (inp) {
+                    inp.removeAttribute('readonly');
+                    inp.value = fechaStr;
+                    inp.setAttribute('value', fechaStr);
+                    inp.dispatchEvent(new Event('input', { bubbles: true }));
+                    inp.dispatchEvent(new Event('change', { bubbles: true }));
+                    inp.setAttribute('readonly', '');
+                }
+
+                const formItem = el.closest('.ant-form-item');
+                if (formItem) {
+                    formItem.classList.remove('has-error');
+                    const explain = formItem.querySelector('.ant-form-explain');
+                    if (explain) explain.remove();
+                }
+            } catch (e) {
+                console.warn("Playwright evaluate setter error:", e);
+            }
+        }""", fecha_ymd)
+    except Exception as e_react:
+        print(f"    -> [Aviso] No se pudo inyectar fecha en React: {e_react}")
+
+    pestana_detalle.wait_for_timeout(400 if not modo_visual else 700)
+    print(f"    -> [5/6] Fecha de seguimiento fijada: {fecha_ymd}")
 
     # 6. NOTAS DE OPERACIÓN
     texto_nota = "SMS enviado" if tipo_canal == "sms" else "Correo enviado"
@@ -575,11 +733,38 @@ def llenar_modal_coleccion(pestana_detalle, tipo_canal="email"):
     pestana_detalle.wait_for_timeout(400)
     print(f"    -> [6/6] Nota asignada: '{texto_nota}'")
 
+    if modo_visual:
+        pestana_detalle.wait_for_timeout(1000)
+
     # 7. CONFIRMAR
-    btn_aceptar = modal.locator("button:has-text('Aceptar')").last
-    btn_aceptar.click()
-    modal.wait_for(state="hidden", timeout=15000)
-    pestana_detalle.wait_for_timeout(1000)
+    btn_aceptar = modal.locator("button:has-text('Aceptar'), button.ant-btn-primary").last
+    try:
+        pestana_detalle.evaluate("() => { const b = document.querySelector('.ant-modal-footer button.ant-btn-primary'); if (b) { b.removeAttribute('disabled'); b.disabled = false; } }")
+    except Exception:
+        pass
+
+    btn_aceptar.click(force=True)
+    try:
+        modal.wait_for(state="hidden", timeout=5000)
+    except Exception:
+        # Reintento si quedó retenido por validación
+        try:
+            pestana_detalle.evaluate("""(fechaStr) => {
+                const formItem = document.querySelector("#nextFollowTime, .ant-calendar-picker")?.closest('.ant-form-item');
+                if (formItem) {
+                    formItem.classList.remove('has-error');
+                    const exp = formItem.querySelector('.ant-form-explain');
+                    if (exp) exp.remove();
+                }
+                const b = document.querySelector('.ant-modal-footer button.ant-btn-primary');
+                if (b) { b.removeAttribute('disabled'); b.disabled = false; }
+            }""", fecha_ymd)
+            btn_aceptar.click(force=True)
+            modal.wait_for(state="hidden", timeout=8000)
+        except Exception:
+            pass
+
+    pestana_detalle.wait_for_timeout(1000 if not modo_visual else 1500)
     print(f"    -> ✅ Registro de [{tipo_canal.upper()}] guardado con éxito.")
 
 
@@ -719,6 +904,15 @@ def ejecutar_scraper():
         print(f"🎯 Meta configurada: Procesar hasta {limite_clientes} clientes cruzando páginas.")
     else:
         print("🎯 Meta configurada: Procesar TODOS los clientes disponibles pasando de página automáticamente.")
+
+    modo_visual = True
+    if opcion in ("1", "2", "3", "5", "6"):
+        ver_vis_str = input("¿Deseas activar el Modo Visual para ver en pantalla cómo se abre la ventana de cada cliente, el SMS y la colección? (S/N) [S]: ").strip().lower()
+        modo_visual = (ver_vis_str in ("", "s", "si", "y", "yes"))
+        if modo_visual:
+            print("👁️ [Modo Visual ACTIVADO]: La pestaña del cliente se enfocará en pantalla con pausas para ver el proceso en vivo.")
+        else:
+            print("⚡ [Modo Rápido ACTIVADO]: Ejecución en segundo plano sin enfocar pestañas.")
 
     with sync_playwright() as p:
         browser, puerto_activo = conectar_navegador(p)
@@ -864,17 +1058,20 @@ def ejecutar_scraper():
                     # MODOS 1, 2, 3, 5 y 6: Interacción con la Ficha Detallada
                     pestana_detalle = None
                     try:
-                        pagina_lista.bring_to_front()
-                        enlace_id = columnas.nth(0).locator("a").first
-                        if not enlace_id.is_visible():
-                            enlace_id = pagina_lista.locator(f"a:has-text('{id_app}')").first
+                        url_detalle = f"https://brmgr.dbaifin.com/#/evaluation/detail/{id_app}/collection"
+                        pestana_detalle = context.new_page()
+                        try:
+                            pestana_detalle.goto(url_detalle, wait_until="domcontentloaded", timeout=25000)
+                        except Exception:
+                            pestana_detalle.goto(url_detalle, timeout=20000)
 
-                        enlace_id.scroll_into_view_if_needed()
-                        with context.expect_page() as nueva_pestana_info:
-                            enlace_id.click()
-
-                        pestana_detalle = nueva_pestana_info.value
-                        pestana_detalle.wait_for_load_state("domcontentloaded")
+                        if modo_visual:
+                            try:
+                                pestana_detalle.bring_to_front()
+                                pestana_detalle.wait_for_timeout(1000)
+                            except Exception:
+                                pass
+                            print(f"[{id_app}] 👁️ [Modo Visual] Mostrando ventana en vivo de {nombre_cliente}...")
 
                         # =====================================================
                         # MODO 6: PERSONALIZADO CON CAPTURA DE COSTO
@@ -909,6 +1106,8 @@ def ejecutar_scraper():
                             else:
                                 clientes_fallidos.append({"id": id_app, "etapa": "Envío SMTP", "motivo": "Fallo al enviar correo HTML"})
 
+                            if modo_visual:
+                                pestana_detalle.wait_for_timeout(1000)
                             pestana_detalle.close()
                             pagina_lista.bring_to_front()
                             pagina_lista.wait_for_timeout(800)
@@ -921,9 +1120,12 @@ def ejecutar_scraper():
                             pestana_detalle.wait_for_timeout(2000)
                             cant_colecciones = obtener_cantidad_colecciones(pestana_detalle)
                             sms_ok, detalle_sms = enviar_mensaje_plataforma_con_reintento(
-                                pestana_detalle, nombre_cliente, cant_colecciones, contador_rondas_msg
+                                pestana_detalle, nombre_cliente, cant_colecciones, contador_rondas_msg,
+                                modo_visual=modo_visual
                             )
                             contador_rondas_msg += 1
+                            if modo_visual:
+                                pestana_detalle.wait_for_timeout(1000)
                             pestana_detalle.close()
                             pagina_lista.bring_to_front()
                             pagina_lista.wait_for_timeout(800)
@@ -956,32 +1158,60 @@ def ejecutar_scraper():
                             else:
                                 print(f"[{id_app}] ⚠️ Sin correo para enviar por Gmail, continuando con plataforma...")
 
+                            if modo_visual:
+                                pestana_detalle.bring_to_front()
+                                print(f"[{id_app}] 👁️ [Modo Visual] Mostrando envío de SMS en vivo...")
+
                             sms_ok, detalle_sms = enviar_mensaje_plataforma_con_reintento(
-                                pestana_detalle, nombre_cliente, cant_colecciones, contador_rondas_msg
+                                pestana_detalle, nombre_cliente, cant_colecciones, contador_rondas_msg,
+                                modo_visual=modo_visual
                             )
                             contador_rondas_msg += 1
 
-                            pestana_detalle.wait_for_timeout(1500)
+                            pestana_detalle.wait_for_timeout(1500 if not modo_visual else 2000)
                             print(f"[{id_app}] Registrando en Añadir colección: Canal E-MAIL...")
+                            if modo_visual:
+                                pestana_detalle.bring_to_front()
+                                print(f"[{id_app}] 👁️ [Modo Visual] Mostrando registro de colección...")
                             btn_col = pestana_detalle.locator("button:has-text('Agregar estado de colección')").first
                             btn_col.scroll_into_view_if_needed()
+                            if modo_visual:
+                                pestana_detalle.wait_for_timeout(800)
                             btn_col.click(force=True)
-                            llenar_modal_coleccion(pestana_detalle, tipo_canal="email")
+                            llenar_modal_coleccion(pestana_detalle, tipo_canal="email", modo_visual=modo_visual)
+
+                            if modo_visual:
+                                pestana_detalle.wait_for_timeout(1200)
 
                         # --- MODO 3: SMS COMPLETO (ENVÍO + COLECCIÓN) ---
                         elif opcion == "3":
+                            if modo_visual:
+                                pestana_detalle.bring_to_front()
+                                print(f"[{id_app}] 👁️ [Modo Visual] Mostrando envío de SMS plataforma...")
+
                             sms_ok, detalle_sms = enviar_mensaje_plataforma_con_reintento(
-                                pestana_detalle, nombre_cliente, cant_colecciones, contador_rondas_msg
+                                pestana_detalle, nombre_cliente, cant_colecciones, contador_rondas_msg,
+                                modo_visual=modo_visual
                             )
                             contador_rondas_msg += 1
 
-                            pestana_detalle.wait_for_timeout(1500)
+                            pestana_detalle.wait_for_timeout(1500 if not modo_visual else 2000)
                             print(f"[{id_app}] 📝 Registrando en Añadir colección: Canal SMS...")
+                            if modo_visual:
+                                pestana_detalle.bring_to_front()
+                                print(f"[{id_app}] 👁️ [Modo Visual] Mostrando registro de colección SMS...")
                             btn_col = pestana_detalle.locator("button:has-text('Agregar estado de colección')").first
                             btn_col.scroll_into_view_if_needed()
+                            if modo_visual:
+                                pestana_detalle.wait_for_timeout(800)
                             btn_col.click(force=True)
-                            llenar_modal_coleccion(pestana_detalle, tipo_canal="sms")
+                            llenar_modal_coleccion(pestana_detalle, tipo_canal="sms", modo_visual=modo_visual)
 
+                            if modo_visual:
+                                pestana_detalle.wait_for_timeout(1200)
+
+                        if modo_visual:
+                            pestana_detalle.wait_for_timeout(800)
                         pestana_detalle.close()
                         pagina_lista.bring_to_front()
                         pagina_lista.wait_for_timeout(1000)

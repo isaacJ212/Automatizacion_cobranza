@@ -130,15 +130,21 @@
         <div class="logo">⚡</div>
         <div>
             <div class="title">CobranzaFlow Connect</div>
-            <div class="subtitle">Conector Nativo de Pestañas (Sin Puertos)</div>
+            <div class="subtitle">Chrome · Edge · Brave · Opera · Firefox (PC)</div>
         </div>
     </div>
 
     <div class="card">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-            <span style="font-size: 11px; font-weight: 600;">Estado de Pestaña:</span>
+            <span style="font-size: 11px; font-weight: 600;">Pestaña cobranza:</span>
             <div id="statusBadge" class="badge badge-offline">
                 <span class="dot"></span> Detectando...
+            </div>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+            <span style="font-size: 11px; font-weight: 600;">Bridge Local:</span>
+            <div id="bridgeBadge" class="badge badge-offline">
+                <span class="dot"></span> ...
             </div>
         </div>
         <div id="infoPestana" style="font-size: 10px; color: #94a3b8; word-break: break-all;">
@@ -148,13 +154,17 @@
 
     <div class="card">
         <label>URL de tu Servidor CobranzaFlow</label>
-        <input type="text" id="inputBackendUrl" value="http://localhost:8000">
+        <input type="text" id="inputBackendUrl" value="http://localhost:8001">
 
         <label>Tu Token de Acceso</label>
         <input type="text" id="inputUserToken" placeholder="Ej: DEMO2026">
 
+        <button id="btnReconectar" class="btn-secondary" style="margin-bottom: 8px;">
+            <span>🔗 Enlazar Bridge (sin debug)</span>
+        </button>
+
         <button id="btnSincronizar" class="btn-primary">
-            <span>⚡ Sincronizar Sesión en 1 Clic</span>
+            <span>⚡ Sincronizar Sesión + Bridge</span>
         </button>
 
         <button id="btnAbrirDashboard" class="btn-secondary">

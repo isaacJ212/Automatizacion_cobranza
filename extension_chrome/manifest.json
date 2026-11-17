@@ -1,13 +1,21 @@
 {
   "manifest_version": 3,
   "name": "CobranzaFlow Connect - Conector Nativo",
-  "version": "1.0.0",
-  "description": "Conecta de forma nativa tus pestañas de cobranza con CobranzaFlow 360 sin necesidad de abrir puertos de depuración (9222).",
+  "version": "2.1.0",
+  "description": "Controla tu pestaña de cobranza YA ABIERTA en Chrome, Edge, Brave, Opera o Firefox (PC Windows/Linux). Sin --remote-debugging-port.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "cobranzaflow-connect@doxeo.local",
+      "strict_min_version": "121.0"
+    }
+  },
   "permissions": [
     "cookies",
     "storage",
     "tabs",
-    "activeTab"
+    "activeTab",
+    "scripting",
+    "alarms"
   ],
   "host_permissions": [
     "*://*.dbaifin.com/*",
@@ -17,6 +25,9 @@
     "https://*.railway.app/*",
     "https://*.onrender.com/*"
   ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_popup": "popup.html",
     "default_title": "CobranzaFlow Connect"
@@ -31,4 +42,3 @@
     }
   ]
 }
-

@@ -354,14 +354,29 @@
                             <div>
                                 <label class="block text-[11px] font-semibold text-slate-400 mb-1">Ejecución</label>
                                 <select id="selectBrowserMode" onchange="actualizarHelperBrowserMode()" class="w-full px-3 py-2.5 rounded-xl bg-slate-800/90 border border-slate-700 text-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                                    <option value="headless" selected>Nube / Autónomo (Móvil/PC)</option>
-                                    <option value="cdp">Navegador Local Abierto (CDP)</option>
+                                    <option value="headless" selected>Nube / Autónomo (Móvil Android y PC)</option>
+                                    <option value="cdp">Esta PC (Chrome / Edge / Brave / Opera / Firefox)</option>
                                 </select>
                             </div>
                         </div>
                         <p id="browserModeHelperText" class="text-[11px] text-slate-400 bg-slate-850 p-2.5 rounded-xl border border-slate-800/80 leading-snug">
-                            ☁️ <strong>Nube / Autónomo:</strong> Ejecución en segundo plano sin ventana gráfica. <em>(Reutiliza tus cookies sincronizadas previamente en CDP).</em>
+                            ☁️ <strong>Nube / Autónomo:</strong> El bot corre en el servidor. En el móvil (Android) solo abres esta web. En el PC usa <em>Esta PC</em> con la extensión en tu navegador.
                         </p>
+
+                        <!-- Switch Modo Visual Opcional -->
+                        <div class="p-3 rounded-xl bg-slate-800/60 border border-slate-700/80 flex items-center justify-between">
+                            <div class="pr-2">
+                                <span class="text-xs font-bold text-white flex items-center gap-1.5">
+                                    👁️ Modo Visual en Pantalla
+                                    <span class="px-1.5 py-0.5 rounded text-[9px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-semibold uppercase">Opcional</span>
+                                </span>
+                                <p class="text-[11px] text-slate-400 mt-0.5 leading-snug">Abre y enfoca la ventana de cada cliente para ver el SMS y la colección en tiempo real.</p>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                <input type="checkbox" id="checkModoVisual" class="sr-only peer">
+                                <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                            </label>
+                        </div>
 
                         <!-- Botones de Acción (Desktop) -->
                         <div class="hidden md:flex items-center gap-2.5 pt-1">
@@ -398,6 +413,27 @@
                     <div class="bg-slate-900 border border-rose-500/20 rounded-2xl p-2.5 sm:p-4 text-center bg-rose-950/10">
                         <span class="text-[10px] sm:text-xs font-semibold text-rose-400 uppercase">Fallidos</span>
                         <div class="text-lg sm:text-2xl font-black text-rose-400 mt-0.5" id="statFallidos">0</div>
+                    </div>
+                </div>
+
+                <!-- Visor Visual en Vivo (Paso a Paso del Cliente) -->
+                <div id="panelVisorVisual" class="hidden bg-slate-900 border border-indigo-500/30 rounded-2xl p-3 sm:p-4 shadow-xl transition-all">
+                    <div class="flex items-center justify-between pb-2 border-b border-slate-800 mb-2">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse"></span>
+                            <span class="text-xs font-bold text-white flex items-center gap-1.5">
+                                🖥️ Ventana en Vivo del Cliente
+                                <span id="visorEtapaTexto" class="text-[10px] font-normal text-indigo-300 bg-indigo-950/70 px-2.5 py-0.5 rounded-full border border-indigo-500/30">Cargando...</span>
+                            </span>
+                        </div>
+                        <button onclick="toggleVisorVisual()" id="btnToggleVisor" class="text-[11px] text-slate-400 hover:text-white px-2 py-1 rounded-lg bg-slate-800 transition">Ocultar</button>
+                    </div>
+                    <div id="visorImgContainer" class="relative bg-slate-950 rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center min-h-[160px] max-h-[300px]">
+                        <img id="visorVisualImg" src="" alt="Vista previa cliente" class="w-full h-auto object-contain max-h-[300px] hidden rounded-lg">
+                        <div id="visorVisualPlaceholder" class="text-center p-6 text-slate-500 text-xs">
+                            <svg class="w-8 h-8 mx-auto mb-2 opacity-40 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                            Mostrando la ventana del cliente en tiempo real cuando se envíe el SMS y la colección.
+                        </div>
                     </div>
                 </div>
 
@@ -727,11 +763,12 @@
             const modoSeleccionado = document.querySelector('input[name="modo_cobranza"]:checked').value;
             const maxClientes = parseInt(document.getElementById('inputMaxClientes').value) || 50;
             const browserMode = document.getElementById('selectBrowserMode').value;
+            const modoVisual = document.getElementById('checkModoVisual')?.checked ?? false;
 
             setBotonesEstado(true);
             cambiarVistaMovil('terminal');
 
-            agregarLog("INFO", `Iniciando CobranzaFlow en Modo ${modoSeleccionado}...`);
+            agregarLog("INFO", `Iniciando CobranzaFlow en Modo ${modoSeleccionado}${modoVisual ? ' (Modo Visual Activo)' : ''}...`);
 
             try {
                 const res = await fetch('/api/automation/start', {
@@ -741,7 +778,8 @@
                         token: token,
                         modo: modoSeleccionado,
                         max_clientes: maxClientes,
-                        browser_mode: browserMode
+                        browser_mode: browserMode,
+                        modo_visual: modoVisual
                     })
                 });
                 const data = await res.json();
@@ -768,6 +806,37 @@
             } catch (e) {}
         }
 
+        function actualizarVisorVisual(imgSrc, etapa, clienteId) {
+            const panel = document.getElementById('panelVisorVisual');
+            const img = document.getElementById('visorVisualImg');
+            const placeholder = document.getElementById('visorVisualPlaceholder');
+            const etapaTexto = document.getElementById('visorEtapaTexto');
+
+            if (panel && img) {
+                panel.classList.remove('hidden');
+                img.src = imgSrc;
+                img.classList.remove('hidden');
+                if (placeholder) placeholder.classList.add('hidden');
+                if (etapaTexto) {
+                    const cid = clienteId ? `[ID:${clienteId}] ` : '';
+                    etapaTexto.textContent = `${cid}${etapa}`;
+                }
+            }
+        }
+
+        function toggleVisorVisual() {
+            const container = document.getElementById('visorImgContainer');
+            const btn = document.getElementById('btnToggleVisor');
+            if (!container || !btn) return;
+            if (container.classList.contains('hidden')) {
+                container.classList.remove('hidden');
+                btn.textContent = 'Ocultar';
+            } else {
+                container.classList.add('hidden');
+                btn.textContent = 'Mostrar';
+            }
+        }
+
         function conectarStreamLogs(executionId) {
             if (activeEventSource) activeEventSource.close();
 
@@ -777,6 +846,8 @@
                 const item = JSON.parse(event.data);
                 if (item.type === 'log') {
                     agregarLog(item.nivel, item.mensaje, item.cliente_id);
+                } else if (item.type === 'visual_preview') {
+                    actualizarVisorVisual(item.img, item.etapa, item.cliente_id);
                 } else if (item.type === 'stats') {
                     document.getElementById('statLeidos').textContent = item.total_leidos || 0;
                     document.getElementById('statExitos').textContent = item.exitosos || 0;
@@ -889,15 +960,32 @@
             }
         }
 
-        function actualizarHelperBrowserMode() {
+        async function actualizarHelperBrowserMode() {
             const val = document.getElementById('selectBrowserMode').value;
             const el = document.getElementById('browserModeHelperText');
             if (!el) return;
             if (val === 'headless') {
-                el.innerHTML = `☁️ <strong>Nube / Autónomo:</strong> Ejecución en segundo plano sin ventana gráfica. <em>(Reutiliza tus cookies sincronizadas previamente en CDP).</em>`;
-            } else {
-                el.innerHTML = `💻 <strong>Navegador Local (CDP):</strong> Conexión a Chrome/Brave en puerto 9222. Tus cookies de sesión se respaldan automáticamente para uso móvil.`;
+                el.innerHTML = `☁️ <strong>Nube / Autónomo (Android y servidor):</strong> En el teléfono solo abres esta página. El trabajo lo hace el servidor.`;
+                el.className = 'text-[11px] text-slate-400 bg-slate-850 p-2.5 rounded-xl border border-slate-800/80 leading-snug';
+                return;
             }
+            el.innerHTML = `💻 <strong>Esta PC (Windows/Linux):</strong> Instala la extensión <em>CobranzaFlow Connect</em> en Chrome, Edge, Brave u Opera, deja abierta <em>dbaifin.com</em> con tu login y pulsa Iniciar.`;
+            el.className = 'text-[11px] text-slate-400 bg-slate-850 p-2.5 rounded-xl border border-slate-800/80 leading-snug';
+            fetch('/api/local/status').then(r => r.json()).then(st => {
+                if (st.mode === 'extension' && st.extension && st.extension.ok) {
+                    el.innerHTML = `✅ <strong>Extensión conectada.</strong> Al iniciar se usa tu pestaña real de cobranza (Chrome/Edge/Brave/Opera/Firefox). Android usa <em>Nube / Autónomo</em>.`;
+                    el.className = 'text-[11px] text-emerald-300 bg-emerald-950/30 p-2.5 rounded-xl border border-emerald-500/30 leading-snug';
+                } else if (st.perfiles_brave && st.perfiles_brave.length) {
+                    el.innerHTML = `⚠️ Hay perfil de navegador, pero <strong>sin extensión enlazada</strong>. Carga <code>extension_chrome</code> en chrome://extensions (modo desarrollador) y deja abierta dbaifin.com.`;
+                    el.className = 'text-[11px] text-amber-300 bg-amber-950/30 p-2.5 rounded-xl border border-amber-500/30 leading-snug';
+                } else if (st.cookies) {
+                    el.innerHTML = `⚠️ Hay sesión guardada, pero lo fiable en PC es la extensión. Enlázala para SMS y colección.`;
+                    el.className = 'text-[11px] text-amber-300 bg-amber-950/30 p-2.5 rounded-xl border border-amber-500/30 leading-snug';
+                } else {
+                    el.innerHTML = `⚠️ Instala la extensión, abre <em>brmgr.dbaifin.com</em> e inicia sesión. Luego Enlazar Bridge e Iniciar.`;
+                    el.className = 'text-[11px] text-amber-300 bg-amber-950/30 p-2.5 rounded-xl border border-amber-500/30 leading-snug';
+                }
+            }).catch(() => {});
         }
 
         // ==============================================================

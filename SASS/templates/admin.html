@@ -362,9 +362,32 @@
                 </div>
             </div>
 
+                <!-- Credenciales SMTP propias -->
+                <div class="pt-3 border-t border-slate-800">
+                    <label class="block font-bold text-slate-300 mb-2">📧 Correo y Contraseña de Envío (SMTP)</label>
+                    <p class="text-[11px] text-slate-500 mb-3">Deja en blanco para usar el correo global del sistema. Si se rellena, este usuario usará su propio correo para enviar.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Correo Gmail del usuario</label>
+                            <input type="email" id="credSmtpEmail" placeholder="usuario@gmail.com"
+                                class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Contraseña de Aplicación (App Password)</label>
+                            <input type="text" id="credSmtpPassword" placeholder="xxxx xxxx xxxx xxxx"
+                                class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                    </div>
+                    <div id="credSmtpGuardadaBadge" class="hidden mt-2 text-[11px] text-emerald-400 font-semibold flex items-center gap-1.5">
+                        ✅ <span id="credSmtpGuardadaTexto">Correo configurado</span>
+                    </div>
+                </div>
+
+            </div>
+
             <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
                 <button onclick="cerrarModalPermisos()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold hover:bg-slate-700">Cancelar</button>
-                <button onclick="guardarPermisosUsuario()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md">Guardar Opciones</button>
+                <button onclick="guardarPermisosUsuario()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md">Guardar Todo</button>
             </div>
         </div>
     </div>
@@ -668,6 +691,19 @@
             document.getElementById('permEditarPlantillas').checked = !!perms.puede_editar_plantillas;
             document.getElementById('permModoEjecucion').value = perms.modo_ejecucion || 'ambos';
 
+            // Cargar credenciales SMTP si ya tiene guardadas
+            const creds = user.credenciales_smtp || {};
+            document.getElementById('credSmtpEmail').value = creds.smtp_email || '';
+            document.getElementById('credSmtpPassword').value = creds.smtp_password || '';
+            const badge = document.getElementById('credSmtpGuardadaBadge');
+            const badgeTexto = document.getElementById('credSmtpGuardadaTexto');
+            if (creds.smtp_email) {
+                badge.classList.remove('hidden');
+                badgeTexto.textContent = `Usando: ${creds.smtp_email}`;
+            } else {
+                badge.classList.add('hidden');
+            }
+
             document.getElementById('modalPermisosUsuario').classList.remove('hidden');
         }
 
@@ -697,6 +733,7 @@
                 }
             };
 
+            // Guardar permisos
             try {
                 const res = await fetch(`/api/admin/users/${usuarioEditandoPermisos.id}/permissions`, {
                     method: 'POST',
@@ -704,16 +741,42 @@
                     body: JSON.stringify(payload)
                 });
                 const data = await res.json();
-                if (data.success) {
-                    cerrarModalPermisos();
-                    cargarUsuarios();
-                    alert("¡Permisos y opciones actualizados con éxito!");
-                } else {
+                if (!data.success) {
                     alert("Error al actualizar permisos");
+                    return;
                 }
             } catch (e) {
                 alert("Error: " + e);
+                return;
             }
+
+            // Guardar credenciales SMTP si se llenaron
+            const smtpEmail    = document.getElementById('credSmtpEmail').value.trim();
+            const smtpPassword = document.getElementById('credSmtpPassword').value.trim();
+            if (smtpEmail || smtpPassword) {
+                const credPayload = { secret: adminSecret };
+                if (smtpEmail)    credPayload.smtp_email    = smtpEmail;
+                if (smtpPassword) credPayload.smtp_password = smtpPassword;
+                try {
+                    const res2 = await fetch(`/api/admin/users/${usuarioEditandoPermisos.id}/credentials`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(credPayload)
+                    });
+                    const data2 = await res2.json();
+                    if (!data2.success) {
+                        alert("Permisos guardados, pero hubo un error al guardar las credenciales SMTP.");
+                        return;
+                    }
+                } catch (e) {
+                    alert("Error guardando credenciales: " + e);
+                    return;
+                }
+            }
+
+            cerrarModalPermisos();
+            cargarUsuarios();
+            alert("¡Configuración guardada con éxito!");
         }
 
         // ==============================================================

@@ -389,3 +389,45 @@ graph TD
   • Promesas de pago activas: 6
   ```
 
+---
+
+## 10. Correcciones Críticas de Estabilidad y Compatibilidad DOM
+
+### 1. Duplicidad de Filas en Tablas Ant Design (`.ant-table-fixed-right`)
+* **Problema:** En `dbaifin.com`, la tabla principal monta dos sub-tablas sincronizadas: la tabla con scroll horizontal (22 columnas) y una tabla lateral fija (`.ant-table-fixed-right`) con 1 sola columna. Al usar el selector genérico `.ant-table-row`, Playwright detectaba 40 filas en lugar de 20. Al intentar leer la columna 6 de la fila 39, el proceso se congelaba por 30 segundos (`Timeout 30000ms exceeded`).
+* **Solución Implementada:** Selector de scope estricto:
+  ```python
+  selector_filas = ".ant-table-scroll .ant-table-tbody tr.ant-table-row, .ant-table-scroll tbody tr:not(.ant-table-placeholder)"
+  ```
+  Esto filtra exactamente las 20 filas reales de datos bancarios con todas sus 22 columnas operativas.
+
+### 2. Paginación Automática Infinita
+* **Problema:** Cada página solo contiene 20 registros. Para procesar 50 o 100 clientes, el sistema requería pasar automáticamente de página sin desincronizar los loops de datos.
+* **Solución Implementada:** Función `avanzar_siguiente_pagina(pagina_lista)` que detecta `li.ant-pagination-next:not(.ant-pagination-disabled)`, hace scroll seguro, hace clic en el enlace de la página siguiente y verifica que el primer ID de la tabla haya cambiado antes de iniciar el siguiente lote.
+
+### 3. Selector del Botón Flotante de Mensajes Internos
+* **Problema:** En la pantalla de detalle de cliente existían dos botones con el texto `enviar mensajes`:
+  1. Un botón inactivo con clase `.ant-btn-loading` oculto en `#collection`. Al llamar `.first` y `scroll_into_view_if_needed()`, el motor se bloqueaba por 30s.
+  2. El botón flotante real de acción: `<button class="ant-btn ant-btn-primary ant-btn-lg" style="position: fixed; right: 80px; top: 190px; z-index: 9999;">`.
+* **Solución Implementada:** Selección mediante `pestana_detalle.locator("button.ant-btn-lg:has-text('enviar mensajes'), button:has-text('enviar mensajes')").last` y clic directo con `force=True` (sin `scroll_into_view_if_needed`, ya que los elementos fixed están permanentemente en viewport).
+
+### 4. Diligenciamiento Completo del Modal "Añadir Colección"
+* **Problema:** El formulario requiere 6 campos específicos (Canal de contacto, Tipo de número, Número, Estado de comunicación, Fecha de seguimiento y Notas de operación). Si no se completan, el botón `Aceptar` permanece en estado `disabled`.
+* **Solución Implementada:** Rutina completa de 7 pasos que selecciona los dropdowns Ant Design, fija las opciones correspondientes a Email o SMS, asigna la nota y valida el cierre del modal.
+
+### 5. Contador Preciso de Colecciones Previas (Control de Límite Diario)
+* **Problema:** En la ficha detallada existían 77 filas con clase `.ant-table-row` repartidas entre historial de cuotas, registros de pagos y llamadas, lo que provocaba que el Modo 2 omitiera falsamente a los clientes creyendo que ya tenían 3 gestiones.
+* **Solución Implementada:** Filtro específico sobre el wrapper de la tabla de colección:
+  ```python
+  tabla_col = pestana_detalle.locator(".ant-table-wrapper").filter(has_text=re.compile(r"Colecci[oó]n|cole[çc][aã]o", re.I)).first
+  ```
+  Esto reporta exactamente 0 gestiones previas cuando la tabla muestra el estado vacío.
+
+### 6. Modo Visual Opcional en Vivo (Pantalla y Dashboard)
+* **Requerimiento:** El usuario o cliente operador deseaba poder activar o desactivar a voluntad una opción para ver en tiempo real cómo se abre la ventana del cliente, cómo se redacta el SMS y cómo se llena el formulario de colección.
+* **Solución Implementada:**
+  1. **Enfoque de Ventana Físico (`bring_to_front`):** En ejecuciones locales (CDP o Chromium con display), el motor trae la pestaña del cliente al frente de la pantalla y aplica pausas visuales humanas (800ms - 1200ms) para que el operador observe cada clic y formulario en tiempo real.
+  2. **Streaming Visual en el SaaS Dashboard (`visual_preview`):** Emite capturas de pantalla ultraligeras en base64 en cada fase hacia la cola SSE. El dashboard web incluye un panel `"🖥️ Ventana en Vivo del Cliente"` con la imagen real de la pantalla y el estado de la gestión paso a paso.
+  3. **Control Total:** Interruptor ON/OFF en el panel web (`[✓] Modo Visual en Pantalla`) y pregunta interactiva en terminal (`(S/N)`), permitiendo alternar entre modo visual demostrativo y modo rápido de producción.
+
+

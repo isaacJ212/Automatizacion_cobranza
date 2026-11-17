@@ -1,38 +1,90 @@
 // ==============================================================
-// COBRANZAFLOW CONNECT - POPUP JS
+// COBRANZAFLOW CONNECT - POPUP JS (v2 — bridge sin puerto 9222)
 // ==============================================================
 
 document.addEventListener("DOMContentLoaded", async () => {
     const statusBadge = document.getElementById("statusBadge");
     const infoPestana = document.getElementById("infoPestana");
     const statusLog = document.getElementById("statusLog");
+    const bridgeBadge = document.getElementById("bridgeBadge");
     const inputBackendUrl = document.getElementById("inputBackendUrl");
     const inputUserToken = document.getElementById("inputUserToken");
     const btnSincronizar = document.getElementById("btnSincronizar");
     const btnAbrirDashboard = document.getElementById("btnAbrirDashboard");
+    const btnReconectar = document.getElementById("btnReconectar");
 
-    // Cargar valores guardados
     chrome.storage.local.get(["backendUrl", "userToken"], (res) => {
         if (res.backendUrl) inputBackendUrl.value = res.backendUrl;
+        else inputBackendUrl.value = "http://localhost:8000";
         if (res.userToken) inputUserToken.value = res.userToken;
     });
 
     let tabCobranza = null;
-
-    // Buscar si hay alguna pestaña abierta de dbaifin.com
     const tabs = await chrome.tabs.query({ url: "*://*.dbaifin.com/*" });
     if (tabs.length > 0) {
-        tabCobranza = tabs[0];
+        tabCobranza = tabs.find(t => t.url && !t.url.includes("detail")) || tabs[0];
         statusBadge.className = "badge badge-online";
         statusBadge.innerHTML = `<span class="dot"></span> Pestaña Detectada`;
-        infoPestana.textContent = `Conectado a: ${tabCobranza.title || tabCobranza.url}`;
+        infoPestana.textContent = `Sesión activa: ${tabCobranza.title || tabCobranza.url}`;
     } else {
         statusBadge.className = "badge badge-offline";
         statusBadge.innerHTML = `<span class="dot"></span> No detectada`;
-        infoPestana.textContent = "Abre brmgr.dbaifin.com en una pestaña de tu navegador.";
+        infoPestana.textContent = "Abre brmgr.dbaifin.com en una pestaña (tu login actual).";
     }
 
-    // Botón para Sincronizar Sesión directamente al backend
+    async function refrescarBridge() {
+        let backendUrl = (inputBackendUrl.value || "").trim().replace(/\/$/, "");
+        const candidates = [backendUrl, "http://localhost:8000", "http://localhost:8001", "http://127.0.0.1:8000", "http://127.0.0.1:8001"].filter(Boolean);
+        
+        let st = null;
+        let activeUrl = null;
+        for (const url of candidates) {
+            try {
+                const r = await fetch(`${url}/api/local/status`);
+                if (r.ok) {
+                    st = await r.json();
+                    activeUrl = url;
+                    break;
+                }
+            } catch (_) {}
+        }
+
+        if (activeUrl && activeUrl !== backendUrl) {
+            inputBackendUrl.value = activeUrl;
+            await chrome.storage.local.set({ backendUrl: activeUrl });
+            backendUrl = activeUrl;
+        }
+
+        if (st) {
+            if (st.mode === "extension" || (st.extension && st.extension.ok)) {
+                bridgeBadge.className = "badge badge-online";
+                bridgeBadge.innerHTML = `<span class="dot"></span> Bridge ON`;
+                statusLog.textContent = st.mensaje || "Listo para Modo Local en tu pestaña abierta.";
+            } else if (st.ok) {
+                bridgeBadge.className = "badge badge-offline";
+                bridgeBadge.innerHTML = `<span class="dot"></span> Sin extensión`;
+                statusLog.textContent = `Servidor detectado (${backendUrl}). Pulsa Enlazar Bridge.`;
+            } else {
+                bridgeBadge.className = "badge badge-offline";
+                bridgeBadge.innerHTML = `<span class="dot"></span> Bridge OFF`;
+                statusLog.textContent = "Conectando bridge...";
+            }
+        } else {
+            bridgeBadge.className = "badge badge-offline";
+            bridgeBadge.innerHTML = `<span class="dot"></span> Servidor OFF`;
+            statusLog.textContent = "No se alcanza el servidor en puertos 8000/8001. ¿Está corriendo python server.py?";
+        }
+    }
+
+    btnReconectar?.addEventListener("click", async () => {
+        const backendUrl = inputBackendUrl.value.trim().replace(/\/$/, "");
+        const token = inputUserToken.value.trim();
+        await chrome.storage.local.set({ backendUrl, userToken: token });
+        statusLog.textContent = "Reconectando bridge...";
+        // El service worker reacciona a storage.onChanged
+        setTimeout(refrescarBridge, 1500);
+    });
+
     btnSincronizar.addEventListener("click", async () => {
         const backendUrl = inputBackendUrl.value.trim().replace(/\/$/, "");
         const token = inputUserToken.value.trim();
@@ -41,41 +93,32 @@ document.addEventListener("DOMContentLoaded", async () => {
             statusLog.textContent = "⚠️ Ingresa tu Token de CobranzaFlow.";
             return;
         }
-
         if (!tabCobranza) {
             statusLog.textContent = "❌ No hay pestaña de dbaifin.com abierta.";
             return;
         }
 
-        chrome.storage.local.set({ backendUrl, userToken: token });
-        statusLog.textContent = "⏳ Obteniendo cookies y sesión nativa...";
+        await chrome.storage.local.set({ backendUrl, userToken: token });
+        statusLog.textContent = "⏳ Obteniendo cookies y enlazando bridge...";
 
         try {
-            // 1. Obtener todas las cookies de dbaifin.com usando la API nativa de Chrome
             const cookies = await chrome.cookies.getAll({ domain: "dbaifin.com" });
-
             if (!cookies || cookies.length === 0) {
                 statusLog.textContent = "⚠️ No se detectaron cookies. Inicia sesión en dbaifin.com";
                 return;
             }
 
-            // 2. Enviar cookies al servidor CobranzaFlow
-            statusLog.textContent = `Enviando ${cookies.length} cookies al servidor...`;
             const resp = await fetch(`${backendUrl}/api/sync-session`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    token: token,
-                    cookies: cookies,
-                    url: tabCobranza.url
-                })
+                body: JSON.stringify({ token, cookies, url: tabCobranza.url })
             });
-
             const data = await resp.json();
             if (data.success) {
-                statusLog.textContent = "✅ ¡Sesión sincronizada! Ya puedes usar Nube/Móvil.";
+                statusLog.textContent = "✅ Sesión sincronizada + bridge listo para Local y Nube.";
                 statusBadge.className = "badge badge-online";
-                statusBadge.innerHTML = `<span class="dot"></span> Sesión Sincronizada`;
+                statusBadge.innerHTML = `<span class="dot"></span> Sesión Lista`;
+                setTimeout(refrescarBridge, 800);
             } else {
                 statusLog.textContent = "❌ Error: " + (data.message || "Error al sincronizar");
             }
@@ -88,7 +131,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         const backendUrl = inputBackendUrl.value.trim().replace(/\/$/, "");
         const token = inputUserToken.value.trim();
         const url = token ? `${backendUrl}/?token=${token}` : backendUrl;
-        chrome.tabs.create({ url: url });
+        chrome.tabs.create({ url });
     });
-});
 
+    await refrescarBridge();
+});

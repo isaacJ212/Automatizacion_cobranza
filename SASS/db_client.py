@@ -101,6 +101,9 @@ def _cargar_db_local() -> dict:
         if "plantillas_custom" not in u:
             u["plantillas_custom"] = {"asuntos_email": [], "cuerpos_email": [], "mensajes_sms": []}
             modificado = True
+        if "credenciales_smtp" not in u:
+            u["credenciales_smtp"] = {}  # vacío = usa los defaults de config.py
+            modificado = True
 
     if modificado or not os.path.exists(LOCAL_DB_FILE):
         _guardar_db_local(data)
@@ -344,7 +347,8 @@ def crear_nuevo_acceso(email_cliente: str, dias_validez: int = 30, limite_dispos
         "activo": True,
         "notas": notas.strip(),
         "permisos": dict(DEFAULT_PERMISOS),
-        "plantillas_custom": {"asuntos_email": [], "cuerpos_email": [], "mensajes_sms": []}
+        "plantillas_custom": {"asuntos_email": [], "cuerpos_email": [], "mensajes_sms": []},
+        "credenciales_smtp": {}  # vacío = usa los defaults de config.py
     }
     
     if supabase_client:
@@ -703,6 +707,60 @@ def actualizar_permisos_usuario(user_id: str, permisos: dict) -> bool:
             _guardar_db_local(data)
             return True
     return False
+
+
+def guardar_credenciales_smtp(user_id: str, credenciales: dict) -> bool:
+    """
+    Guarda las credenciales SMTP/IMAP propias de un usuario.
+    Campos soportados (todos opcionales — los vacíos usan los defaults de config.py):
+      smtp_email    : correo remitente (ej. "usuario@gmail.com")
+      smtp_password : contraseña de aplicación de Gmail (sin espacios)
+      smtp_server   : servidor SMTP (default: smtp.gmail.com)
+      smtp_port     : puerto SMTP (default: 587)
+      imap_server   : servidor IMAP (default: imap.gmail.com)
+    """
+    # Limpiar espacios en la contraseña si se proporcionó
+    if "smtp_password" in credenciales and credenciales["smtp_password"]:
+        credenciales["smtp_password"] = credenciales["smtp_password"].replace(" ", "")
+
+    if supabase_client:
+        try:
+            supabase_client.table("usuarios_acceso").update(
+                {"credenciales_smtp": credenciales}
+            ).eq("id", user_id).execute()
+            return True
+        except Exception as e:
+            logger.error(f"Error guardando credenciales SMTP en Supabase: {e}")
+
+    # Fallback local
+    data = _cargar_db_local()
+    for u in data.get("usuarios", []):
+        if u["id"] == user_id:
+            u["credenciales_smtp"] = credenciales
+            _guardar_db_local(data)
+            return True
+    return False
+
+
+def obtener_credenciales_smtp(user_id: str) -> dict:
+    """
+    Retorna las credenciales SMTP del usuario.
+    Si no tiene configuradas las suyas, retorna dict vacío
+    (el engine usa los defaults de config.py en ese caso).
+    """
+    if supabase_client:
+        try:
+            res = supabase_client.table("usuarios_acceso").select("credenciales_smtp").eq("id", user_id).execute()
+            if res.data:
+                return res.data[0].get("credenciales_smtp") or {}
+        except Exception as e:
+            logger.error(f"Error leyendo credenciales SMTP de Supabase: {e}")
+
+    data = _cargar_db_local()
+    for u in data.get("usuarios", []):
+        if u["id"] == user_id:
+            return u.get("credenciales_smtp") or {}
+    return {}
 
 
 def obtener_permisos_usuario(user_id: str) -> dict:

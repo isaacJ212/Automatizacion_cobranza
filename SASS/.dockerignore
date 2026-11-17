@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.pyo
+.env
+.venv/
+venv/
+.git/
+*.md
+sessions/
+capturas/
+capturas_costo/
+local_db.json
+*.log

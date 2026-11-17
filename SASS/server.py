@@ -6,7 +6,7 @@ import logging
 from datetime import datetime
 from typing import Dict, Any, Optional, List
 
-from fastapi import FastAPI, Request, BackgroundTasks, HTTPException, Header
+from fastapi import FastAPI, Request, BackgroundTasks, HTTPException, Header, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -16,6 +16,7 @@ from pydantic import BaseModel
 import config
 import db_client
 from saas_engine_v2 import SaaSAutomationEngine
+from extension_bridge import bridge_hub
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("server")
@@ -94,11 +95,20 @@ class ValidateWhatsAppRequest(BaseModel):
     nombre: Optional[str] = "Cliente"
     mensaje: Optional[str] = None
 
+class UpdateCredentialsRequest(BaseModel):
+    secret: str
+    smtp_email: Optional[str] = None       # correo remitente del usuario
+    smtp_password: Optional[str] = None    # contraseña de aplicación (Gmail App Password)
+    smtp_server: Optional[str] = None      # default: smtp.gmail.com
+    smtp_port: Optional[int] = None        # default: 587
+    imap_server: Optional[str] = None      # default: imap.gmail.com
+
 class StartAutomationRequest(BaseModel):
     token: str
     modo: str = "2"
     max_clientes: int = 50
     browser_mode: str = "cdp"
+    modo_visual: bool = False
 
 class StopAutomationRequest(BaseModel):
     token: str
@@ -199,6 +209,23 @@ async def api_admin_delete_user(user_id: str, secret: str):
         raise HTTPException(status_code=401, detail="No autorizado")
     ok = db_client.eliminar_usuario_acceso(user_id)
     return {"success": ok}
+
+@app.put("/api/admin/users/{user_id}/credentials")
+async def api_admin_update_credentials(user_id: str, req: UpdateCredentialsRequest):
+    """Guarda el correo SMTP y contraseña propios de un usuario.
+    Los campos vacíos o no enviados conservan los defaults globales de config.py.
+    """
+    if req.secret != config.ADMIN_SECRET:
+        raise HTTPException(status_code=401, detail="No autorizado")
+    credenciales = {}
+    if req.smtp_email:    credenciales["smtp_email"]    = req.smtp_email.strip()
+    if req.smtp_password: credenciales["smtp_password"] = req.smtp_password.replace(" ", "")
+    if req.smtp_server:   credenciales["smtp_server"]   = req.smtp_server.strip()
+    if req.smtp_port:     credenciales["smtp_port"]     = int(req.smtp_port)
+    if req.imap_server:   credenciales["imap_server"]   = req.imap_server.strip()
+    ok = db_client.guardar_credenciales_smtp(user_id, credenciales)
+    return {"success": ok}
+
 
 @app.post("/api/admin/users/{user_id}/permissions")
 async def api_admin_update_permissions(user_id: str, req: UpdatePermissionsRequest):
@@ -346,29 +373,115 @@ async def api_validate_whatsapp(req: ValidateWhatsAppRequest):
     return res
 
 # =====================================================================
+# BRIDGE EXTENSIÓN (modo local SIN puerto 9222) + estado CDP opcional
+# =====================================================================
+@app.on_event("startup")
+async def _bind_bridge_loop():
+    bridge_hub.bind_loop(asyncio.get_running_loop())
+
+
+@app.websocket("/ws/extension-bridge")
+async def ws_extension_bridge(websocket: WebSocket):
+    """La extensión CobranzaFlow Connect se enlaza aquí y controla la pestaña activa."""
+    await websocket.accept()
+    bridge_hub.bind_loop(asyncio.get_running_loop())
+    agent = None
+    try:
+        while True:
+            data = await websocket.receive_json()
+            msg_type = data.get("type")
+
+            if msg_type == "hello":
+                agent = await bridge_hub.register(websocket, meta={
+                    "name": data.get("name"),
+                    "version": data.get("version"),
+                    "userAgent": data.get("userAgent"),
+                })
+                await websocket.send_json({"type": "welcome", "agent_id": agent.agent_id})
+                logger.info(f"🔌 Extensión conectada: {agent.agent_id}")
+                continue
+
+            if not agent:
+                continue
+
+            import time as _time
+            agent.last_seen = _time.time()
+
+            if msg_type == "ping":
+                await websocket.send_json({"type": "pong", "ts": data.get("ts")})
+            elif msg_type == "rpc_result":
+                await bridge_hub.resolve_rpc(
+                    agent.agent_id,
+                    data.get("id"),
+                    bool(data.get("ok")),
+                    data.get("result"),
+                    data.get("error"),
+                )
+    except WebSocketDisconnect:
+        pass
+    except Exception as e:
+        logger.warning(f"Bridge WS error: {e}")
+    finally:
+        if agent:
+            await bridge_hub.unregister(agent.agent_id)
+            logger.info(f"🔌 Extensión desconectada: {agent.agent_id}")
+
+
+@app.get("/api/local/status")
+@app.get("/api/cdp/status")
+async def api_local_status():
+    """Estado de sesión: perfil Brave en esta PC o archivo sessions/*.json (sin extensión ni debug)."""
+    import brave_session
+    user_id = "default"
+    session_file = os.path.join(config.BASE_DIR, "sessions", f"session_{user_id}.json")
+    # Usar cualquier session_*.json si existe
+    dir_s = os.path.join(config.BASE_DIR, "sessions")
+    if os.path.isdir(dir_s):
+        for name in os.listdir(dir_s):
+            if name.startswith("session_") and name.endswith(".json"):
+                session_file = os.path.join(dir_s, name)
+                break
+    st = brave_session.estado_sesion_local(session_file)
+    ext = bridge_hub.status()
+    st["extension"] = ext
+    if ext.get("ok"):
+        st["ok"] = True
+        st["mode"] = "extension"
+        st["mensaje"] = ext.get("mensaje")
+    else:
+        st["ok"] = True if st.get("perfiles_brave") or st.get("cookies") else st.get("ok")
+        if not st.get("mensaje"):
+            st["mensaje"] = ext.get("mensaje")
+    return st
+
+
+# =====================================================================
 # RUTAS DE AUTOMATIZACIÓN DE COBRANZA
 # =====================================================================
-def _correr_automatizacion_en_hilo(execution_id: str, engine: SaaSAutomationEngine, modo: str, max_clientes: int, browser_mode: str, loop: asyncio.AbstractEventLoop):
+def _correr_automatizacion_en_hilo(execution_id: str, queue: asyncio.Queue, engine: SaaSAutomationEngine, modo: str, max_clientes: int, browser_mode: str, modo_visual: bool, loop: asyncio.AbstractEventLoop):
+    def safe_put(item: dict):
+        try:
+            if not loop.is_closed():
+                asyncio.run_coroutine_threadsafe(queue.put(item), loop)
+        except Exception as q_err:
+            logger.warning(f"No se pudo encolar evento en {execution_id}: {q_err}")
+
     try:
-        stats = engine.ejecutar(modo=modo, max_clientes=max_clientes, browser_mode=browser_mode)
-        # Notificar estadísticas finales
-        asyncio.run_coroutine_threadsafe(
-            execution_queues[execution_id].put({"type": "stats", **stats}),
-            loop
+        stats = engine.ejecutar(
+            modo=modo,
+            max_clientes=max_clientes,
+            browser_mode=browser_mode,
+            modo_visual=modo_visual,
+            event_loop=loop,
         )
+        # Notificar estadísticas finales
+        safe_put({"type": "stats", **stats})
     except Exception as e:
         logger.error(f"Error en ejecución {execution_id}: {e}")
-        asyncio.run_coroutine_threadsafe(
-            execution_queues[execution_id].put({"type": "log", "nivel": "ERROR", "mensaje": str(e), "cliente_id": None}),
-            loop
-        )
+        safe_put({"type": "log", "nivel": "ERROR", "mensaje": str(e), "cliente_id": None})
     finally:
-        asyncio.run_coroutine_threadsafe(
-            execution_queues[execution_id].put({"type": "done"}),
-            loop
-        )
-        if execution_id in active_engines:
-            del active_engines[execution_id]
+        safe_put({"type": "done"})
+        active_engines.pop(execution_id, None)
 
 @app.post("/api/automation/start")
 async def api_start_automation(req: StartAutomationRequest, bg_tasks: BackgroundTasks):
@@ -397,29 +510,55 @@ async def api_start_automation(req: StartAutomationRequest, bg_tasks: Background
     # Logger callback que envía datos a la cola asíncrona
     def logger_cb(nivel: str, mensaje: str, cliente_id: Optional[str] = None):
         try:
-            asyncio.run_coroutine_threadsafe(
-                queue.put({
-                    "type": "log",
-                    "nivel": nivel,
-                    "mensaje": mensaje,
-                    "cliente_id": cliente_id
-                }),
-                loop
-            )
+            if not loop.is_closed():
+                asyncio.run_coroutine_threadsafe(
+                    queue.put({
+                        "type": "log",
+                        "nivel": nivel,
+                        "mensaje": mensaje,
+                        "cliente_id": cliente_id
+                    }),
+                    loop
+                )
         except Exception:
             pass
 
-    engine = SaaSAutomationEngine(logger_cb=logger_cb, config_user=user)
+    # Callback visual para emitir capturas de pantalla en tiempo real al dashboard
+    def visual_cb(etapa: str, img_base64: str, cliente_id: Optional[str] = None):
+        try:
+            if not loop.is_closed():
+                asyncio.run_coroutine_threadsafe(
+                    queue.put({
+                        "type": "visual_preview",
+                        "etapa": etapa,
+                        "img": img_base64,
+                        "cliente_id": cliente_id
+                    }),
+                    loop
+                )
+        except Exception:
+            pass
+
+    # Aplanar credenciales SMTP del usuario dentro de config_user
+    # El engine usa config_user.get("smtp_email") etc. — si está vacío, usa config.py
+    config_user = dict(user)
+    creds = user.get("credenciales_smtp") or {}
+    for campo in ("smtp_email", "smtp_password", "smtp_server", "smtp_port", "imap_server"):
+        if creds.get(campo):
+            config_user[campo] = creds[campo]
+    engine = SaaSAutomationEngine(logger_cb=logger_cb, visual_cb=visual_cb, config_user=config_user)
     active_engines[execution_id] = engine
 
-    # Ejecutar en segundo plano
+    # Ejecutar en segundo plano con referencia directa al objeto queue
     bg_tasks.add_task(
         _correr_automatizacion_en_hilo,
         execution_id,
+        queue,
         engine,
         req.modo,
         req.max_clientes,
         req.browser_mode,
+        req.modo_visual,
         loop
     )
 
@@ -450,8 +589,9 @@ async def api_stream_logs(execution_id: str):
         except asyncio.CancelledError:
             pass
         finally:
-            if execution_id in execution_queues:
-                del execution_queues[execution_id]
+            # Solo retirar la cola si el motor ya finalizó su ejecución
+            if execution_id not in active_engines:
+                execution_queues.pop(execution_id, None)
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
