@@ -139,20 +139,31 @@
         return true;
     }
 
+    // Simular un clic real (mousedown + mouseup + click) para que React lo detecte
+    function clicReal(el) {
+        try {
+            el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
+            el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
+            el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+        } catch(e) {
+            try { el.click(); } catch(_) {}
+        }
+    }
+
     // =================================================================
-    // LEER TABLA DE CLIENTES
+    // LEER TABLA DE CLIENTES (revelando emails al momento)
     // =================================================================
     async function leerClientes() {
         await esperarSelector('.ant-table-tbody tr.ant-table-row, .ant-table-row', 15000);
         const selector = '.ant-table-scroll .ant-table-tbody tr.ant-table-row, .ant-table-body:not(.ant-table-body-inner) tr.ant-table-row, tr.ant-table-row';
         const filas = document.querySelectorAll(selector);
         const clientes = [];
-        filas.forEach(fila => {
+        for (const fila of filas) {
             const celdas = fila.querySelectorAll('td');
-            if (celdas.length < 7) return;
+            if (celdas.length < 7) continue;
             const textoId = celdas[0].innerText.trim();
             const matchId = textoId.match(/\d+/);
-            if (!matchId) return;
+            if (!matchId) continue;
             const textoNombre = celdas[4].innerText.trim();
             const lineas = textoNombre.split('\n').map(l => l.trim()).filter(l => l);
             let nombre = 'Cliente';
@@ -160,41 +171,74 @@
                 if (!/\d{3,}/.test(linea) && linea.length > 2) { nombre = linea; break; }
             }
             if (nombre === 'Cliente' && lineas.length) nombre = lineas[lineas.length - 1];
+            // Obtener email (revelar si esta enmascarado)
             let email = '';
             const celdaEmail = celdas[6];
-            const textoEmail = celdaEmail.innerText.trim();
-            const matchEmail = textoEmail.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
-            if (matchEmail && !matchEmail[0].includes('*')) email = matchEmail[0];
-            clientes.push({ id: matchId[0], nombre: nombre, email: email, celdaEmail: celdaEmail });
-        });
+            if (celdaEmail) {
+                email = await obtenerEmailDeCelda(celdaEmail);
+            }
+            log(`Leido: ${nombre} (ID ${matchId[0]}) - Email: ${email || 'NO ENCONTRADO'}`);
+            clientes.push({ id: matchId[0], nombre: nombre, email: email });
+        }
         return clientes;
     }
 
-    // Revelar email enmascarado
-    async function revelarEmail(celdaEmail) {
-        if (!celdaEmail) return '';
-        const texto = celdaEmail.innerText.trim();
-        if (!texto.includes('*')) {
-            const m = texto.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
-            return m ? m[0] : '';
+    // Obtener email de una celda, revelandolo si esta enmascarado
+    async function obtenerEmailDeCelda(celda) {
+        if (!celda) return '';
+        // 1. Ya esta visible sin asteriscos?
+        let texto = celda.innerText.trim();
+        let m = texto.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
+        if (m && !m[0].includes('*')) return m[0];
+        // 2. Esta en un atributo title o data?
+        const titulo = celda.getAttribute('title') || '';
+        if (titulo.includes('@') && !titulo.includes('*')) {
+            const mt = titulo.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
+            if (mt) return mt[0];
         }
-        for (let i = 0; i < 3; i++) {
-            const enlace = celdaEmail.querySelector('a, button, span, i');
-            if (enlace) {
-                enlace.click();
-                await sleep(500);
-                const nuevo = celdaEmail.innerText.trim();
-                if (!nuevo.includes('*') && nuevo.includes('@')) {
-                    const m = nuevo.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
-                    if (m) return m[0];
-                }
+        // 3. Buscar elementos clicables y probar cada uno
+        const clickables = celda.querySelectorAll('a, button, i.anticon, .anticon, span[onclick], span[style*="cursor"], [role="button"]');
+        for (let i = 0; i < clickables.length + 3; i++) {
+            let target;
+            if (i < clickables.length) {
+                target = clickables[i];
+            } else {
+                target = celda; // ultimos intentos: la celda misma
             }
-            await sleep(300);
+            clicReal(target);
+            const revelado = await esperarCambioEmail(celda, 4000);
+            if (revelado) return revelado;
+        }
+        // 4. Revisar si aparecio un tooltip con el email
+        const tooltip = document.querySelector('.ant-tooltip-inner, .ant-popover-inner');
+        if (tooltip) {
+            const tm = tooltip.innerText.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
+            if (tm && !tm[0].includes('*')) return tm[0];
+        }
+        return '';
+    }
+
+    // Esperar a que el email aparezca en la celda (polling)
+    async function esperarCambioEmail(celda, timeout) {
+        const inicio = Date.now();
+        while (Date.now() - inicio < timeout) {
+            const texto = celda.innerText.trim();
+            if (!texto.includes('*') && texto.includes('@')) {
+                const m = texto.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
+                if (m && !m[0].includes('*')) return m[0];
+            }
+            const tooltip = document.querySelector('.ant-tooltip-inner');
+            if (tooltip) {
+                const tm = tooltip.innerText.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
+                if (tm && !tm[0].includes('*')) return tm[0];
+            }
+            await sleep(200);
         }
         return '';
     }
 
     // =================================================================
+    //     // =================================================================
     // CONTAR COLECCIONES EN FICHA
     // =================================================================
     function contarColecciones() {
@@ -464,18 +508,14 @@
                 totalProcesados++;
                 log(`[${totalProcesados}/${MAX_CLIENTES}] ${cli.nombre} (ID: ${cli.id})`);
 
-                // Revelar email si está enmascarado
+                // El email ya fue revelado en leerClientes()
                 let correo = cli.email;
-                if (!correo && cli.celdaEmail) {
-                    correo = await revelarEmail(cli.celdaEmail);
-                }
-
                 // MODO 4: Solo correo
                 if (soloCorreo) {
-                    if (!correo) { log('Sin correo, saltando'); continue; }
+                    if (!correo) { log(`Sin correo para ${cli.nombre}, saltando`); continue; }
                     log(`Enviando correo a ${correo}...`);
                     const ok = await enviarCorreoAPI(correo, cli.nombre);
-                    log(ok ? 'Correo enviado' : 'Error al enviar correo');
+                    log(ok ? 'Correo enviado OK' : 'Error al enviar correo');
                     await sleep(1000);
                     continue;
                 }
