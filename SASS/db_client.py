@@ -165,6 +165,42 @@ def calcular_tiempo_restante(fecha_exp_str: str) -> dict:
 # OPERACIONES DE AUTENTICACIÓN Y DISPOSITIVOS
 # =====================================================================
 
+def validar_token_simple(token: str) -> Tuple[bool, Optional[Dict[str, Any]], str]:
+    """
+    Validacion ligera de token SIN registrar dispositivos.
+    Solo verifica que el token exista, el usuario este activo y no expirado.
+    Usada por endpoints de API internos (envio de correo, etc.).
+    """
+    if supabase_client:
+        try:
+            res = supabase_client.table("usuarios_acceso").select("*").eq("token", token).execute()
+            if not res.data:
+                return False, None, "Token no valido"
+            user = res.data[0]
+            if not user.get("activo", True):
+                return False, None, "Cuenta deshabilitada"
+            tiempo = calcular_tiempo_restante(user["fecha_expiracion"])
+            if tiempo["expirado"]:
+                return False, None, "Suscripcion expirada"
+            user["tiempo_restante"] = tiempo
+            return True, user, ""
+        except Exception as e:
+            logger.error(f"Error validar_token_simple Supabase: {e}")
+
+    # Fallback local
+    data = _cargar_db_local()
+    user = next((u for u in data["usuarios"] if u["token"].upper() == token.upper()), None)
+    if not user:
+        return False, None, "Token no valido"
+    if not user.get("activo", True):
+        return False, None, "Cuenta deshabilitada"
+    tiempo = calcular_tiempo_restante(user["fecha_expiracion"])
+    if tiempo["expirado"]:
+        return False, None, "Suscripcion expirada"
+    user["tiempo_restante"] = tiempo
+    return True, user, ""
+
+
 def validar_acceso_token(token: str, device_id: str, device_name: str = "Navegador Web", ip: str = "127.0.0.1") -> Tuple[bool, Optional[Dict[str, Any]], str]:
     """
     Valida un token, comprueba expiración y controla el límite de dispositivos.

@@ -388,7 +388,7 @@ async def api_validate_whatsapp(req: ValidateWhatsAppRequest):
 @app.post("/api/email/send")
 async def api_send_email_api(req: SendEmailApiRequest):
     """Envia un correo SMTP usando las credenciales del usuario (o las globales)."""
-    valid, user, _ = db_client.validar_acceso_token(req.token, device_id="email_api")
+    valid, user, _ = db_client.validar_token_simple(req.token)
     if not user:
         return {"success": False, "message": "Token de acceso no valido"}
 

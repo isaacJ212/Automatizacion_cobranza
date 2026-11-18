@@ -519,10 +519,17 @@
                 onload: function(res) {
                     try {
                         var data = JSON.parse(res.responseText);
+                        if (!data.success) log('Servidor: ' + (data.message || 'Error desconocido'));
                         resolve(data.success === true);
-                    } catch(e) { resolve(false); }
+                    } catch(e) {
+                        log('Respuesta invalida del servidor');
+                        resolve(false);
+                    }
                 },
-                onerror: function() { log('Error de conexion al enviar correo'); resolve(false); }
+                onerror: function() {
+                    log('Error de conexion a ' + BACKEND_URL + '/api/email/send');
+                    resolve(false);
+                }
             });
         });
     }
