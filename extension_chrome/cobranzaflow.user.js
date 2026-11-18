@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         CobranzaFlow 360 — Automação Nativa
 // @namespace    cobranzaflow360
-// @version      1.1
-// @description  Automação de cobrança diretamente na página do dbaifin.com — sem extensão, sem CDP, sem porta 9222
+// @version      2.0
+// @description  Automação de cobrança nativa no dbaifin.com — sem extensão, sem CDP, sem porta 9222
 // @match        *://*.dbaifin.com/*
 // @match        *://brmgr.dbaifin.com/*
 // @include      *://*.dbaifin.com/*
@@ -16,10 +16,10 @@
 (function() {
     'use strict';
 
-    console.log('[CobranzaFlow] Userscript cargado en:', window.location.href);
+    console.log('[CobranzaFlow] Userscript v2.0 cargado en:', window.location.href);
 
     // =================================================================
-    // CONFIGURACIÓN (se guarda en GM storage)
+    // CONFIGURACIÓN
     // =================================================================
     let BACKEND_URL = GM_getValue('cf_backend_url', '');
     let TOKEN = GM_getValue('cf_token', '');
@@ -69,8 +69,8 @@
     const TODAS = FASE1.concat(FASE2).concat(FASE3);
 
     function obtenerMensaje(indice, nombre, cantCol) {
-        const partes = (nombre || "Cliente").split(" ").filter(p => p.length > 1);
-        let compacto;
+        const partes = (nombre || "Cliente").split(" ").filter(function(p) { return p.length > 1; });
+        var compacto;
         if (partes.length > 1 && partes[0].toLowerCase() !== "cliente") {
             compacto = partes[0] + " " + partes[1][0].toUpperCase() + ".";
         } else if (partes.length === 1 && partes[0].toLowerCase() !== "cliente") {
@@ -78,45 +78,52 @@
         } else {
             compacto = "Cliente";
         }
-        const fase = Math.min(cantCol, 2);
-        const idx = (fase * 10) + (indice % 10);
-        const plantilla = TODAS[idx % TODAS.length];
-        let msg = plantilla.replace(/{nome}/g, compacto);
+        var fase = Math.min(cantCol, 2);
+        var idx = (fase * 10) + (indice % 10);
+        var plantilla = TODAS[idx % TODAS.length];
+        var msg = plantilla.replace(/{nome}/g, compacto);
         if (msg.length > 285) msg = msg.substring(0, 282) + "...";
         return { texto: msg, num: (idx % TODAS.length) + 1 };
     }
 
     // =================================================================
-    // UTILIDADES
+    // UTILIDADES BÁSICAS
     // =================================================================
-    function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+    function sleep(ms) {
+        return new Promise(function(r) { setTimeout(r, ms); });
+    }
 
     function log(msg) {
-        const el = document.getElementById('cf_log');
+        var el = document.getElementById('cf_log');
         if (el) {
-            const ts = new Date().toLocaleTimeString();
-            el.innerHTML = `<div style="padding:2px 0;border-bottom:1px solid #1e293b;font-size:11px;">[${ts}] ${msg}</div>` + el.innerHTML;
+            var ts = new Date().toLocaleTimeString();
+            var div = document.createElement('div');
+            div.style.cssText = 'padding:2px 0;border-bottom:1px solid #1e293b;font-size:11px;';
+            div.textContent = '[' + ts + '] ' + msg;
+            el.insertBefore(div, el.firstChild);
         }
         console.log('[CobranzaFlow]', msg);
     }
 
-    async function esperarSelector(selector, timeout = 12000) {
-        const inicio = Date.now();
+    async function esperarSelector(selector, timeout) {
+        timeout = timeout || 12000;
+        var inicio = Date.now();
         while (Date.now() - inicio < timeout) {
-            const el = document.querySelector(selector);
+            var el = document.querySelector(selector);
             if (el) return el;
             await sleep(300);
         }
         return null;
     }
 
-    async function esperarBoton(textos, timeout = 16000) {
-        const inicio = Date.now();
+    async function esperarBoton(textos, timeout) {
+        timeout = timeout || 16000;
+        var inicio = Date.now();
         while (Date.now() - inicio < timeout) {
-            const btns = [...document.querySelectorAll('button, .ant-btn, [role=button]')];
-            const found = btns.find(b => {
-                const t = (b.innerText || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-                return textos.some(txt => t.includes(txt));
+            var btns = Array.prototype.slice.call(document.querySelectorAll('button, .ant-btn, [role="button"]'));
+            var found = btns.find(function(b) {
+                var t = (b.innerText || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                return textos.some(function(txt) { return t.includes(txt); });
             });
             if (found) return found;
             await sleep(400);
@@ -124,22 +131,7 @@
         return null;
     }
 
-    function clickBotonPorTexto(textos) {
-        const btns = [...document.querySelectorAll('button, .ant-btn, [role=button]')];
-        const norm = t => (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
-        const wanted = textos.map(norm);
-        const matched = btns.filter(b => {
-            const h = norm(b.innerText || b.textContent || '');
-            return wanted.some(w => h.includes(w));
-        });
-        if (matched.length === 0) return false;
-        const lg = matched.filter(b => (b.className || '').includes('ant-btn-lg'));
-        const el = lg.length ? lg[lg.length - 1] : matched[matched.length - 1];
-        el.click();
-        return true;
-    }
-
-    // Simular un clic real (mousedown + mouseup + click) para que React lo detecte
+    // Simular un clic real para que React lo detecte
     function clicReal(el) {
         try {
             el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
@@ -150,87 +142,170 @@
         }
     }
 
+    // Setear valor en un elemento React (textarea o input)
+    function setearValorReact(el, valor) {
+        var proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+        var desc = Object.getOwnPropertyDescriptor(proto, 'value');
+        if (desc && desc.set) {
+            desc.set.call(el, valor);
+        } else {
+            el.value = valor;
+        }
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
     // =================================================================
-    // LEER TABLA DE CLIENTES (revelando emails al momento)
+    // EXTRAER EMAIL DE REACT FIBER (datos crudos sin enmascarar)
+    // =================================================================
+    function extraerDatosReact(el) {
+        if (!el) return null;
+        try {
+            var fiberKey = Object.keys(el).find(function(k) {
+                return k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$');
+            });
+            if (!fiberKey) return null;
+            var cur = el[fiberKey];
+            var depth = 0;
+            while (cur && depth < 50) {
+                if (cur.memoizedProps) {
+                    if (cur.memoizedProps.record && typeof cur.memoizedProps.record === 'object') {
+                        return cur.memoizedProps.record;
+                    }
+                }
+                cur = cur.return;
+                depth++;
+            }
+        } catch(e) {}
+        return null;
+    }
+
+    function buscarEmailEnObjeto(obj, profundidad) {
+        profundidad = profundidad || 0;
+        if (!obj || typeof obj !== 'object' || profundidad > 4) return '';
+        try {
+            var keys = Object.keys(obj);
+            for (var i = 0; i < keys.length; i++) {
+                var key = keys[i];
+                var val = obj[key];
+                if (typeof val === 'string') {
+                    if (/email|mail|correo/i.test(key) && val.indexOf('@') !== -1 && val.indexOf('*') === -1) {
+                        var m = val.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
+                        if (m) return m[0];
+                    }
+                }
+            }
+            for (var j = 0; j < keys.length; j++) {
+                var val2 = obj[keys[j]];
+                if (val2 && typeof val2 === 'object' && !Array.isArray(val2) && profundidad < 3) {
+                    var found = buscarEmailEnObjeto(val2, profundidad + 1);
+                    if (found) return found;
+                }
+                if (Array.isArray(val2) && profundidad < 3) {
+                    for (var k = 0; k < val2.length; k++) {
+                        if (val2[k] && typeof val2[k] === 'object') {
+                            var found2 = buscarEmailEnObjeto(val2[k], profundidad + 1);
+                            if (found2) return found2;
+                        }
+                    }
+                }
+            }
+        } catch(e) {}
+        return '';
+    }
+
+    // =================================================================
+    // LEER TABLA DE CLIENTES
     // =================================================================
     async function leerClientes() {
-        await esperarSelector('.ant-table-tbody tr.ant-table-row, .ant-table-row', 15000);
-        const selector = '.ant-table-scroll .ant-table-tbody tr.ant-table-row, .ant-table-body:not(.ant-table-body-inner) tr.ant-table-row, tr.ant-table-row';
-        const filas = document.querySelectorAll(selector);
-        const clientes = [];
-        for (const fila of filas) {
-            const celdas = fila.querySelectorAll('td');
-            if (celdas.length < 7) continue;
-            const textoId = celdas[0].innerText.trim();
-            const matchId = textoId.match(/\d+/);
+        await esperarSelector('.ant-table-tbody tr.ant-table-row, tr.ant-table-row', 15000);
+        var selector = '.ant-table-scroll .ant-table-tbody tr.ant-table-row, .ant-table-body tr.ant-table-row, tr.ant-table-row';
+        var filas = document.querySelectorAll(selector);
+        var clientes = [];
+        var vistos = {};
+        for (var i = 0; i < filas.length; i++) {
+            var fila = filas[i];
+            var celdas = fila.querySelectorAll('td');
+            if (celdas.length < 5) continue;
+            var textoId = celdas[0].innerText.trim();
+            var matchId = textoId.match(/\d+/);
             if (!matchId) continue;
-            const textoNombre = celdas[4].innerText.trim();
-            const lineas = textoNombre.split('\n').map(l => l.trim()).filter(l => l);
-            let nombre = 'Cliente';
-            for (const linea of lineas) {
-                if (!/\d{3,}/.test(linea) && linea.length > 2) { nombre = linea; break; }
+            if (vistos[matchId[0]]) continue;
+            vistos[matchId[0]] = true;
+
+            // Nombre
+            var nombre = 'Cliente';
+            for (var c = 0; c < celdas.length; c++) {
+                var texto = celdas[c].innerText.trim();
+                var lineas = texto.split('\n').map(function(l) { return l.trim(); }).filter(function(l) { return l.length > 0; });
+                for (var l = 0; l < lineas.length; l++) {
+                    var linea = lineas[l];
+                    if (!/\d{3,}/.test(linea) && linea.length > 2 && !/@|\d{2}\/\d|http/i.test(linea)) {
+                        nombre = linea;
+                        break;
+                    }
+                }
+                if (nombre !== 'Cliente') break;
             }
-            if (nombre === 'Cliente' && lineas.length) nombre = lineas[lineas.length - 1];
-            // Obtener email (revelar si esta enmascarado)
-            let email = '';
-            const celdaEmail = celdas[6];
-            if (celdaEmail) {
-                email = await obtenerEmailDeCelda(celdaEmail);
+
+            // EMAIL - Metodo 1: React Fiber
+            var email = '';
+            var record = extraerDatosReact(fila);
+            if (record) email = buscarEmailEnObjeto(record, 0);
+
+            // EMAIL - Metodo 2: buscar en todas las celdas
+            if (!email) {
+                for (var c2 = 0; c2 < celdas.length; c2++) {
+                    var t = celdas[c2].innerText.trim() + ' ' + (celdas[c2].innerHTML || '');
+                    var m2 = t.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
+                    if (m2 && m2[0].indexOf('*') === -1 && m2[0].indexOf('font') === -1 && m2[0].indexOf('div') === -1) {
+                        email = m2[0];
+                        break;
+                    }
+                }
             }
-            log(`Leido: ${nombre} (ID ${matchId[0]}) - Email: ${email || 'NO ENCONTRADO'}`);
+
+            // EMAIL - Metodo 3: revelar enmascarado
+            if (!email) {
+                for (var c3 = 0; c3 < celdas.length; c3++) {
+                    var txt = celdas[c3].innerText.trim();
+                    if (txt.indexOf('*') !== -1 && txt.indexOf('@') !== -1) {
+                        var revelado = await intentarRevelar(celdas[c3]);
+                        if (revelado) { email = revelado; break; }
+                    }
+                }
+            }
+
+            log('Leido: ' + nombre + ' (ID ' + matchId[0] + ') - Email: ' + (email || 'NO ENCONTRADO'));
             clientes.push({ id: matchId[0], nombre: nombre, email: email });
         }
         return clientes;
     }
 
-    // Obtener email de una celda, revelandolo si esta enmascarado
-    async function obtenerEmailDeCelda(celda) {
-        if (!celda) return '';
-        // 1. Ya esta visible sin asteriscos?
-        let texto = celda.innerText.trim();
-        let m = texto.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
-        if (m && !m[0].includes('*')) return m[0];
-        // 2. Esta en un atributo title o data?
-        const titulo = celda.getAttribute('title') || '';
-        if (titulo.includes('@') && !titulo.includes('*')) {
-            const mt = titulo.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
-            if (mt) return mt[0];
-        }
-        // 3. Buscar elementos clicables y probar cada uno
-        const clickables = celda.querySelectorAll('a, button, i.anticon, .anticon, span[onclick], span[style*="cursor"], [role="button"]');
-        for (let i = 0; i < clickables.length + 3; i++) {
-            let target;
-            if (i < clickables.length) {
-                target = clickables[i];
-            } else {
-                target = celda; // ultimos intentos: la celda misma
-            }
-            clicReal(target);
-            const revelado = await esperarCambioEmail(celda, 4000);
+    async function intentarRevelar(celda) {
+        var clickables = celda.querySelectorAll('a, button, i.anticon, .anticon, [role="button"], span');
+        var max = Math.min(clickables.length, 5);
+        for (var i = 0; i < max; i++) {
+            clicReal(clickables[i]);
+            var revelado = await esperarCambioEmail(celda, 3000);
             if (revelado) return revelado;
         }
-        // 4. Revisar si aparecio un tooltip con el email
-        const tooltip = document.querySelector('.ant-tooltip-inner, .ant-popover-inner');
-        if (tooltip) {
-            const tm = tooltip.innerText.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
-            if (tm && !tm[0].includes('*')) return tm[0];
-        }
-        return '';
+        clicReal(celda);
+        return await esperarCambioEmail(celda, 3000);
     }
 
-    // Esperar a que el email aparezca en la celda (polling)
     async function esperarCambioEmail(celda, timeout) {
-        const inicio = Date.now();
+        var inicio = Date.now();
         while (Date.now() - inicio < timeout) {
-            const texto = celda.innerText.trim();
-            if (!texto.includes('*') && texto.includes('@')) {
-                const m = texto.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
-                if (m && !m[0].includes('*')) return m[0];
+            var texto = celda.innerText.trim();
+            if (texto.indexOf('*') === -1 && texto.indexOf('@') !== -1) {
+                var m = texto.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
+                if (m && m[0].indexOf('*') === -1) return m[0];
             }
-            const tooltip = document.querySelector('.ant-tooltip-inner');
+            var tooltip = document.querySelector('.ant-tooltip-inner, .ant-popover-inner');
             if (tooltip) {
-                const tm = tooltip.innerText.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
-                if (tm && !tm[0].includes('*')) return tm[0];
+                var tm = tooltip.innerText.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
+                if (tm && tm[0].indexOf('*') === -1) return tm[0];
             }
             await sleep(200);
         }
@@ -238,66 +313,62 @@
     }
 
     // =================================================================
-    //     // =================================================================
-    // CONTAR COLECCIONES EN FICHA
+    // CONTAR COLECCIONES
     // =================================================================
     function contarColecciones() {
-        const tablas = [...document.querySelectorAll('.ant-table-wrapper')];
-        const tablaCol = tablas.find(t => /Colecci|cole[a]/i.test(t.innerText));
+        var tablas = Array.prototype.slice.call(document.querySelectorAll('.ant-table-wrapper'));
+        var tablaCol = tablas.find(function(t) { return /cole/i.test(t.innerText); });
         if (!tablaCol) return 0;
         if (tablaCol.querySelector('.ant-table-placeholder')) return 0;
         return tablaCol.querySelectorAll('tbody tr:not(.ant-table-placeholder)').length;
     }
 
     // =================================================================
-    // ENVIAR SMS EN LA PLATAFORMA
+    // ENVIAR SMS
     // =================================================================
     async function enviarSMS(nombre, cantCol, ronda) {
-        const btn = await esperarBoton(['enviar mensajes', 'enviar mensagens', 'enviar sms', 'send message'], 12000);
+        var btn = await esperarBoton(['enviar mensajes', 'enviar mensagens', 'enviar sms', 'send message'], 12000);
         if (!btn) { log('No se encontro boton enviar mensajes'); return false; }
         btn.click();
         await sleep(800);
 
-        const modal = document.querySelector('.ant-modal-content') || document.querySelector('.ant-modal');
-        if (!modal || !modal.offsetParent) { log('Modal SMS no aparecio'); return false; }
+        var modal = document.querySelector('.ant-modal-content') || document.querySelector('.ant-modal');
+        if (!modal) { log('Modal SMS no aparecio'); return false; }
 
-        let idx = ronda;
-        for (let intento = 1; intento <= 4; intento++) {
-            const { texto, num } = obtenerMensaje(idx, nombre, cantCol);
-            const textarea = modal.querySelector('textarea#content, textarea');
+        var idx = ronda;
+        for (var intento = 1; intento <= 4; intento++) {
+            var msgInfo = obtenerMensaje(idx, nombre, cantCol);
+            var textarea = modal.querySelector('textarea#content, textarea');
             if (!textarea) { log('No se encontro textarea'); return false; }
 
-            const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
-            setter.call(textarea, '');
-            textarea.dispatchEvent(new Event('input', { bubbles: true }));
+            setearValorReact(textarea, '');
             await sleep(200);
-            setter.call(textarea, texto);
-            textarea.dispatchEvent(new Event('input', { bubbles: true }));
+            setearValorReact(textarea, msgInfo.texto);
             await sleep(400);
 
-            const btnsAceptar = [...modal.querySelectorAll('button')];
-            const btnAceptar = btnsAceptar.find(b => /aceptar/i.test(b.innerText)) || btnsAceptar[btnsAceptar.length - 1];
+            var btnsAceptar = Array.prototype.slice.call(modal.querySelectorAll('button'));
+            var btnAceptar = btnsAceptar.find(function(b) { return /aceptar/i.test(b.innerText); }) || btnsAceptar[btnsAceptar.length - 1];
             if (btnAceptar) btnAceptar.click();
             await sleep(1200);
 
-            const errorEl = document.querySelector('.ant-message-error, .ant-notification-notice-error, .ant-form-explain');
-            const errorTxt = errorEl ? errorEl.innerText.trim() : '';
+            var errorEl = document.querySelector('.ant-message-error, .ant-notification-notice-error, .ant-form-explain');
+            var errorTxt = errorEl ? errorEl.innerText.trim() : '';
 
             if (/maximo tr|limite|cupo/i.test(errorTxt)) {
                 log('Limite de 3 mensajes alcanzado');
-                if (document.querySelector('.ant-modal-content')) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27 }));
+                try { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27 })); } catch(_) {}
                 return false;
             }
             if (/intercep|similar|historic|repetid|padrao|bloque|rejeit|duplicad|identic|falha/i.test(errorTxt)) {
-                log(`Interceptado por similitud (intento ${intento}). Rotando variante...`);
+                log('Interceptado por similitud (intento ' + intento + '). Rotando...');
                 idx += 1;
                 await sleep(600);
                 continue;
             }
 
-            const modalCerrado = !document.querySelector('.ant-modal-content') || !document.querySelector('.ant-modal-content').offsetParent;
-            if (modalCerrado) {
-                log(`SMS enviado (variante #${num})`);
+            var modalVisible = document.querySelector('.ant-modal-content');
+            if (!modalVisible || !modalVisible.offsetParent) {
+                log('SMS enviado (variante #' + msgInfo.num + ')');
                 return true;
             }
             idx += 1;
@@ -305,7 +376,7 @@
         }
 
         log('No se pudo enviar SMS tras 4 intentos');
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27 }));
+        try { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27 })); } catch(_) {}
         await sleep(500);
         return false;
     }
@@ -313,145 +384,145 @@
     // =================================================================
     // LLENAR MODAL DE COLECCIÓN
     // =================================================================
+    function opcionesDropdownVisibles() {
+        // Buscar el dropdown que esta actualmente abierto/visible
+        var dropdowns = document.querySelectorAll('.ant-select-dropdown');
+        for (var i = dropdowns.length - 1; i >= 0; i--) {
+            var dd = dropdowns[i];
+            if (dd.offsetParent !== null && dd.querySelectorAll('li').length > 0) {
+                return Array.prototype.slice.call(dd.querySelectorAll('li'));
+            }
+        }
+        // Fallback: cualquier li de dropdown
+        var allLi = document.querySelectorAll('.ant-select-dropdown li');
+        return Array.prototype.slice.call(allLi);
+    }
+
     async function llenarColeccion(canal) {
-        const btn = await esperarBoton(['agregar estado de coleccion', 'agregar estado de colecao', 'anadir estado', 'adicionar estado', 'a\u00f1adir estado'], 10000);
+        var btn = await esperarBoton(['agregar estado de coleccion', 'agregar estado de colecao', 'anadir estado', 'adicionar estado'], 10000);
         if (!btn) { log('No se encontro boton agregar coleccion'); return false; }
         btn.click();
         await sleep(1000);
 
-        const modal = document.querySelector('.ant-modal-content') || document.querySelector('.ant-modal');
-        if (!modal || !modal.offsetParent) { log('Modal coleccion no aparecio'); return false; }
+        var modal = document.querySelector('.ant-modal-content') || document.querySelector('.ant-modal');
+        if (!modal) { log('Modal coleccion no aparecio'); return false; }
 
         // 1. Canal de contacto
-        const selectCanal = modal.querySelector('div#reasonId2.ant-select') || modal.querySelector('.ant-select');
+        var selectCanal = modal.querySelector('div#reasonId2') || modal.querySelector('.ant-select');
         if (selectCanal) {
-            selectCanal.click();
+            clicReal(selectCanal);
             await sleep(400);
-            const opciones = [...document.querySelectorAll('.ant-select-dropdown:visible li, .ant-select-dropdown li')];
-            const op = opciones.find(o => {
-                const t = (o.innerText || '').toLowerCase();
-                return canal === 'sms' ? t.includes('mensaje corto') : t.includes('e-mail') || t.includes('email');
+            var opciones = opcionesDropdownVisibles();
+            var op = opciones.find(function(o) {
+                var t = (o.innerText || '').toLowerCase();
+                return canal === 'sms' ? t.indexOf('mensaje corto') !== -1 : (t.indexOf('e-mail') !== -1 || t.indexOf('email') !== -1);
             });
-            if (op) op.click();
+            if (op) clicReal(op);
             await sleep(400);
         }
 
         // 2. Tipo de numero
-        const selectTipo = modal.querySelector('div#telephoneType.ant-select');
+        var selectTipo = modal.querySelector('div#telephoneType');
         if (selectTipo) {
-            selectTipo.click();
+            clicReal(selectTipo);
             await sleep(400);
-            const opciones = [...document.querySelectorAll('.ant-select-dropdown:visible li, .ant-select-dropdown li')];
+            var opciones2 = opcionesDropdownVisibles();
             if (canal === 'sms') {
-                const personal = opciones.find(o => /personal/i.test(o.innerText));
-                if (personal) personal.click();
-                else if (opciones.length) opciones[0].click();
+                var personal = opciones2.find(function(o) { return /personal/i.test(o.innerText); });
+                if (personal) clicReal(personal);
+                else if (opciones2.length) clicReal(opciones2[0]);
             } else {
-                const movil = opciones.find(o => /movil|m[oó]vel/i.test(o.innerText));
-                if (movil) movil.click();
-                else if (opciones.length) opciones[0].click();
+                var movil = opciones2.find(function(o) { return /movil|m[oó]vel/i.test(o.innerText); });
+                if (movil) clicReal(movil);
+                else if (opciones2.length) clicReal(opciones2[0]);
             }
             await sleep(400);
         }
 
         // 3. Numero telefonico
-        const selectNum = modal.querySelector('div#telephoneNo.ant-select');
+        var selectNum = modal.querySelector('div#telephoneNo');
         if (selectNum) {
-            selectNum.click();
+            clicReal(selectNum);
             await sleep(400);
-            const opciones = [...document.querySelectorAll('.ant-select-dropdown:visible li:not(.ant-select-dropdown-menu-item-disabled)')];
-            if (opciones.length) opciones[0].click();
-            else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27 }));
+            var opciones3 = opcionesDropdownVisibles().filter(function(o) { return o.className.indexOf('disabled') === -1; });
+            if (opciones3.length) clicReal(opciones3[0]);
             await sleep(400);
         }
 
         // 4. Estado de comunicacion
-        const selectEstado = modal.querySelector('div#reasonId.ant-select');
+        var selectEstado = modal.querySelector('div#reasonId');
         if (selectEstado) {
-            selectEstado.click();
+            clicReal(selectEstado);
             await sleep(400);
-            const opciones = [...document.querySelectorAll('.ant-select-dropdown:visible li, .ant-select-dropdown li')];
-            const estado = canal === 'sms' ? 'sms enviado' : 'correo enviado';
-            const op = opciones.find(o => o.innerText.toLowerCase().includes(estado));
-            if (op) op.click();
+            var opciones4 = opcionesDropdownVisibles();
+            var estadoTxt = canal === 'sms' ? 'sms enviado' : 'correo enviado';
+            var op4 = opciones4.find(function(o) { return o.innerText.toLowerCase().indexOf(estadoTxt) !== -1; });
+            if (op4) clicReal(op4);
             await sleep(400);
         }
 
         // 5. Fecha de seguimiento (hoy)
-        const pickerIcon = modal.querySelector('.ant-calendar-picker-icon');
-        const pickerWrap = modal.querySelector('#nextFollowTime, .ant-calendar-picker');
-        const pickerInput = modal.querySelector('.ant-calendar-picker-input, #nextFollowTime input');
-        if (pickerIcon) pickerIcon.click();
-        else if (pickerWrap) pickerWrap.click();
-        else if (pickerInput) pickerInput.click();
+        var pickerIcon = modal.querySelector('.ant-calendar-picker-icon');
+        var pickerWrap = modal.querySelector('#nextFollowTime, .ant-calendar-picker');
+        var pickerInput = modal.querySelector('.ant-calendar-picker-input, #nextFollowTime input');
+        if (pickerIcon) clicReal(pickerIcon);
+        else if (pickerWrap) clicReal(pickerWrap);
+        else if (pickerInput) clicReal(pickerInput);
         await sleep(500);
 
-        const hoyBtn = document.querySelector('.ant-calendar-picker-container a.ant-calendar-today-btn, .ant-calendar-today-btn');
-        const celdaHoy = document.querySelector('.ant-calendar-picker-container .ant-calendar-today .ant-calendar-date, .ant-calendar-today .ant-calendar-date');
-        if (hoyBtn) hoyBtn.click();
-        else if (celdaHoy) celdaHoy.click();
+        var hoyBtn = document.querySelector('.ant-calendar-today-btn, .ant-calendar-picker-container a.ant-calendar-today-btn');
+        var celdaHoy = document.querySelector('.ant-calendar-today .ant-calendar-date');
+        if (hoyBtn) clicReal(hoyBtn);
+        else if (celdaHoy) clicReal(celdaHoy);
         await sleep(300);
 
         // 6. Notas
-        const nota = modal.querySelector('#note.ant-input, #note');
+        var nota = modal.querySelector('#note');
         if (nota) {
-            const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
-            if (setter) {
-                setter.call(nota, canal === 'sms' ? 'SMS enviado' : 'Correo enviado');
-                nota.dispatchEvent(new Event('input', { bubbles: true }));
-            }
+            setearValorReact(nota, canal === 'sms' ? 'SMS enviado' : 'Correo enviado');
             await sleep(200);
         }
 
         // 7. Aceptar
-        const btnsAceptar = [...modal.querySelectorAll('button')];
-        const btnAceptar = btnsAceptar.find(b => /aceptar/i.test(b.innerText)) || modal.querySelector('button.ant-btn-primary');
-        if (btnAceptar) {
-            btnAceptar.removeAttribute('disabled');
-            btnAceptar.click();
+        var btnsA = Array.prototype.slice.call(modal.querySelectorAll('button'));
+        var btnA = btnsA.find(function(b) { return /aceptar/i.test(b.innerText); }) || modal.querySelector('button.ant-btn-primary');
+        if (btnA) {
+            btnA.removeAttribute('disabled');
+            clicReal(btnA);
             await sleep(1500);
         }
 
-        const modalCerrado = !document.querySelector('.ant-modal-content') || !document.querySelector('.ant-modal-content').offsetParent;
+        var modalCerrado = !document.querySelector('.ant-modal-content') || !document.querySelector('.ant-modal-content').offsetParent;
         if (modalCerrado) {
-            log(`Coleccion registrada (${canal.toUpperCase()})`);
+            log('Coleccion registrada (' + canal.toUpperCase() + ')');
             return true;
         }
-
-        // Reintento
-        if (btnAceptar) {
-            btnAceptar.click();
+        if (btnA) {
+            clicReal(btnA);
             await sleep(2000);
         }
-        return !document.querySelector('.ant-modal-content') || !document.querySelector('.ant-modal-content').offsetParent;
+        var finalCerrado = !document.querySelector('.ant-modal-content') || !document.querySelector('.ant-modal-content').offsetParent;
+        log(finalCerrado ? 'Coleccion registrada (' + canal.toUpperCase() + ')' : 'Aviso: modal no cerro');
+        return finalCerrado;
     }
 
     // =================================================================
-    // ENVIAR CORREO VIA API DEL SERVIDOR
+    // ENVIAR CORREO VIA API
     // =================================================================
     function enviarCorreoAPI(email, nombre) {
-        return new Promise((resolve) => {
+        return new Promise(function(resolve) {
             GM_xmlhttpRequest({
                 method: 'POST',
                 url: BACKEND_URL + '/api/email/send',
                 headers: { 'Content-Type': 'application/json' },
-                data: JSON.stringify({
-                    token: TOKEN,
-                    destinatario: email,
-                    nombre_cliente: nombre
-                }),
+                data: JSON.stringify({ token: TOKEN, destinatario: email, nombre_cliente: nombre }),
                 onload: function(res) {
                     try {
-                        const data = JSON.parse(res.responseText);
+                        var data = JSON.parse(res.responseText);
                         resolve(data.success === true);
-                    } catch(e) {
-                        resolve(false);
-                    }
+                    } catch(e) { resolve(false); }
                 },
-                onerror: function() {
-                    log('Error de conexion al enviar correo');
-                    resolve(false);
-                }
+                onerror: function() { log('Error de conexion al enviar correo'); resolve(false); }
             });
         });
     }
@@ -459,22 +530,14 @@
     // =================================================================
     // NAVEGACIÓN SPA
     // =================================================================
-    const URL_LISTA = '/#/collection/all/list';
-
-    function irADetalle(id) {
-        window.location.hash = `/evaluation/detail/${id}/collection`;
-    }
-
-    function irALista() {
-        window.location.hash = '/collection/all/list';
-    }
+    function irADetalle(id) { window.location.hash = '/evaluation/detail/' + id + '/collection'; }
+    function irALista() { window.location.hash = '/collection/all/list'; }
 
     async function siguientePagina() {
-        const btnNext = document.querySelector('li.ant-pagination-next:not(.ant-pagination-disabled)');
+        var btnNext = document.querySelector('li.ant-pagination-next:not(.ant-pagination-disabled)');
         if (!btnNext) return false;
-        const link = btnNext.querySelector('a, button, .ant-pagination-item-link');
-        if (link) link.click();
-        else btnNext.click();
+        var link = btnNext.querySelector('a, button, .ant-pagination-item-link');
+        clicReal(link || btnNext);
         await sleep(1500);
         return true;
     }
@@ -487,49 +550,46 @@
         if (!BACKEND_URL) { log('Configura el Backend URL primero'); return; }
         if (!TOKEN) { log('Configura tu Token primero'); return; }
 
-        const soloCorreo = (MODO === '4');
-        const soloSMS = (MODO === '5');
-        const conLimite = (MODO === '2' || MODO === '3');
-        const canalColeccion = (MODO === '3') ? 'sms' : 'email';
-        let ronda = 0;
-        let totalProcesados = 0;
+        var soloCorreo = (MODO === '4');
+        var conLimite = (MODO === '2' || MODO === '3');
+        var canalColeccion = (MODO === '3') ? 'sms' : 'email';
+        var ronda = 0;
+        var totalProcesados = 0;
 
-        log('Iniciando automatizacion modo ' + MODO + '...');
+        log('Iniciando modo ' + MODO + '...');
 
         while (totalProcesados < MAX_CLIENTES && !detenido) {
-            // Leer clientes de la pagina actual
-            const clientes = await leerClientes();
+            var clientes = await leerClientes();
             if (clientes.length === 0) { log('No se encontraron clientes'); break; }
+            log('Pagina actual: ' + clientes.length + ' clientes');
 
-            log(`Pagina actual: ${clientes.length} clientes detectados`);
-
-            for (const cli of clientes) {
+            for (var i = 0; i < clientes.length; i++) {
                 if (detenido || totalProcesados >= MAX_CLIENTES) break;
+                var cli = clientes[i];
                 totalProcesados++;
-                log(`[${totalProcesados}/${MAX_CLIENTES}] ${cli.nombre} (ID: ${cli.id})`);
+                log('[' + totalProcesados + '/' + MAX_CLIENTES + '] ' + cli.nombre + ' (ID: ' + cli.id + ')');
 
-                // El email ya fue revelado en leerClientes()
-                let correo = cli.email;
+                var correo = cli.email;
+
                 // MODO 4: Solo correo
                 if (soloCorreo) {
-                    if (!correo) { log(`Sin correo para ${cli.nombre}, saltando`); continue; }
-                    log(`Enviando correo a ${correo}...`);
-                    const ok = await enviarCorreoAPI(correo, cli.nombre);
-                    log(ok ? 'Correo enviado OK' : 'Error al enviar correo');
+                    if (!correo) { log('Sin correo para ' + cli.nombre + ', saltando'); continue; }
+                    log('Enviando correo a ' + correo + '...');
+                    var okEmail = await enviarCorreoAPI(correo, cli.nombre);
+                    log(okEmail ? 'Correo enviado OK' : 'Error al enviar correo');
                     await sleep(1000);
                     continue;
                 }
 
-                // MODOS 1,2,3,5: Ir a la ficha del cliente
+                // MODOS 1,2,3,5: Ir a ficha
                 irADetalle(cli.id);
                 await sleep(3000);
                 await esperarBoton(['enviar mensajes', 'enviar mensagens', 'agregar estado', 'anadir estado'], 16000);
                 await sleep(1000);
 
-                const cantCol = contarColecciones();
-                log(`Colecciones previas: ${cantCol}`);
+                var cantCol = contarColecciones();
+                log('Colecciones previas: ' + cantCol);
 
-                // Verificar límite de 3
                 if (conLimite && cantCol >= 3) {
                     log('Ya tiene 3 gestiones, omitiendo');
                     irALista();
@@ -537,16 +597,16 @@
                     continue;
                 }
 
-                // Enviar correo si el modo lo requiere (1, 2)
+                // Enviar correo (modos 1, 2)
                 if ((MODO === '1' || MODO === '2') && correo) {
-                    log(`Enviando correo a ${correo}...`);
+                    log('Enviando correo a ' + correo + '...');
                     await enviarCorreoAPI(correo, cli.nombre);
                     await sleep(800);
                 }
 
                 // Enviar SMS (modos 1, 2, 3, 5)
                 if (MODO === '1' || MODO === '2' || MODO === '3' || MODO === '5') {
-                    const ok = await enviarSMS(cli.nombre, cantCol, ronda);
+                    await enviarSMS(cli.nombre, cantCol, ronda);
                     ronda++;
                     await sleep(800);
                 }
@@ -560,14 +620,13 @@
                 // Volver a la lista
                 irALista();
                 await sleep(2500);
-                await esperarSelector('.ant-table-tbody tr.ant-table-row, .ant-table-row', 10000);
+                await esperarSelector('tr.ant-table-row', 10000);
             }
 
             if (detenido || totalProcesados >= MAX_CLIENTES) break;
 
-            // Avanzar a la siguiente página
             log('Avanzando a la siguiente pagina...');
-            const haySiguiente = await siguientePagina();
+            var haySiguiente = await siguientePagina();
             if (!haySiguiente) { log('No hay mas paginas. Proceso completado.'); break; }
         }
 
@@ -575,69 +634,65 @@
     }
 
     // =================================================================
-    // PANEL DE UI FLOTANTE
+    // PANEL DE UI
     // =================================================================
     function crearPanel() {
         if (document.getElementById('cf_panel')) return;
 
-        const panel = document.createElement('div');
+        var panel = document.createElement('div');
         panel.id = 'cf_panel';
-        panel.innerHTML = `
-            <div id="cf_header" style="cursor:move;user-select:none;">
-                <span style="font-weight:900;">🛡 CobranzaFlow 360</span>
-                <span id="cf_toggle" style="float:right;cursor:pointer;font-size:14px;">▼</span>
-            </div>
-            <div id="cf_body">
-                <label style="font-size:10px;color:#94a3b8;">Backend URL</label>
-                <input id="cf_url" type="text" placeholder="http://TU_IP:8000" value="${BACKEND_URL}" style="width:100%;margin:2px 0 8px 0;box-sizing:border-box;background:#0f172a;border:1px solid #334155;color:#f8fafc;border-radius:6px;padding:5px 8px;font-size:11px;">
-                <label style="font-size:10px;color:#94a3b8;">Token</label>
-                <input id="cf_tok" type="text" placeholder="TU_TOKEN" value="${TOKEN}" style="width:100%;margin:2px 0 8px 0;box-sizing:border-box;background:#0f172a;border:1px solid #334155;color:#f8fafc;border-radius:6px;padding:5px 8px;font-size:11px;">
-                <label style="font-size:10px;color:#94a3b8;">Modo</label>
-                <select id="cf_modo" style="width:100%;margin:2px 0 8px 0;box-sizing:border-box;background:#0f172a;border:1px solid #334155;color:#f8fafc;border-radius:6px;padding:5px 8px;font-size:11px;">
-                    <option value="2" ${MODO==='2'?'selected':''}>2. Email+SMS+Colección (Lím 3)</option>
-                    <option value="1" ${MODO==='1'?'selected':''}>1. Email+SMS+Colección (Sin límite)</option>
-                    <option value="3" ${MODO==='3'?'selected':''}>3. SMS+Colección SMS</option>
-                    <option value="4" ${MODO==='4'?'selected':''}>4. Solo Email (Rápido)</option>
-                    <option value="5" ${MODO==='5'?'selected':''}>5. Solo SMS (Sin colección)</option>
-                </select>
-                <label style="font-size:10px;color:#94a3b8;">Máx. clientes</label>
-                <input id="cf_max" type="number" value="${MAX_CLIENTES}" min="1" max="500" style="width:100%;margin:2px 0 8px 0;box-sizing:border-box;background:#0f172a;border:1px solid #334155;color:#f8fafc;border-radius:6px;padding:5px 8px;font-size:11px;">
-                <div style="display:flex;gap:6px;">
-                    <button id="cf_start" style="flex:1;background:#4f46e5;color:white;border:none;border-radius:6px;padding:8px;font-weight:bold;font-size:12px;cursor:pointer;">▶ Iniciar</button>
-                    <button id="cf_stop" style="flex:1;background:#dc2626;color:white;border:none;border-radius:6px;padding:8px;font-weight:bold;font-size:12px;cursor:pointer;display:none;">⏹ Detener</button>
-                </div>
-                <div id="cf_log" style="margin-top:8px;max-height:180px;overflow-y:auto;font-size:11px;color:#94a3b8;background:#0f172a;border-radius:6px;padding:6px;"></div>
-            </div>
-        `;
+        panel.innerHTML =
+            '<div id="cf_header" style="cursor:move;user-select:none;">' +
+                '<span style="font-weight:900;">CobranzaFlow 360</span>' +
+                '<span id="cf_toggle" style="float:right;cursor:pointer;font-size:14px;">v</span>' +
+            '</div>' +
+            '<div id="cf_body">' +
+                '<label style="font-size:10px;color:#94a3b8;">Backend URL</label>' +
+                '<input id="cf_url" type="text" placeholder="http://IP:8000" value="' + BACKEND_URL + '" style="width:100%;margin:2px 0 8px 0;box-sizing:border-box;background:#0f172a;border:1px solid #334155;color:#f8fafc;border-radius:6px;padding:5px 8px;font-size:11px;">' +
+                '<label style="font-size:10px;color:#94a3b8;">Token</label>' +
+                '<input id="cf_tok" type="text" placeholder="TOKEN" value="' + TOKEN + '" style="width:100%;margin:2px 0 8px 0;box-sizing:border-box;background:#0f172a;border:1px solid #334155;color:#f8fafc;border-radius:6px;padding:5px 8px;font-size:11px;">' +
+                '<label style="font-size:10px;color:#94a3b8;">Modo</label>' +
+                '<select id="cf_modo" style="width:100%;margin:2px 0 8px 0;box-sizing:border-box;background:#0f172a;border:1px solid #334155;color:#f8fafc;border-radius:6px;padding:5px 8px;font-size:11px;">' +
+                    '<option value="2" ' + (MODO==='2'?'selected':'') + '>2. Email+SMS+Coleccion (Lim 3)</option>' +
+                    '<option value="1" ' + (MODO==='1'?'selected':'') + '>1. Email+SMS+Coleccion (Sin limite)</option>' +
+                    '<option value="3" ' + (MODO==='3'?'selected':'') + '>3. SMS+Coleccion SMS</option>' +
+                    '<option value="4" ' + (MODO==='4'?'selected':'') + '>4. Solo Email (Rapido)</option>' +
+                    '<option value="5" ' + (MODO==='5'?'selected':'') + '>5. Solo SMS (Sin coleccion)</option>' +
+                '</select>' +
+                '<label style="font-size:10px;color:#94a3b8;">Max. clientes</label>' +
+                '<input id="cf_max" type="number" value="' + MAX_CLIENTES + '" min="1" max="500" style="width:100%;margin:2px 0 8px 0;box-sizing:border-box;background:#0f172a;border:1px solid #334155;color:#f8fafc;border-radius:6px;padding:5px 8px;font-size:11px;">' +
+                '<div style="display:flex;gap:6px;">' +
+                    '<button id="cf_start" style="flex:1;background:#4f46e5;color:white;border:none;border-radius:6px;padding:8px;font-weight:bold;font-size:12px;cursor:pointer;">Iniciar</button>' +
+                    '<button id="cf_stop" style="flex:1;background:#dc2626;color:white;border:none;border-radius:6px;padding:8px;font-weight:bold;font-size:12px;cursor:pointer;display:none;">Detener</button>' +
+                '</div>' +
+                '<div id="cf_log" style="margin-top:8px;max-height:180px;overflow-y:auto;font-size:11px;color:#94a3b8;background:#0f172a;border-radius:6px;padding:6px;"></div>' +
+            '</div>';
 
         panel.style.cssText = 'position:fixed;top:70px;right:16px;width:280px;background:#1e293b;border:1px solid #334155;border-radius:12px;padding:12px;z-index:999999;font-family:-apple-system,sans-serif;color:#f8fafc;font-size:12px;box-shadow:0 4px 20px rgba(0,0,0,0.5);';
         document.body.appendChild(panel);
 
-        // Toggle colapsar
-        document.getElementById('cf_toggle').addEventListener('click', () => {
-            const body = document.getElementById('cf_body');
+        document.getElementById('cf_toggle').addEventListener('click', function() {
+            var body = document.getElementById('cf_body');
             body.style.display = body.style.display === 'none' ? 'block' : 'none';
         });
 
-        // Drag
-        const header = document.getElementById('cf_header');
-        let dragging = false, offX = 0, offY = 0;
-        header.addEventListener('mousedown', e => {
+        var header = document.getElementById('cf_header');
+        var dragging = false, offX = 0, offY = 0;
+        header.addEventListener('mousedown', function(e) {
             dragging = true;
             offX = e.clientX - panel.offsetLeft;
             offY = e.clientY - panel.offsetTop;
         });
-        document.addEventListener('mousemove', e => {
+        document.addEventListener('mousemove', function(e) {
             if (dragging) {
                 panel.style.left = (e.clientX - offX) + 'px';
                 panel.style.top = (e.clientY - offY) + 'px';
                 panel.style.right = 'auto';
             }
         });
-        document.addEventListener('mouseup', () => { dragging = false; });
+        document.addEventListener('mouseup', function() { dragging = false; });
 
-        // Botones
-        document.getElementById('cf_start').addEventListener('click', () => {
+        document.getElementById('cf_start').addEventListener('click', function() {
             BACKEND_URL = document.getElementById('cf_url').value.trim().replace(/\/$/, '');
             TOKEN = document.getElementById('cf_tok').value.trim();
             MODO = document.getElementById('cf_modo').value;
@@ -651,7 +706,7 @@
             procesarTodo();
         });
 
-        document.getElementById('cf_stop').addEventListener('click', () => {
+        document.getElementById('cf_stop').addEventListener('click', function() {
             detenido = true;
             document.getElementById('cf_stop').style.display = 'none';
             document.getElementById('cf_start').style.display = 'block';
@@ -659,46 +714,27 @@
         });
     }
 
-    // Esperar a que la página cargue y crear el panel
     function iniciarPanel() {
         try {
-            if (!document.body) {
-                console.log('[CobranzaFlow] document.body no listo, reintentando...');
-                setTimeout(iniciarPanel, 1000);
-                return;
-            }
+            if (!document.body) { setTimeout(iniciarPanel, 1000); return; }
             crearPanel();
-            console.log('[CobranzaFlow] Panel creado correctamente');
+            console.log('[CobranzaFlow] Panel creado');
         } catch(e) {
-            console.error('[CobranzaFlow] Error al crear panel:', e);
-            // Mostrar el error como banner en la página
-            const err = document.createElement('div');
-            err.style.cssText = 'position:fixed;top:0;left:0;right:0;background:red;color:white;padding:10px;z-index:999999;font-family:sans-serif;font-size:12px;';
-            err.textContent = '[CobranzaFlow] Error: ' + e.message + ' — Abre la consola (F12) para más detalles';
-            document.body.appendChild(err);
+            console.error('[CobranzaFlow] Error:', e);
         }
     }
 
-    // Intentar después de 2s, y reintentar si falla
     setTimeout(iniciarPanel, 2000);
-    // Reintento adicional a los 5s por si la SPA tarda en cargar
-    setTimeout(() => {
-        if (!document.getElementById('cf_panel')) iniciarPanel();
-    }, 5000);
+    setTimeout(function() { if (!document.getElementById('cf_panel')) iniciarPanel(); }, 5000);
 
-    GM_registerMenuCommand('Mostrar/Ocultar panel', () => {
-        let p = document.getElementById('cf_panel');
-        if (p) {
-            p.style.display = p.style.display === 'none' ? 'block' : 'none';
-        } else {
-            iniciarPanel();
-        }
+    GM_registerMenuCommand('Mostrar/Ocultar panel', function() {
+        var p = document.getElementById('cf_panel');
+        if (p) p.style.display = p.style.display === 'none' ? 'block' : 'none';
+        else iniciarPanel();
     });
-    GM_registerMenuCommand('Forzar creación del panel', () => {
-        if (document.getElementById('cf_panel')) {
-            document.getElementById('cf_panel').remove();
-        }
+    GM_registerMenuCommand('Forzar creacion del panel', function() {
+        var old = document.getElementById('cf_panel');
+        if (old) old.remove();
         iniciarPanel();
-        alert('Panel forzado. Si no aparece, revisa la consola (F12).');
     });
 })();
