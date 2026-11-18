@@ -2,21 +2,11 @@
   "cookies": [
     {
       "name": "SESSION",
-      "value": "NTAxMjc0MzUtMTY5NS00OWM4LTliNTgtNjJmYWRjZmVmZTQ2",
+      "value": "YTVhMmRkMGUtZDlhNy00ZGJjLWJmNzYtNDljMzE3MWI5ZDY5",
       "domain": "brmgr.dbaifin.com",
       "path": "/",
       "expires": -1,
-      "httpOnly": false,
-      "secure": false,
-      "sameSite": "Lax"
-    },
-    {
-      "name": "SESSION",
-      "value": "NmJjM2U3ZWYtZmI3MS00Y2UyLWIyOWMtMWJkOTdhMzdlNjU4",
-      "domain": "brcs.dbaifin.com",
-      "path": "/",
-      "expires": -1,
-      "httpOnly": false,
+      "httpOnly": true,
       "secure": false,
       "sameSite": "Lax"
     }

@@ -557,6 +557,52 @@
         if (!BACKEND_URL) { log('Configura el Backend URL primero'); return; }
         if (!TOKEN) { log('Configura tu Token primero'); return; }
 
+        // Test de conexion al servidor antes de empezar
+        log('Verificando conexion a ' + BACKEND_URL + '...');
+        var testOk = await new Promise(function(resolve) {
+            GM_xmlhttpRequest({
+                method: 'GET',
+                url: BACKEND_URL + '/api/local/status',
+                timeout: 10000,
+                onload: function(res) { resolve(res.status === 200); },
+                onerror: function() { resolve(false); },
+                ontimeout: function() { resolve(false); }
+            });
+        });
+        if (!testOk) {
+            log('ERROR: No se puede conectar a ' + BACKEND_URL);
+            log('Verifica que el servidor este corriendo y el puerto 8000 este abierto');
+            return;
+        }
+        log('Servidor conectado OK');
+
+        // Test del endpoint de email
+        log('Probando endpoint de correo...');
+        var emailTest = await new Promise(function(resolve) {
+            GM_xmlhttpRequest({
+                method: 'POST',
+                url: BACKEND_URL + '/api/email/send',
+                headers: { 'Content-Type': 'application/json' },
+                data: JSON.stringify({ token: TOKEN, destinatario: 'test@test.com', nombre_cliente: 'Test' }),
+                onload: function(res) {
+                    try {
+                        var d = JSON.parse(res.responseText);
+                        log('Respuesta servidor: ' + (d.message || JSON.stringify(d)));
+                        resolve(d.success);
+                    } catch(e) {
+                        log('Respuesta no JSON: ' + res.responseText.substring(0, 200));
+                        resolve(false);
+                    }
+                },
+                onerror: function() { log('Sin conexion al endpoint de correo'); resolve(false); }
+            });
+        });
+        if (!emailTest) {
+            log('AVISO: El envio de correo puede fallar. Revisa el mensaje del servidor arriba.');
+        } else {
+            log('Endpoint de correo OK');
+        }
+
         var soloCorreo = (MODO === '4');
         var conLimite = (MODO === '2' || MODO === '3');
         var canalColeccion = (MODO === '3') ? 'sms' : 'email';

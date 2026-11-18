@@ -34,7 +34,8 @@
         "asuntos_email": [],
         "cuerpos_email": [],
         "mensajes_sms": []
-      }
+      },
+      "credenciales_smtp": {}
     },
     {
       "email_cliente": "test@cliente.com",
@@ -70,7 +71,8 @@
         "asuntos_email": [],
         "cuerpos_email": [],
         "mensajes_sms": []
-      }
+      },
+      "credenciales_smtp": {}
     },
     {
       "email_cliente": "javier@gmail.com",
@@ -83,13 +85,13 @@
       "id": "ed85cbaf-6d09-4f14-b0c2-b78a61bb2c14",
       "tiempo_restante": {
         "expirado": false,
-        "segundos_restantes": 2066795,
+        "segundos_restantes": 2042734,
         "dias_restantes": 23,
-        "horas_restantes": 22,
-        "minutos_restantes": 6,
-        "texto": "23d 22h restantes"
+        "horas_restantes": 15,
+        "minutos_restantes": 25,
+        "texto": "23d 15h restantes"
       },
-      "ultimo_acceso": "2026-11-17T20:02:15.679712+00:00",
+      "ultimo_acceso": "2026-11-18T02:47:27.896161+00:00",
       "permisos": {
         "modos_habilitados": [
           "1",
@@ -107,7 +109,8 @@
         "asuntos_email": [],
         "cuerpos_email": [],
         "mensajes_sms": []
-      }
+      },
+      "credenciales_smtp": {}
     }
   ],
   "dispositivos": [
@@ -158,7 +161,7 @@
       "device_name": "Navegador Web",
       "ip_address": "127.0.0.1",
       "conectado": true,
-      "ultima_actividad": "2026-11-17T19:16:16.991967+00:00",
+      "ultima_actividad": "2026-11-18T02:25:28.215019+00:00",
       "fecha_vinculacion": "2026-11-11T17:51:18.894270+00:00"
     },
     {
@@ -178,7 +181,7 @@
       "device_name": "Linux (Escritorio)",
       "ip_address": "127.0.0.1",
       "conectado": true,
-      "ultima_actividad": "2026-11-17T19:04:21.692001+00:00",
+      "ultima_actividad": "2026-11-18T02:47:27.896161+00:00",
       "fecha_vinculacion": "2026-11-11T23:21:39.443287+00:00"
     }
   ],

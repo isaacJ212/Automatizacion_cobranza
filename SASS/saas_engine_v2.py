@@ -13,7 +13,12 @@ from email.mime.text import MIMEText
 from email.mime.image import MIMEImage
 from typing import Callable, Optional, Dict, Any, List
 
-from playwright.sync_api import sync_playwright
+# Playwright se importa de forma lazy (dentro de ejecutar()) para que el servidor
+# pueda arrancar sin playwright instalado (modo userscript + API de correo)
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    sync_playwright = None
 
 import config
 import db_client
@@ -1717,6 +1722,12 @@ class SaaSAutomationEngine:
             "completado": False
         }
 
+        if sync_playwright is None:
+            self.log("ERROR", "Playwright no esta instalado. Instala con: pip install playwright && playwright install chromium")
+            self.log("ERROR", "O usa el userscript de Tampermonkey (no necesita Playwright)")
+            stats["completado"] = False
+            stats["error"] = "Playwright no instalado"
+            return stats
         with sync_playwright() as p:
             browser = None
             context = None
