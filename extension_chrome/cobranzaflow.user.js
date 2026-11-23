@@ -473,35 +473,37 @@
         var pickerIcon = modal.querySelector('.ant-calendar-picker-icon');
         var pickerWrap = modal.querySelector('#nextFollowTime, .ant-calendar-picker');
         var pickerInput = modal.querySelector('.ant-calendar-picker-input, #nextFollowTime input');
-        if (pickerInput) clicReal(pickerInput);
-        else if (pickerIcon) clicReal(pickerIcon);
-        else if (pickerWrap) clicReal(pickerWrap);
-        await sleep(500);
 
-        var btnHoy = document.querySelector('a.ant-calendar-today-btn, .ant-calendar-today-btn, .ant-calendar-footer a, a[title*="Hoy"], a[title*="Today"]');
-        var celdaHoy = document.querySelector('.ant-calendar-today .ant-calendar-date, .ant-calendar-today, .ant-calendar-selected-day .ant-calendar-date, .ant-calendar-selected-day');
+        if (!pickerInput || !pickerInput.value || pickerInput.value.trim().length < 8) {
+            if (pickerInput) clicReal(pickerInput);
+            else if (pickerIcon) clicReal(pickerIcon);
+            else if (pickerWrap) clicReal(pickerWrap);
+            await sleep(400);
 
-        if (btnHoy && (btnHoy.offsetParent !== null || window.getComputedStyle(btnHoy).display !== 'none')) {
-            clicReal(btnHoy);
-            await sleep(300);
-        } else if (celdaHoy && (celdaHoy.offsetParent !== null || window.getComputedStyle(celdaHoy).display !== 'none')) {
-            clicReal(celdaHoy);
-            await sleep(300);
-        } else if (btnHoy) {
-            clicReal(btnHoy);
-            await sleep(200);
-        } else if (celdaHoy) {
-            clicReal(celdaHoy);
-            await sleep(200);
-        }
+            var btnHoy = null;
+            var celdaHoy = null;
+            for (var it = 0; it < 20; it++) {
+                btnHoy = document.querySelector('a.ant-calendar-today-btn, .ant-calendar-today-btn, .ant-calendar-footer a, a[title*="Hoy"], a[title*="Today"]');
+                celdaHoy = document.querySelector('.ant-calendar-today .ant-calendar-date, .ant-calendar-today, .ant-calendar-selected-day .ant-calendar-date, .ant-calendar-selected-day');
+                if (btnHoy || celdaHoy) break;
+                await sleep(100);
+            }
 
-        if (pickerInput) {
-            pickerInput.removeAttribute('readonly');
-            pickerInput.value = fechaYMD;
-            pickerInput.setAttribute('value', fechaYMD);
-            pickerInput.dispatchEvent(new Event('input', { bubbles: true }));
-            pickerInput.dispatchEvent(new Event('change', { bubbles: true }));
-            pickerInput.setAttribute('readonly', '');
+            if (btnHoy) {
+                clicReal(btnHoy);
+                await sleep(250);
+            } else if (celdaHoy) {
+                clicReal(celdaHoy);
+                await sleep(250);
+            }
+
+            try {
+                var popupC = document.querySelector('.ant-calendar-picker-container:not(.ant-calendar-picker-container-hidden), .ant-calendar:not(.ant-calendar-hidden)');
+                if (popupC && (popupC.offsetParent !== null || window.getComputedStyle(popupC).display !== 'none')) {
+                    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true }));
+                    await sleep(200);
+                }
+            } catch (_) {}
         }
         await sleep(300);
 

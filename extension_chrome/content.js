@@ -354,22 +354,18 @@
   }
 
   async function fijarFechaCompromiso(modal, modoVisual = false) {
-    // Siguiente seguimiento: día de mañana en formato estricto YYYY-MM-DD (ej: 2026-11-20)
-    // El usuario especificó: primero el año, luego el mes, luego el día
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, "0");
-    const dd = String(d.getDate()).padStart(2, "0");
-    const fechaYMD = `${yyyy}-${mm}-${dd}`; // Formato estricto YYYY-MM-DD (ej: 2026-11-20)
-    const diaNum = String(d.getDate());
-
     // 1. Localizar elementos del selector de fecha
     const pickerWrap = modal.querySelector("#nextFollowTime, .ant-calendar-picker");
     const inputFecha = modal.querySelector(".ant-calendar-picker-input, #nextFollowTime input, input.ant-calendar-picker-input");
     const iconFecha = modal.querySelector("#nextFollowTime .ant-calendar-picker-icon, .ant-calendar-picker-icon");
 
-    // 2. Intentar apertura del popup de calendario Ant Design y clic en botón "Hoy"
+    // Si ya tiene valor asignado, no es necesario tocarlo
+    if (inputFecha && inputFecha.value && inputFecha.value.trim().length >= 8) {
+      console.log("Fecha ya seleccionada:", inputFecha.value);
+      return;
+    }
+
+    // 2. Intentar apertura del popup de calendario Ant Design
     try {
       if (inputFecha) {
         inputFecha.focus();
@@ -379,31 +375,52 @@
       } else if (pickerWrap) {
         realClick(pickerWrap);
       }
-      await sleep(modoVisual ? 600 : 400);
+    } catch (e) {
+      console.warn("Error abriendo picker de fecha:", e);
+    }
 
-      // Prioridad 1: Clic directo en el botón "Hoy" oficial de Ant Design
-      const btnHoy = document.querySelector(
+    // 3. Esperar activamente a que aparezca el botón 'Hoy' o celda 'Hoy' en el DOM (hasta 2.5s)
+    let btnHoy = null;
+    let celdaHoy = null;
+    for (let i = 0; i < 25; i++) {
+      btnHoy = document.querySelector(
         "a.ant-calendar-today-btn, .ant-calendar-today-btn, .ant-calendar-footer a, a[title*='Hoy'], a[title*='Hoje'], a[title*='Today']"
       );
-      const celdaHoy = document.querySelector(
+      celdaHoy = document.querySelector(
         ".ant-calendar-today .ant-calendar-date, .ant-calendar-today, .ant-calendar-selected-day .ant-calendar-date, .ant-calendar-selected-day"
       );
+      if (btnHoy || celdaHoy) break;
+      await sleep(100);
+    }
 
-      if (btnHoy && (btnHoy.offsetParent !== null || window.getComputedStyle(btnHoy).display !== "none")) {
-        realClick(btnHoy);
+    // 4. Hacer clic en 'Hoy' (prioridad al botón oficial 'Hoy', luego a la celda del día)
+    let fechaFijada = false;
+    if (btnHoy) {
+      try {
+        btnHoy.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+        btnHoy.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true }));
+        btnHoy.click();
         await sleep(modoVisual ? 400 : 250);
-      } else if (celdaHoy && (celdaHoy.offsetParent !== null || window.getComputedStyle(celdaHoy).display !== "none")) {
-        realClick(celdaHoy);
-        await sleep(modoVisual ? 400 : 250);
-      } else if (btnHoy) {
-        realClick(btnHoy);
-        await sleep(200);
-      } else if (celdaHoy) {
-        realClick(celdaHoy);
-        await sleep(200);
-      }
+      } catch (_) {}
+    }
 
-      // Si aún sigue abierto el calendario, cerrar con Escape
+    if (inputFecha && inputFecha.value && inputFecha.value.trim().length >= 8) {
+      fechaFijada = true;
+    } else if (celdaHoy) {
+      try {
+        celdaHoy.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+        celdaHoy.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true }));
+        celdaHoy.click();
+        await sleep(modoVisual ? 400 : 250);
+      } catch (_) {}
+    }
+
+    if (inputFecha && inputFecha.value && inputFecha.value.trim().length >= 8) {
+      fechaFijada = true;
+    }
+
+    // Cerrar el popup del calendario con Escape si sigue abierto
+    try {
       const pickerContainer = document.querySelector(
         ".ant-calendar-picker-container:not(.ant-calendar-picker-container-hidden), .ant-calendar:not(.ant-calendar-hidden)"
       );
@@ -411,129 +428,110 @@
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true }));
         await sleep(200);
       }
-    } catch (e) {
-      console.warn("Interacción UI calendario Hoy:", e);
-    }
+    } catch (_) {}
 
-    // 3. Inyección directa al Main World (React Fiber + rc-form)
-    // Esto garantiza que rc-form tenga el valor nextFollowTime registrado y no falle validación
-    const scriptCode = `
-      (function(fechaStr) {
-        try {
-          const el = document.querySelector("#nextFollowTime") || document.querySelector(".ant-calendar-picker") || document.querySelector(".ant-modal-body form");
-          if (!el) return;
+    // 5. Si por alguna razón el clic de UI no fijó el valor, usar inyección en Main World como respaldo
+    if (!fechaFijada) {
+      const d = new Date();
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      const fechaYMD = `${yyyy}-${mm}-${dd}`;
 
-          // Buscar Fiber de React
-          const fiberKey = Object.keys(el).find(k => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
-          if (!fiberKey) return;
-          let cur = el[fiberKey];
+      const scriptCode = `
+        (function(fechaStr) {
+          try {
+            const el = document.querySelector("#nextFollowTime") || document.querySelector(".ant-calendar-picker") || document.querySelector(".ant-modal-body form");
+            if (!el) return;
 
-          // Obtener moment si existe
-          let momentVal = null;
-          let mFn = window.moment;
-          if (!mFn) {
-            for (const k of Object.keys(window)) {
+            const fiberKey = Object.keys(el).find(k => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
+            if (!fiberKey) return;
+            let cur = el[fiberKey];
+
+            let momentVal = null;
+            let mFn = window.moment;
+            if (!mFn) {
+              for (const k of Object.keys(window)) {
+                try {
+                  if (typeof window[k] === 'function' && window[k].isMoment) {
+                    mFn = window[k];
+                    break;
+                  }
+                } catch (_) {}
+              }
+            }
+            if (typeof mFn === 'function') {
+              momentVal = mFn(fechaStr, 'YYYY-MM-DD');
+            }
+
+            let formFound = null;
+            let datePickerProps = null;
+            let depth = 0;
+            while (cur && depth < 40) {
+              if (!datePickerProps && cur.memoizedProps && typeof cur.memoizedProps.onChange === 'function') {
+                datePickerProps = cur.memoizedProps;
+              }
+              if (!formFound) {
+                if (cur.stateNode && cur.stateNode.props && cur.stateNode.props.form && typeof cur.stateNode.props.form.setFieldsValue === 'function') {
+                  formFound = cur.stateNode.props.form;
+                } else if (cur.memoizedProps && cur.memoizedProps.form && typeof cur.memoizedProps.form.setFieldsValue === 'function') {
+                  formFound = cur.memoizedProps.form;
+                }
+              }
+              if (formFound && datePickerProps) break;
+              cur = cur.return;
+              depth++;
+            }
+
+            const valToSet = momentVal || fechaStr;
+            if (formFound) {
               try {
-                if (typeof window[k] === 'function' && window[k].isMoment) {
-                  mFn = window[k];
-                  break;
+                formFound.setFieldsValue({ nextFollowTime: valToSet });
+                if (typeof formFound.setFields === 'function') {
+                  formFound.setFields({
+                    nextFollowTime: { value: valToSet, errors: null }
+                  });
                 }
               } catch (_) {}
             }
-          }
-          if (typeof mFn === 'function') {
-            momentVal = mFn(fechaStr, 'YYYY-MM-DD');
-          }
 
-          let formFound = null;
-          let datePickerProps = null;
-          let depth = 0;
-          while (cur && depth < 40) {
-            if (!datePickerProps && cur.memoizedProps && typeof cur.memoizedProps.onChange === 'function') {
-              datePickerProps = cur.memoizedProps;
+            if (datePickerProps && typeof datePickerProps.onChange === 'function') {
+              try {
+                datePickerProps.onChange(valToSet, fechaStr);
+              } catch (_) {}
             }
-            if (!formFound) {
-              if (cur.stateNode && cur.stateNode.props && cur.stateNode.props.form && typeof cur.stateNode.props.form.setFieldsValue === 'function') {
-                formFound = cur.stateNode.props.form;
-              } else if (cur.memoizedProps && cur.memoizedProps.form && typeof cur.memoizedProps.form.setFieldsValue === 'function') {
-                formFound = cur.memoizedProps.form;
-              }
+
+            const inp = document.querySelector("#nextFollowTime input, .ant-calendar-picker-input");
+            if (inp) {
+              inp.removeAttribute('readonly');
+              inp.value = fechaStr;
+              inp.setAttribute('value', fechaStr);
+              inp.dispatchEvent(new Event('input', { bubbles: true }));
+              inp.dispatchEvent(new Event('change', { bubbles: true }));
+              inp.setAttribute('readonly', '');
             }
-            if (formFound && datePickerProps) break;
-            cur = cur.return;
-            depth++;
+          } catch (err) {
+            console.warn("Main world setter:", err);
           }
+        })('${fechaYMD}');
+      `;
 
-          const valToSet = momentVal || fechaStr;
-
-          if (formFound) {
-            try {
-              formFound.setFieldsValue({ nextFollowTime: valToSet });
-              if (typeof formFound.setFields === 'function') {
-                formFound.setFields({
-                  nextFollowTime: { value: valToSet, errors: null }
-                });
-              }
-            } catch (_) {}
-          }
-
-          if (datePickerProps && typeof datePickerProps.onChange === 'function') {
-            try {
-              datePickerProps.onChange(valToSet, fechaStr);
-            } catch (_) {}
-          }
-
-          const inp = document.querySelector("#nextFollowTime input, .ant-calendar-picker-input");
-          if (inp) {
-            inp.removeAttribute('readonly');
-            inp.value = fechaStr;
-            inp.setAttribute('value', fechaStr);
-            inp.dispatchEvent(new Event('input', { bubbles: true }));
-            inp.dispatchEvent(new Event('change', { bubbles: true }));
-            inp.setAttribute('readonly', '');
-          }
-
-          const formItem = el.closest('.ant-form-item');
-          if (formItem) {
-            formItem.classList.remove('has-error');
-            const explain = formItem.querySelector('.ant-form-explain');
-            if (explain) explain.remove();
-          }
-        } catch (err) {
-          console.warn("Main world setter:", err);
-        }
-      })('${fechaYMD}');
-    `;
-
-    // Ejecutar en Main World por script DOM
-    try {
-      const s = document.createElement("script");
-      s.textContent = scriptCode;
-      (document.head || document.documentElement).appendChild(s);
-      s.remove();
-    } catch (_) {}
-
-    // Ejecutar también a través de background con chrome.scripting si está disponible
-    try {
-      chrome.runtime.sendMessage({
-        action: "EXECUTE_MAIN_SCRIPT",
-        code: scriptCode
-      }, () => {});
-    } catch (_) {}
-
-    // 4. Actualización directa de atributos DOM en Content Script
-    if (inputFecha) {
       try {
-        inputFecha.removeAttribute("readonly");
-        setNativeValue(inputFecha, fechaYMD);
-        inputFecha.setAttribute("value", fechaYMD);
-        inputFecha.dispatchEvent(new Event("input", { bubbles: true }));
-        inputFecha.dispatchEvent(new Event("change", { bubbles: true }));
-        inputFecha.setAttribute("readonly", "");
+        const s = document.createElement("script");
+        s.textContent = scriptCode;
+        (document.head || document.documentElement).appendChild(s);
+        s.remove();
+      } catch (_) {}
+
+      try {
+        chrome.runtime.sendMessage({
+          action: "EXECUTE_MAIN_SCRIPT",
+          code: scriptCode
+        }, () => {});
       } catch (_) {}
     }
 
-    // 5. Limpiar cualquier indicador visual de error en el DOM
+    // 6. Limpiar cualquier indicador visual de error y habilitar botón Aceptar
     try {
       const itemError = modal.querySelector(".ant-form-item.has-error, #nextFollowTime");
       if (itemError) {
@@ -543,6 +541,11 @@
           const explains = container.querySelectorAll(".ant-form-explain");
           explains.forEach(e => e.remove());
         }
+      }
+      const btnAceptar = modal.querySelector("button.ant-btn-primary");
+      if (btnAceptar) {
+        btnAceptar.removeAttribute("disabled");
+        btnAceptar.disabled = false;
       }
     } catch (_) {}
 

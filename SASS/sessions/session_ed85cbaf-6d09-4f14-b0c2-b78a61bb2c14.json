@@ -6,7 +6,7 @@
       "domain": "brcs.dbaifin.com",
       "path": "/",
       "expires": -1,
-      "httpOnly": false,
+      "httpOnly": true,
       "secure": false,
       "sameSite": "Lax"
     },
@@ -16,7 +16,7 @@
       "domain": "brmgr.dbaifin.com",
       "path": "/",
       "expires": -1,
-      "httpOnly": false,
+      "httpOnly": true,
       "secure": false,
       "sameSite": "Lax"
     }
