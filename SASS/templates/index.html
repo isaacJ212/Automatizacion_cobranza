@@ -485,15 +485,25 @@
         let currentUser = null;
         let token = new URLSearchParams(window.location.search).get('token') || localStorage.getItem('cobranzaflow_token');
         
+        // Helper para generar IDs seguros incluso en entornos HTTP (donde crypto.randomUUID no está disponible)
+        function generarIdAleatorio(longitud = 12) {
+            try {
+                if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+                    return window.crypto.randomUUID().replace(/-/g, '').substring(0, longitud);
+                }
+            } catch (e) {}
+            return (Math.random().toString(36).substring(2) + Date.now().toString(36)).substring(0, longitud);
+        }
+
         let deviceId = localStorage.getItem('cobranzaflow_device_id');
         if (!deviceId) {
-            deviceId = 'dev_' + crypto.randomUUID().substring(0, 12);
+            deviceId = 'dev_' + generarIdAleatorio(12);
             localStorage.setItem('cobranzaflow_device_id', deviceId);
         }
 
         let tabId = sessionStorage.getItem('cobranzaflow_tab_id');
         if (!tabId) {
-            tabId = 'tab_' + crypto.randomUUID().substring(0, 8);
+            tabId = 'tab_' + generarIdAleatorio(8);
             sessionStorage.setItem('cobranzaflow_tab_id', tabId);
         }
 
@@ -940,8 +950,25 @@
 
         function copiarConsola() {
             const texto = document.getElementById('terminalOutput').innerText;
-            navigator.clipboard.writeText(texto);
-            alert("Logs copiados.");
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(texto).then(() => alert("Logs copiados.")).catch(() => fallbackCopiar(texto));
+            } else {
+                fallbackCopiar(texto);
+            }
+        }
+
+        function fallbackCopiar(texto) {
+            const ta = document.createElement('textarea');
+            ta.value = texto;
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand('copy');
+                alert("Logs copiados.");
+            } catch (err) {
+                alert("No se pudo copiar automáticamente.");
+            }
+            document.body.removeChild(ta);
         }
 
         // Navegación en Pantallas Pequeñas (Móvil)

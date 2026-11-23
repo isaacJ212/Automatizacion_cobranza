@@ -608,8 +608,25 @@
         }
 
         function copiarTexto(txt) {
-            navigator.clipboard.writeText(txt);
-            alert("Copiado: " + txt);
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(txt).then(() => alert("Copiado: " + txt)).catch(() => fallbackCopiarAdmin(txt));
+            } else {
+                fallbackCopiarAdmin(txt);
+            }
+        }
+
+        function fallbackCopiarAdmin(txt) {
+            const ta = document.createElement('textarea');
+            ta.value = txt;
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand('copy');
+                alert("Copiado: " + txt);
+            } catch (e) {
+                alert("No se pudo copiar automáticamente.");
+            }
+            document.body.removeChild(ta);
         }
 
         async function toggleActivo(userId) {
