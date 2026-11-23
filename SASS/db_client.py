@@ -134,11 +134,14 @@ def _guardar_db_local(data: dict):
         except Exception:
             pass
 
-    # 2. Escritura atómica vía archivo temporal para evitar corrupción en reinicios o cortes
-    tmp_file = LOCAL_DB_FILE + ".tmp"
-    with open(tmp_file, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
-    os.replace(tmp_file, LOCAL_DB_FILE)
+    # 2. Escritura directa segura con flush y fsync (compatible con Docker bind mounts)
+    try:
+        with open(LOCAL_DB_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+    except Exception as e:
+        logger.error(f"Error guardando base de datos local: {e}")
 
 
 def calcular_tiempo_restante(fecha_exp_str: str) -> dict:
