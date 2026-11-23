@@ -1,0 +1,38 @@
+{
+  "usuarios": [
+    {
+      "id": "5fa336a4-f2dc-4c0b-8cb4-a80da58392cd",
+      "email_cliente": "demo@cobranzaflow.app",
+      "token": "DEMO2026",
+      "fecha_creacion": "2026-11-11T16:53:29.137423+00:00",
+      "fecha_expiracion": "2026-12-31T23:59:59.000000+00:00",
+      "limite_dispositivos": 2,
+      "activo": true,
+      "ultimo_acceso": "2026-11-11T18:49:52.802159+00:00",
+      "notas": "Usuario demo inicial",
+      "permisos": {
+        "modos_habilitados": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7"
+        ],
+        "puede_editar_plantillas": true,
+        "modo_ejecucion": "ambos"
+      },
+      "plantillas_custom": {
+        "asuntos_email": [],
+        "cuerpos_email": [],
+        "mensajes_sms": []
+      },
+      "credenciales_smtp": {}
+    }
+  ],
+  "dispositivos": [],
+  "ejecuciones": [],
+  "logs": []
+}
+

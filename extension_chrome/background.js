@@ -48,11 +48,40 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 });
 
 // Mantener vivo el service worker y el bridge
+let keepAliveTimer = null;
+
+function iniciarKeepAlive() {
+  detenerKeepAlive();
+  // Enviar ping cada 15 segundos para evitar que Chrome mate el Service Worker por inactividad (límite de 30s)
+  keepAliveTimer = setInterval(() => {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      safeSend({ type: "ping", ts: Date.now() });
+      try {
+        // Refrescar el ciclo de vida de Chrome MV3
+        chrome.runtime.getPlatformInfo(() => {});
+      } catch (_) {}
+    } else {
+      detenerKeepAlive();
+    }
+  }, 15000);
+}
+
+function detenerKeepAlive() {
+  if (keepAliveTimer) {
+    clearInterval(keepAliveTimer);
+    keepAliveTimer = null;
+  }
+}
+
 chrome.alarms.create("cf_bridge_keepalive", { periodInMinutes: 1 });
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "cf_bridge_keepalive") {
-    if (!ws || ws.readyState !== WebSocket.OPEN) conectarBridge();
-    else safeSend({ type: "ping", ts: Date.now() });
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      conectarBridge();
+    } else {
+      safeSend({ type: "ping", ts: Date.now() });
+      iniciarKeepAlive();
+    }
   }
 });
 
@@ -105,6 +134,7 @@ async function conectarBridge() {
         userAgent: navigator.userAgent
       });
       actualizarBadge(true);
+      iniciarKeepAlive();
     };
 
     ws.onmessage = async (ev) => {
@@ -114,7 +144,11 @@ async function conectarBridge() {
         agentId = msg.agent_id;
         return;
       }
-      if (msg.type === "pong" || msg.type === "ping") return;
+      if (msg.type === "ping") {
+        safeSend({ type: "pong", ts: msg.ts });
+        return;
+      }
+      if (msg.type === "pong") return;
       if (msg.type === "rpc") {
         const result = await ejecutarRpc(msg.method, msg.params || {});
         safeSend({
@@ -127,20 +161,25 @@ async function conectarBridge() {
       }
     };
 
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
+      console.log(`[CobranzaFlow] Bridge desconectado (código: ${ev.code}, razón: ${ev.reason || 'sin detalle'})`);
       actualizarBadge(false);
+      detenerKeepAlive();
       programarReintento();
     };
-    ws.onerror = () => {
+    ws.onerror = (err) => {
+      console.warn("[CobranzaFlow] Bridge WS error:", err);
       try { ws.close(); } catch (_) {}
     };
   } catch (e) {
     console.warn("[CobranzaFlow] Bridge error:", e);
+    detenerKeepAlive();
     programarReintento();
   }
 }
 
 function desconectar() {
+  detenerKeepAlive();
   if (reconnectTimer) clearTimeout(reconnectTimer);
   reconnectTimer = null;
   if (ws) {

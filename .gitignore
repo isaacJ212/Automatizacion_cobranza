@@ -79,3 +79,14 @@ coverage.xml
 # Archivos del sistema operativo
 .DS_Store
 Thumbs.db
+
+# ============================================================================
+# Base de Datos Local y Sesiones (Evita sobreescribir usuarios en VM con git pull)
+# ============================================================================
+*local_db.json
+*local_db.json.bak
+*local_db.json.tmp
+*.db.json
+sessions/
+capturas/
+capturas_costo/

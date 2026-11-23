@@ -4,6 +4,7 @@ import json
 import logging
 import random
 import re
+import shutil
 import urllib.parse
 from datetime import datetime, timezone, timedelta
 from typing import Optional, Tuple, Dict, Any, List
@@ -63,9 +64,24 @@ def _cargar_db_local() -> dict:
         try:
             with open(LOCAL_DB_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
+        except Exception as e:
+            logger.warning(f"⚠️ Error leyendo {LOCAL_DB_FILE}: {e}")
+            bak = LOCAL_DB_FILE + ".bak"
+            if os.path.exists(bak):
+                try:
+                    with open(bak, "r", encoding="utf-8") as fb:
+                        data = json.load(fb)
+                    logger.info("✅ Base de datos restaurada automáticamente desde backup local_db.json.bak")
+                except Exception:
+                    pass
+    elif os.path.exists(LOCAL_DB_FILE + ".bak"):
+        try:
+            with open(LOCAL_DB_FILE + ".bak", "r", encoding="utf-8") as fb:
+                data = json.load(fb)
+            logger.info("✅ Base de datos restaurada desde backup local_db.json.bak")
         except Exception:
             pass
-    
+
     if not data:
         # Crear estructura inicial con un usuario de prueba
         ahora = datetime.now(timezone.utc)
@@ -110,8 +126,19 @@ def _cargar_db_local() -> dict:
     return data
 
 def _guardar_db_local(data: dict):
-    with open(LOCAL_DB_FILE, "w", encoding="utf-8") as f:
+    # 1. Copia de respaldo automática antes de sobrescribir
+    if os.path.exists(LOCAL_DB_FILE):
+        try:
+            if os.path.getsize(LOCAL_DB_FILE) > 10:
+                shutil.copy2(LOCAL_DB_FILE, LOCAL_DB_FILE + ".bak")
+        except Exception:
+            pass
+
+    # 2. Escritura atómica vía archivo temporal para evitar corrupción en reinicios o cortes
+    tmp_file = LOCAL_DB_FILE + ".tmp"
+    with open(tmp_file, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
+    os.replace(tmp_file, LOCAL_DB_FILE)
 
 
 def calcular_tiempo_restante(fecha_exp_str: str) -> dict:

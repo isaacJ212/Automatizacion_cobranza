@@ -150,7 +150,9 @@ async def api_validate_token(req: ValidateTokenRequest, request: Request):
         ip=ip
     )
     if not valid:
+        logger.warning(f"🔑 [AUTH] ❌ Validación fallida | Token: {req.token} | IP: {ip} | Dispositivo: {req.device_name} | Motivo: {error_msg}")
         return {"valid": False, "message": error_msg}
+    logger.info(f"🔑 [AUTH] ✅ Acceso concedido | Usuario: '{user.get('email_cliente')}' | Token: {req.token} | IP: {ip} | Dispositivo: {req.device_name}")
     return {"valid": True, "user": user}
 
 @app.post("/api/auth/heartbeat")
@@ -161,6 +163,7 @@ async def api_heartbeat(req: HeartbeatRequest):
 @app.post("/api/auth/disconnect")
 async def api_disconnect(req: HeartbeatRequest):
     ok = db_client.desconectar_dispositivo(req.user_id, req.device_id)
+    logger.info(f"🚪 [AUTH] Dispositivo desconectado | Usuario: {req.user_id[:8]} | Dispositivo: {req.device_id}")
     return {"ok": ok}
 
 # =====================================================================
@@ -172,15 +175,20 @@ async def api_admin_verify(req: AdminAuthRequest):
     return {"valid": valid}
 
 @app.get("/api/admin/users")
-async def api_admin_get_users(secret: str):
+async def api_admin_get_users(secret: str, request: Request):
+    ip = request.client.host if request.client else "127.0.0.1"
     if secret != config.ADMIN_SECRET:
+        logger.warning(f"🛡️ [ADMIN] ❌ Intento no autorizado a /api/admin/users desde IP: {ip}")
         raise HTTPException(status_code=401, detail="No autorizado")
     users = db_client.obtener_todos_usuarios_admin()
+    logger.info(f"🛡️ [ADMIN] Consulta de usuarios | IP: {ip} | Total: {len(users)} usuarios")
     return {"users": users}
 
 @app.post("/api/admin/users/create")
-async def api_admin_create_user(req: CreateUserRequest):
+async def api_admin_create_user(req: CreateUserRequest, request: Request):
+    ip = request.client.host if request.client else "127.0.0.1"
     if req.secret != config.ADMIN_SECRET:
+        logger.warning(f"🛡️ [ADMIN] ❌ Creación no autorizada de usuario desde IP: {ip}")
         raise HTTPException(status_code=401, detail="No autorizado")
     
     nuevo_user = db_client.crear_nuevo_acceso(
@@ -189,6 +197,7 @@ async def api_admin_create_user(req: CreateUserRequest):
         limite_dispositivos=req.limite_dispositivos,
         notas=req.notas or ""
     )
+    logger.info(f"👤 [ADMIN] ✅ Nuevo usuario creado: '{req.email_cliente}' | Token: {nuevo_user.get('token')} | Validez: {req.dias_validez} días | Límite disp: {req.limite_dispositivos}")
     return {"success": True, "user": nuevo_user}
 
 @app.post("/api/admin/users/{user_id}/toggle")
@@ -196,6 +205,7 @@ async def api_admin_toggle_user(user_id: str, req: AdminActionRequest):
     if req.secret != config.ADMIN_SECRET:
         raise HTTPException(status_code=401, detail="No autorizado")
     nuevo_estado = db_client.toggle_estado_usuario(user_id)
+    logger.info(f"🔄 [ADMIN] Usuario {user_id[:8]} cambiado a: {'ACTIVO' if nuevo_estado else 'SUSPENDIDO'}")
     return {"success": True, "activo": nuevo_estado}
 
 @app.post("/api/admin/users/{user_id}/reset-devices")
@@ -203,13 +213,16 @@ async def api_admin_reset_devices(user_id: str, req: AdminActionRequest):
     if req.secret != config.ADMIN_SECRET:
         raise HTTPException(status_code=401, detail="No autorizado")
     ok = db_client.resetear_dispositivos_usuario(user_id)
+    logger.info(f"🔄 [ADMIN] Dispositivos reiniciados para usuario: {user_id[:8]}")
     return {"success": ok}
 
 @app.post("/api/admin/users/{user_id}/extend")
 async def api_admin_extend_user(user_id: str, req: AdminActionRequest):
     if req.secret != config.ADMIN_SECRET:
         raise HTTPException(status_code=401, detail="No autorizado")
-    res = db_client.extender_suscripcion_usuario(user_id, req.dias or 30)
+    dias = req.dias or 30
+    res = db_client.extender_suscripcion_usuario(user_id, dias)
+    logger.info(f"⏳ [ADMIN] Suscripción extendida +{dias} días para usuario {user_id[:8]}")
     return {"success": bool(res), "data": res}
 
 @app.delete("/api/admin/users/{user_id}")
@@ -217,6 +230,7 @@ async def api_admin_delete_user(user_id: str, secret: str):
     if secret != config.ADMIN_SECRET:
         raise HTTPException(status_code=401, detail="No autorizado")
     ok = db_client.eliminar_usuario_acceso(user_id)
+    logger.info(f"🗑️ [ADMIN] Usuario eliminado | ID: {user_id[:8]}")
     return {"success": ok}
 
 @app.put("/api/admin/users/{user_id}/credentials")
@@ -446,22 +460,46 @@ async def _bind_bridge_loop():
 @app.websocket("/ws/extension-bridge")
 async def ws_extension_bridge(websocket: WebSocket):
     """La extensión CobranzaFlow Connect se enlaza aquí y controla la pestaña activa."""
+    client_ip = websocket.client.host if websocket.client else "desconocido"
     await websocket.accept()
     bridge_hub.bind_loop(asyncio.get_running_loop())
     agent = None
+    connect_time = time.time()
+
+    # Tarea en background para enviar pings periódicos hacia la extensión cada 20s y mantener viva la conexión
+    async def server_keepalive_loop():
+        try:
+            while True:
+                await asyncio.sleep(20)
+                if agent:
+                    await websocket.send_json({"type": "ping", "ts": int(time.time() * 1000)})
+        except (asyncio.CancelledError, Exception):
+            pass
+
+    keepalive_task = asyncio.create_task(server_keepalive_loop())
+
     try:
         while True:
             data = await websocket.receive_json()
             msg_type = data.get("type")
 
             if msg_type == "hello":
+                v = data.get("version", "desconocida")
+                ua = data.get("userAgent", "")
+                browser_name = "Chrome/Brave"
+                if "Edg/" in ua: browser_name = "Edge"
+                elif "Firefox/" in ua: browser_name = "Firefox"
+                elif "OPR/" in ua: browser_name = "Opera"
+
                 agent = await bridge_hub.register(websocket, meta={
                     "name": data.get("name"),
-                    "version": data.get("version"),
-                    "userAgent": data.get("userAgent"),
+                    "version": v,
+                    "userAgent": ua,
+                    "ip": client_ip,
+                    "browser": browser_name
                 })
                 await websocket.send_json({"type": "welcome", "agent_id": agent.agent_id})
-                logger.info(f"🔌 Extensión conectada: {agent.agent_id}")
+                logger.info(f"🔌 [EXTENSIÓN] ✅ Conectada | ID: {agent.agent_id[:8]} | IP: {client_ip} | Navegador: {browser_name} (v{v})")
                 continue
 
             if not agent:
@@ -472,6 +510,8 @@ async def ws_extension_bridge(websocket: WebSocket):
 
             if msg_type == "ping":
                 await websocket.send_json({"type": "pong", "ts": data.get("ts")})
+            elif msg_type == "pong":
+                pass
             elif msg_type == "rpc_result":
                 await bridge_hub.resolve_rpc(
                     agent.agent_id,
@@ -480,14 +520,18 @@ async def ws_extension_bridge(websocket: WebSocket):
                     data.get("result"),
                     data.get("error"),
                 )
-    except WebSocketDisconnect:
-        pass
+    except WebSocketDisconnect as e:
+        duracion = int(time.time() - connect_time)
+        ag_id = agent.agent_id[:8] if agent else "anon"
+        logger.info(f"🔌 [EXTENSIÓN] Desconectada | ID: {ag_id} | IP: {client_ip} | Duración: {duracion}s | Código: {e.code}")
     except Exception as e:
-        logger.warning(f"Bridge WS error: {e}")
+        duracion = int(time.time() - connect_time)
+        ag_id = agent.agent_id[:8] if agent else "anon"
+        logger.warning(f"🔌 [EXTENSIÓN] Error en WebSocket: {e} | ID: {ag_id} | IP: {client_ip} | Duración: {duracion}s")
     finally:
+        keepalive_task.cancel()
         if agent:
             await bridge_hub.unregister(agent.agent_id)
-            logger.info(f"🔌 Extensión desconectada: {agent.agent_id}")
 
 
 @app.get("/api/local/status")
@@ -547,26 +591,32 @@ def _correr_automatizacion_en_hilo(execution_id: str, queue: asyncio.Queue, engi
         active_engines.pop(execution_id, None)
 
 @app.post("/api/automation/start")
-async def api_start_automation(req: StartAutomationRequest, bg_tasks: BackgroundTasks):
+async def api_start_automation(req: StartAutomationRequest, bg_tasks: BackgroundTasks, request: Request):
+    ip = request.client.host if request.client else "127.0.0.1"
     # 1. Validar token
     valid, user, err = db_client.validar_acceso_token(req.token, device_id="check_only")
     # Para validar el token aquí no bloqueamos por device_id
     if not user:
+        logger.warning(f"▶️ [AUTOMATIZACIÓN] ❌ Rechazada: Token '{req.token}' no válido desde IP: {ip}")
         return {"success": False, "message": "Token de acceso no válido"}
 
     # 2. Validar permisos configurados por el administrador
     permisos = user.get("permisos") or {}
     modos_habilitados = permisos.get("modos_habilitados", ["1","2","3","4","5","6"])
     if str(req.modo) not in [str(m) for m in modos_habilitados]:
+        logger.warning(f"▶️ [AUTOMATIZACIÓN] ❌ Modo {req.modo} no permitido para '{user.get('email_cliente')}'")
         return {"success": False, "message": f"El Modo {req.modo} no está habilitado para tu plan. Contacta al administrador."}
 
     modo_ejec = permisos.get("modo_ejecucion", "ambos")
     if modo_ejec != "ambos" and req.browser_mode != modo_ejec:
+        logger.warning(f"▶️ [AUTOMATIZACIÓN] ❌ Modo '{req.browser_mode}' no autorizado para '{user.get('email_cliente')}'")
         return {"success": False, "message": f"La modalidad de ejecución '{req.browser_mode}' no está autorizada para tu cuenta."}
 
     execution_id = str(uuid.uuid4())
     queue = asyncio.Queue()
     execution_queues[execution_id] = queue
+
+    logger.info(f"▶️ [AUTOMATIZACIÓN] 🚀 Iniciada | Usuario: '{user.get('email_cliente')}' | Modo: {req.modo} | Entorno: {req.browser_mode} | Clientes: {req.max_clientes or 'Todos'} | ID: {execution_id[:8]} | IP: {ip}")
 
     loop = asyncio.get_running_loop()
 
@@ -628,11 +678,13 @@ async def api_start_automation(req: StartAutomationRequest, bg_tasks: Background
     return {"success": True, "execution_id": execution_id}
 
 @app.post("/api/automation/stop")
-async def api_stop_automation(req: StopAutomationRequest):
+async def api_stop_automation(req: StopAutomationRequest, request: Request):
+    ip = request.client.host if request.client else "127.0.0.1"
     detenidos = 0
     for eid, engine in list(active_engines.items()):
         engine.stop()
         detenidos += 1
+    logger.info(f"⏹️ [AUTOMATIZACIÓN] Detención solicitada desde {ip} | Procesos detenidos: {detenidos}")
     return {"success": True, "detenidos": detenidos}
 
 @app.get("/api/automation/stream/{execution_id}")
