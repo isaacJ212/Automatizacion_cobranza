@@ -227,8 +227,8 @@ class SyncExtensionBridge:
     def add_collection(self, channel: str = "sms", modo_visual: bool = False) -> Dict[str, Any]:
         return self.call(
             "add_collection",
-            {"tab_id": self.tab_id, "channel": channel, "modo_visual": modo_visual, "timeout": 14000},
-            timeout=35,
+            {"tab_id": self.tab_id, "channel": channel, "modo_visual": modo_visual, "timeout": 35000},
+            timeout=45,
         )
 
     def count_collections(self) -> int:
@@ -238,5 +238,5 @@ class SyncExtensionBridge:
     def next_page(self) -> bool:
         if self.list_tab_id:
             self.tab_id = self.list_tab_id
-        data = self.call("next_page", {"tab_id": self.tab_id}, timeout=15)
+        data = self.call("next_page", {"tab_id": self.tab_id}, timeout=25)
         return bool(data.get("ok"))

@@ -158,24 +158,21 @@
   async function elegirOpcionSelect(selectEl, optionTexts) {
     if (!selectEl) return false;
     const trigger = selectEl.querySelector(".ant-select-selection") || selectEl;
-    dispatchCleanClick(trigger);
+    realClick(trigger);
     await sleep(300);
 
     let items = [];
-    for (let w = 0; w < 12; w++) {
-      const dropdowns = Array.from(document.querySelectorAll(".ant-select-dropdown"));
-      for (let i = dropdowns.length - 1; i >= 0; i--) {
-        const dd = dropdowns[i];
-        if (dd && (dd.offsetParent !== null || window.getComputedStyle(dd).display !== "none") && !dd.classList.contains("ant-select-dropdown-hidden")) {
-          const lis = Array.from(dd.querySelectorAll("li.ant-select-dropdown-menu-item:not(.ant-select-dropdown-menu-item-disabled), li:not(.ant-select-dropdown-menu-item-disabled)"));
-          if (lis.length > 0) {
-            items = lis;
-            break;
-          }
+    for (let w = 0; w < 15; w++) {
+      const dropdowns = Array.from(document.querySelectorAll(".ant-select-dropdown:not(.ant-select-dropdown-hidden)"));
+      const dd = dropdowns[dropdowns.length - 1];
+      if (dd && (dd.offsetParent !== null || window.getComputedStyle(dd).display !== "none")) {
+        const lis = Array.from(dd.querySelectorAll("li.ant-select-dropdown-menu-item:not(.ant-select-dropdown-menu-item-disabled), li:not(.ant-select-dropdown-menu-item-disabled)"));
+        if (lis.length > 0) {
+          items = lis;
+          break;
         }
       }
-      if (items.length > 0) break;
-      await sleep(100);
+      await sleep(150);
     }
 
     if (items.length === 0) {
@@ -191,12 +188,17 @@
     }
 
     if (hit) {
-      dispatchCleanClick(hit);
+      realClick(hit);
       await sleep(300);
       return true;
     }
 
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    try {
+      const openDd = document.querySelector(".ant-select-dropdown:not(.ant-select-dropdown-hidden)");
+      if (openDd) {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      }
+    } catch (_) {}
     return false;
   }
 
@@ -420,9 +422,7 @@
     let fechaFijada = false;
     if (btnHoy) {
       try {
-        btnHoy.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
-        btnHoy.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true }));
-        btnHoy.click();
+        realClick(btnHoy);
         await sleep(modoVisual ? 400 : 250);
       } catch (_) {}
     }
@@ -431,9 +431,7 @@
       fechaFijada = true;
     } else if (celdaHoy) {
       try {
-        celdaHoy.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
-        celdaHoy.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true }));
-        celdaHoy.click();
+        realClick(celdaHoy);
         await sleep(modoVisual ? 400 : 250);
       } catch (_) {}
     }
@@ -442,13 +440,13 @@
       fechaFijada = true;
     }
 
-    // Cerrar el popup del calendario con Escape si sigue abierto
+    // Cerrar el popup del calendario solo si sigue visible (NO disparar Escape en document a ciegas para evitar cerrar el modal)
     try {
       const pickerContainer = document.querySelector(
         ".ant-calendar-picker-container:not(.ant-calendar-picker-container-hidden), .ant-calendar:not(.ant-calendar-hidden)"
       );
-      if (pickerContainer && (pickerContainer.offsetParent !== null || window.getComputedStyle(pickerContainer).display !== "none")) {
-        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true }));
+      if (pickerContainer && pickerContainer.offsetParent !== null && window.getComputedStyle(pickerContainer).display !== "none") {
+        pickerContainer.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true }));
         await sleep(200);
       }
     } catch (_) {}
@@ -580,11 +578,11 @@
     const canalSms = canal === "sms";
     const modoVisual = Boolean(params.modo_visual || params.modoVisual);
 
-    const btn = await esperarBoton(TXT_COLECCION, params.timeout || 12000, { last: false, preferLg: false });
-    dispatchCleanClick(btn);
+    const btn = await esperarBoton(TXT_COLECCION, params.timeout || 20000, { last: false, preferLg: false });
+    realClick(btn);
     await sleep(modoVisual ? 800 : 500);
 
-    const modal = await esperarModal(["coleccion", "colección", "colecao", "añadir", "agregar"], 10000);
+    const modal = await esperarModal(["coleccion", "colección", "colecao", "añadir", "agregar"], 12000);
     if (!modal) throw new Error("No se encontró el modal de colección");
 
     // 1. Canal de contacto
@@ -651,12 +649,11 @@
     btnOk.disabled = false;
     btnOk.classList.remove("disabled", "ant-btn-disabled");
 
-    await sleep(modoVisual ? 600 : 300);
+    await sleep(modoVisual ? 500 : 250);
 
-    // Clic en el botón Aceptar
-    const spanHijo = btnOk.querySelector("span") || btnOk;
-    dispatchCleanClick(spanHijo);
-    dispatchCleanClick(btnOk);
+    // Clic en el botón Aceptar con realClick y click nativo
+    realClick(btnOk);
+    try { btnOk.click(); } catch (_) {}
 
     // Esperar a que el modal se cierre tras guardar en plataforma
     let cerrado = false;
@@ -677,9 +674,15 @@
       // Reintento: volver a habilitar y pulsar Aceptar
       btnOk.removeAttribute("disabled");
       btnOk.disabled = false;
-      dispatchCleanClick(btnOk);
+      realClick(btnOk);
+      try { btnOk.click(); } catch (_) {}
       for (let c = 0; c < 20; c++) {
         if (!modal.isConnected || window.getComputedStyle(modal).display === "none") {
+          cerrado = true;
+          break;
+        }
+        const wrap = modal.closest(".ant-modal-wrap, .ant-modal");
+        if (wrap && (wrap.style.display === "none" || wrap.classList.contains("ant-modal-hidden"))) {
           cerrado = true;
           break;
         }
@@ -687,9 +690,12 @@
       }
     }
 
-    if (!cerrado) throw new Error("El modal de colección no se cerró tras guardar");
+    if (!cerrado) {
+      const errExpl = alertaPlataforma();
+      throw new Error("El modal de colección no se cerró tras guardar" + (errExpl ? ": " + errExpl : ""));
+    }
     if (modoVisual) {
-      await sleep(600);
+      await sleep(500);
     }
     return { ok: true };
   }
@@ -704,26 +710,64 @@
   }
 
   async function nextPage() {
+    const pag = document.querySelector(".ant-pagination");
+    if (!pag) return { ok: false, reason: "No se encontró el componente de paginación" };
+
+    const activeItem = pag.querySelector(".ant-pagination-item-active");
+    const activePage = activeItem ? parseInt(activeItem.innerText.trim()) : 1;
+
     const btn = document.querySelector(
       "li.ant-pagination-next:not(.ant-pagination-disabled), li[title='Página siguiente']:not(.ant-pagination-disabled)"
     );
-    if (!btn) return { ok: false };
+    if (!btn) return { ok: false, reason: "No hay botón siguiente habilitado" };
     const aria = (btn.getAttribute("aria-disabled") || "").toLowerCase();
     if (aria === "true" || (btn.className || "").includes("ant-pagination-disabled")) {
-      return { ok: false };
+      return { ok: false, reason: "Última página alcanzada" };
     }
-    const primer = document.querySelector(".ant-table-row td");
-    const prev = primer ? textoVisible(primer) : "";
+
+    const prevFirstRow = document.querySelector(".ant-table-scroll tbody tr.ant-table-row td, .ant-table-row td")?.innerText?.trim() || "";
+
     const inner = btn.querySelector("a, button, .ant-pagination-item-link") || btn;
     realClick(inner);
+
     const start = Date.now();
-    while (Date.now() - start < 8000) {
-      await sleep(250);
-      const now = document.querySelector(".ant-table-row td");
-      const txt = now ? textoVisible(now) : "";
-      if (txt && txt !== prev) return { ok: true };
+    while (Date.now() - start < 10000) {
+      await sleep(300);
+      const newActiveItem = pag.querySelector(".ant-pagination-item-active");
+      const newActivePage = newActiveItem ? parseInt(newActiveItem.innerText.trim()) : null;
+      const nowFirstRow = document.querySelector(".ant-table-scroll tbody tr.ant-table-row td, .ant-table-row td")?.innerText?.trim() || "";
+
+      const spinning = document.querySelector(".ant-spin-spinning, .ant-table-loading");
+      if (spinning) continue;
+
+      if ((newActivePage && newActivePage > activePage) || (nowFirstRow && nowFirstRow !== prevFirstRow)) {
+        await sleep(600);
+        return { ok: true, pagina: newActivePage || (activePage + 1) };
+      }
     }
-    return { ok: true };
+
+    // Reintento de rescate: clic directo en el número de página siguiente
+    const targetPageNum = activePage + 1;
+    const directPageBtn = pag.querySelector(`li.ant-pagination-item-${targetPageNum} a, li.ant-pagination-item-${targetPageNum}`);
+    if (directPageBtn) {
+      realClick(directPageBtn);
+      const start2 = Date.now();
+      while (Date.now() - start2 < 8000) {
+        await sleep(300);
+        const newActiveItem = pag.querySelector(".ant-pagination-item-active");
+        const newActivePage = newActiveItem ? parseInt(newActiveItem.innerText.trim()) : null;
+        const nowFirstRow = document.querySelector(".ant-table-scroll tbody tr.ant-table-row td, .ant-table-row td")?.innerText?.trim() || "";
+        const spinning = document.querySelector(".ant-spin-spinning, .ant-table-loading");
+        if (spinning) continue;
+
+        if (newActivePage === targetPageNum || (nowFirstRow && nowFirstRow !== prevFirstRow)) {
+          await sleep(600);
+          return { ok: true, pagina: targetPageNum };
+        }
+      }
+    }
+
+    return { ok: false, reason: "La página no cambió tras esperar 10s" };
   }
 
   async function waitDetailReady(timeout = 16000) {

@@ -1481,6 +1481,7 @@ class SaaSAutomationEngine:
         contador_rondas_msg = 0
         total_procesados = 0
         pagina_actual = 1
+        ids_procesados = set()
 
         try:
             while total_procesados < max_clientes and not self.stop_requested:
@@ -1497,6 +1498,10 @@ class SaaSAutomationEngine:
                         break
 
                     id_app = str(cli.get("id") or "")
+                    if not id_app or id_app in ids_procesados:
+                        continue
+                    ids_procesados.add(id_app)
+
                     nombre_cliente = (cli.get("nombre") or "Cliente").title()
                     correo = cli.get("email")
                     total_procesados += 1
@@ -1560,6 +1565,10 @@ class SaaSAutomationEngine:
                                     time.sleep(1.8)
                                     continue
                                 raise e_det
+                        try:
+                            bridge.wait_detail_ready(timeout=16)
+                        except Exception:
+                            pass
                         if modo_visual:
                             try:
                                 data_url = bridge.screenshot_data_url()
@@ -1656,7 +1665,7 @@ class SaaSAutomationEngine:
                     self.log("SUCCESS", "🏁 No hay más páginas en la lista.")
                     break
                 pagina_actual += 1
-                time.sleep(0.8)
+                time.sleep(1.8)
 
         finally:
             if server_persistente:

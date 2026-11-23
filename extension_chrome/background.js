@@ -356,11 +356,12 @@ async function ejecutarRpc(method, params) {
       case "wait_detail_ready":
       case "press_escape":
       case "dom_action": {
+        const timeoutMs = Math.max(params.timeout || 0, method === "add_collection" ? 40000 : 30000);
         return await enviarAPestana(params.tab_id, {
           action: "DOM",
           method,
           params
-        }, params.timeout || 30000);
+        }, timeoutMs);
       }
 
       case "open_client_detail": {
