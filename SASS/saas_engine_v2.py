@@ -1283,21 +1283,11 @@ class SaaSAutomationEngine:
                             self._cerrar_ficha_detalle(pestana_detalle, pagina_lista, selector_filas)
                             continue
 
-                        # MODOS 1 y 2: correo + SMS + colección email
+                        # MODOS 1 y 2: solo correo Gmail + colección email (sin SMS de plataforma)
                         if modo in ("1", "2"):
                             if correo:
                                 self.enviar_correo_smtp(correo, nombre_cliente=nombre_cliente, server_smtp=server_persistente, gestor_imap=gestor_imap)
                                 self.log("SUCCESS", f"Correo Gmail enviado a {correo}", id_app)
-                            if modo_visual:
-                                try:
-                                    pestana_detalle.bring_to_front()
-                                except Exception:
-                                    pass
-                            self.enviar_mensaje_plataforma_con_reintento(
-                                pestana_detalle, nombre_cliente, cant_col, contador_rondas_msg,
-                                modo_visual=modo_visual, cliente_id=id_app
-                            )
-                            contador_rondas_msg += 1
                             pestana_detalle.wait_for_timeout(1000 if not modo_visual else 1500)
                             try:
                                 btn_col = pestana_detalle.locator("button:has-text('Agregar estado de colección')").first
@@ -1617,7 +1607,8 @@ class SaaSAutomationEngine:
                             self.log("SUCCESS", f"Correo Gmail enviado a {correo}", id_app)
 
                         exito_cliente = True
-                        if modo in ("1", "2", "3", "5"):
+                        # En Modo 1 y 2 (Email) NO se envía SMS de plataforma. Solo en Modo 3 y 5:
+                        if modo in ("3", "5"):
                             ok_sms, det_sms = self._sms_via_extension(
                                 bridge, nombre_cliente, cant_col, contador_rondas_msg, modo_visual=modo_visual
                             )
@@ -2185,21 +2176,11 @@ class SaaSAutomationEngine:
                                 self._cerrar_ficha_detalle(pestana_detalle, pagina_lista, selector_filas)
                                 continue
 
-                            # MODOS 1 y 2: Email Completo
+                            # MODOS 1 y 2: Email Completo (Solo Gmail + Colección Email, sin SMS de plataforma)
                             if modo in ("1", "2"):
                                 if correo:
                                     self.enviar_correo_smtp(correo, nombre_cliente=nombre_cliente, server_smtp=server_persistente, gestor_imap=gestor_imap)
                                     self.log("SUCCESS", f"Correo Gmail enviado a {correo}", id_app)
-
-                                if modo_visual:
-                                    pestana_detalle.bring_to_front()
-                                    self.log("INFO", f"👁️ [Modo Visual] Enviando SMS interno para {nombre_cliente}...", id_app)
-
-                                self.enviar_mensaje_plataforma_con_reintento(
-                                    pestana_detalle, nombre_cliente, cant_col, contador_rondas_msg,
-                                    modo_visual=modo_visual, cliente_id=id_app
-                                )
-                                contador_rondas_msg += 1
 
                                 # Colección Email
                                 pestana_detalle.wait_for_timeout(1000 if not modo_visual else 1500)

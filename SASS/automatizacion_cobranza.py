@@ -1138,17 +1138,7 @@ def ejecutar_scraper():
                             else:
                                 print(f"[{id_app}] ⚠️ Sin correo para enviar por Gmail, continuando con plataforma...")
 
-                            if modo_visual:
-                                pestana_detalle.bring_to_front()
-                                print(f"[{id_app}] 👁️ [Modo Visual] Mostrando envío de SMS en vivo...")
-
-                            sms_ok, detalle_sms = enviar_mensaje_plataforma_con_reintento(
-                                pestana_detalle, nombre_cliente, cant_colecciones, contador_rondas_msg,
-                                modo_visual=modo_visual
-                            )
-                            contador_rondas_msg += 1
-
-                            pestana_detalle.wait_for_timeout(1500 if not modo_visual else 2000)
+                            pestana_detalle.wait_for_timeout(1000 if not modo_visual else 1500)
                             print(f"[{id_app}] Registrando en Añadir colección: Canal E-MAIL...")
                             if modo_visual:
                                 pestana_detalle.bring_to_front()

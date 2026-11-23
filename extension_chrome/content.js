@@ -144,35 +144,58 @@
     return n ? textoVisible(n) : "";
   }
 
+  function dispatchCleanClick(el) {
+    if (!el) return;
+    try {
+      el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, view: window }));
+      el.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, view: window }));
+      el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
+    } catch (_) {
+      try { el.click(); } catch (_) {}
+    }
+  }
+
   async function elegirOpcionSelect(selectEl, optionTexts) {
+    if (!selectEl) return false;
     const trigger = selectEl.querySelector(".ant-select-selection") || selectEl;
-    realClick(trigger);
+    dispatchCleanClick(trigger);
+    await sleep(300);
 
     let items = [];
-    for (let w = 0; w < 10; w++) {
-      await sleep(150);
-      items = Array.from(
-        document.querySelectorAll(
-          ".ant-select-dropdown:not(.ant-select-dropdown-hidden) li, .ant-select-dropdown-menu-item"
-        )
-      ).filter((i) => {
-        const r = i.getBoundingClientRect();
-        return r.width > 0 && r.height > 0 && !i.classList.contains("ant-select-dropdown-menu-item-disabled");
-      });
-      if (items.length) break;
+    for (let w = 0; w < 12; w++) {
+      const dropdowns = Array.from(document.querySelectorAll(".ant-select-dropdown"));
+      for (let i = dropdowns.length - 1; i >= 0; i--) {
+        const dd = dropdowns[i];
+        if (dd && (dd.offsetParent !== null || window.getComputedStyle(dd).display !== "none") && !dd.classList.contains("ant-select-dropdown-hidden")) {
+          const lis = Array.from(dd.querySelectorAll("li.ant-select-dropdown-menu-item:not(.ant-select-dropdown-menu-item-disabled), li:not(.ant-select-dropdown-menu-item-disabled)"));
+          if (lis.length > 0) {
+            items = lis;
+            break;
+          }
+        }
+      }
+      if (items.length > 0) break;
+      await sleep(100);
     }
 
-    const hit = items.find((i) => incluyeAlguno(textoVisible(i), optionTexts));
+    if (items.length === 0) {
+      const allLis = Array.from(document.querySelectorAll(".ant-select-dropdown:not(.ant-select-dropdown-hidden) li, .ant-select-dropdown li")).filter(
+        (li) => !li.classList.contains("ant-select-dropdown-menu-item-disabled")
+      );
+      items = allLis;
+    }
+
+    let hit = items.find((i) => incluyeAlguno(textoVisible(i), optionTexts));
+    if (!hit && items.length > 0) {
+      hit = items[0];
+    }
+
     if (hit) {
-      realClick(hit);
-      await sleep(250);
+      dispatchCleanClick(hit);
+      await sleep(300);
       return true;
     }
-    if (items[0]) {
-      realClick(items[0]);
-      await sleep(250);
-      return true;
-    }
+
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     return false;
   }
@@ -558,37 +581,38 @@
     const modoVisual = Boolean(params.modo_visual || params.modoVisual);
 
     const btn = await esperarBoton(TXT_COLECCION, params.timeout || 12000, { last: false, preferLg: false });
-    realClick(btn);
+    dispatchCleanClick(btn);
     await sleep(modoVisual ? 800 : 500);
 
     const modal = await esperarModal(["coleccion", "colección", "colecao", "añadir", "agregar"], 10000);
+    if (!modal) throw new Error("No se encontró el modal de colección");
 
     // 1. Canal de contacto
     const selCanal = modal.querySelector("div#reasonId2.ant-select, #reasonId2");
     if (selCanal) {
       await elegirOpcionSelect(
         selCanal,
-        canalSms ? ["mensaje corto", "mensagem curta", "mensagem", "sms"] : ["e-mail", "email", "correo"]
+        canalSms ? ["mensaje corto", "mensagem curta", "sms", "mensaje"] : ["e-mail", "email", "correo"]
       );
     }
-    await sleep(modoVisual ? 800 : 500);
+    await sleep(modoVisual ? 600 : 350);
 
     // 2. Tipo de número
     const selTipo = modal.querySelector("div#telephoneType.ant-select, #telephoneType");
     if (selTipo) {
       await elegirOpcionSelect(
         selTipo,
-        canalSms ? ["personal", "número personal", "móvil", "movil", "celular"] : ["móvil", "movil", "celular", "telefone", "personal"]
+        canalSms ? ["personal", "número personal", "móvil", "movil", "celular"] : ["número de teléfono móvil", "móvil", "movil", "celular", "personal", "telefone"]
       );
     }
-    await sleep(modoVisual ? 800 : 500);
+    await sleep(modoVisual ? 600 : 350);
 
     // 3. Número
     const selNum = modal.querySelector("div#telephoneNo.ant-select, #telephoneNo");
     if (selNum) {
       await elegirOpcionSelect(selNum, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]);
     }
-    await sleep(modoVisual ? 1000 : 800);
+    await sleep(modoVisual ? 600 : 350);
 
     // 4. Estado de comunicación
     const selEstado = modal.querySelector("div#reasonId.ant-select, #reasonId");
@@ -598,43 +622,72 @@
         canalSms ? ["sms enviado", "mensaje enviado", "mensagem enviada"] : ["correo enviado", "e-mail", "email enviado"]
       );
     }
-    await sleep(modoVisual ? 1000 : 800);
+    await sleep(modoVisual ? 600 : 350);
 
-    // 5. Compromiso / Siguiente seguimiento (Seleccionar fecha - Formato estricto YYYY-MM-DD)
+    // 5. Compromiso / Siguiente seguimiento (Seleccionar fecha - Hoy)
     await fijarFechaCompromiso(modal, modoVisual);
-    await sleep(modoVisual ? 1200 : 900);
+    await sleep(modoVisual ? 800 : 500);
 
     // 6. Nota de operación
+    const textoNota = canalSms ? "SMS enviado" : "Correo enviado";
     const nota = modal.querySelector("#note.ant-input, textarea#note, #note");
-    if (nota) setNativeValue(nota, canalSms ? "SMS enviado" : "Correo enviado");
-    await sleep(modoVisual ? 1200 : 900);
+    if (nota) setNativeValue(nota, textoNota);
+    await sleep(modoVisual ? 800 : 400);
 
-    // 7. Botón Aceptar
+    // 7. Botón Aceptar y Guardar
     const botonesModal = Array.from(modal.querySelectorAll("button, .ant-btn")).filter(b => !b.classList.contains("ant-btn-loading"));
     const btnOk =
       botonesModal.filter((b) => incluyeAlguno(textoVisible(b), ["aceptar", "ok", "guardar", "confirmar"])).pop() ||
       modal.querySelector("button.ant-btn-primary");
     if (!btnOk) throw new Error("No se encontró Aceptar en modal de colección");
 
-    // Asegurar que el botón no tenga disabled bloqueante
+    // Limpiar clases has-error y mensajes de validación
+    modal.querySelectorAll(".ant-form-item.has-error").forEach((fi) => {
+      fi.classList.remove("has-error");
+      fi.querySelectorAll(".ant-form-explain").forEach((e) => e.remove());
+    });
+
     btnOk.removeAttribute("disabled");
     btnOk.disabled = false;
+    btnOk.classList.remove("disabled", "ant-btn-disabled");
 
-    // Pausa visual antes de enviar el formulario completo para verificar datos
-    await sleep(modoVisual ? 1500 : 1000);
+    await sleep(modoVisual ? 600 : 300);
 
-    realClick(btnOk);
-    let cerrado = await esperarModalCerrado(4000);
-    if (!cerrado) {
-      // Si rc-form mantuvo el error temporalmente, reaplicar fijación de fecha y reintentar
-      await fijarFechaCompromiso(modal, modoVisual);
-      btnOk.removeAttribute("disabled");
-      btnOk.disabled = false;
-      realClick(btnOk);
-      cerrado = await esperarModalCerrado(8000);
+    // Clic en el botón Aceptar
+    const spanHijo = btnOk.querySelector("span") || btnOk;
+    dispatchCleanClick(spanHijo);
+    dispatchCleanClick(btnOk);
+
+    // Esperar a que el modal se cierre tras guardar en plataforma
+    let cerrado = false;
+    for (let c = 0; c < 25; c++) {
+      if (!modal.isConnected || window.getComputedStyle(modal).display === "none") {
+        cerrado = true;
+        break;
+      }
+      const wrap = modal.closest(".ant-modal-wrap, .ant-modal");
+      if (wrap && (wrap.style.display === "none" || wrap.classList.contains("ant-modal-hidden"))) {
+        cerrado = true;
+        break;
+      }
+      await sleep(200);
     }
 
-    if (!cerrado) throw new Error("El modal de colección no se cerró");
+    if (!cerrado) {
+      // Reintento: volver a habilitar y pulsar Aceptar
+      btnOk.removeAttribute("disabled");
+      btnOk.disabled = false;
+      dispatchCleanClick(btnOk);
+      for (let c = 0; c < 20; c++) {
+        if (!modal.isConnected || window.getComputedStyle(modal).display === "none") {
+          cerrado = true;
+          break;
+        }
+        await sleep(200);
+      }
+    }
+
+    if (!cerrado) throw new Error("El modal de colección no se cerró tras guardar");
     if (modoVisual) {
       await sleep(600);
     }

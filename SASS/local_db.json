@@ -85,13 +85,13 @@
       "id": "ed85cbaf-6d09-4f14-b0c2-b78a61bb2c14",
       "tiempo_restante": {
         "expirado": false,
-        "segundos_restantes": 1568650,
+        "segundos_restantes": 1564695,
         "dias_restantes": 18,
-        "horas_restantes": 3,
-        "minutos_restantes": 44,
-        "texto": "18d 3h restantes"
+        "horas_restantes": 2,
+        "minutos_restantes": 38,
+        "texto": "18d 2h restantes"
       },
-      "ultimo_acceso": "2026-11-23T14:10:59.170633+00:00",
+      "ultimo_acceso": "2026-11-23T15:12:47.074754+00:00",
       "permisos": {
         "modos_habilitados": [
           "1",
@@ -212,7 +212,7 @@
       "device_name": "Linux (Escritorio)",
       "ip_address": "127.0.0.1",
       "conectado": true,
-      "ultima_actividad": "2026-11-23T14:10:59.170633+00:00",
+      "ultima_actividad": "2026-11-23T15:09:06.179146+00:00",
       "fecha_vinculacion": "2026-11-11T23:06:58.953207+00:00"
     },
     {
@@ -222,7 +222,7 @@
       "device_name": "Linux (Escritorio)",
       "ip_address": "127.0.0.1",
       "conectado": true,
-      "ultima_actividad": "2026-11-23T14:05:38.430581+00:00",
+      "ultima_actividad": "2026-11-23T15:12:47.074754+00:00",
       "fecha_vinculacion": "2026-11-11T23:21:39.443287+00:00"
     },
     {
