@@ -354,82 +354,65 @@
   }
 
   async function fijarFechaCompromiso(modal, modoVisual = false) {
+    // Siguiente seguimiento: día de mañana en formato estricto YYYY-MM-DD (ej: 2026-11-20)
+    // El usuario especificó: primero el año, luego el mes, luego el día
     const d = new Date();
+    d.setDate(d.getDate() + 1);
     const yyyy = d.getFullYear();
     const mm = String(d.getMonth() + 1).padStart(2, "0");
     const dd = String(d.getDate()).padStart(2, "0");
-    const fechaYMD = `${yyyy}-${mm}-${dd}`; // Formato estricto YYYY-MM-DD (ej: 2026-11-11)
+    const fechaYMD = `${yyyy}-${mm}-${dd}`; // Formato estricto YYYY-MM-DD (ej: 2026-11-20)
+    const diaNum = String(d.getDate());
 
     // 1. Localizar elementos del selector de fecha
     const pickerWrap = modal.querySelector("#nextFollowTime, .ant-calendar-picker");
     const inputFecha = modal.querySelector(".ant-calendar-picker-input, #nextFollowTime input, input.ant-calendar-picker-input");
     const iconFecha = modal.querySelector("#nextFollowTime .ant-calendar-picker-icon, .ant-calendar-picker-icon");
 
-    // 2. Intentar apertura del popup de calendario Ant Design
+    // 2. Intentar apertura del popup de calendario Ant Design y clic en botón "Hoy"
     try {
-      if (iconFecha) {
+      if (inputFecha) {
+        inputFecha.focus();
+        realClick(inputFecha);
+      } else if (iconFecha) {
         realClick(iconFecha);
       } else if (pickerWrap) {
         realClick(pickerWrap);
-      } else if (inputFecha) {
-        inputFecha.focus();
-        realClick(inputFecha);
       }
-      await sleep(modoVisual ? 500 : 300);
+      await sleep(modoVisual ? 600 : 400);
 
-      // Esperar si el popup del calendario se abrió
-      let pickerContainer = null;
-      for (let w = 0; w < 6; w++) {
-        pickerContainer = document.querySelector(
-          ".ant-calendar-picker-container:not(.ant-calendar-picker-container-hidden), .ant-calendar:not(.ant-calendar-hidden), .ant-calendar-panel"
-        );
-        if (pickerContainer && (pickerContainer.offsetParent !== null || window.getComputedStyle(pickerContainer).display !== 'none')) {
-          break;
-        }
-        await sleep(100);
+      // Prioridad 1: Clic directo en el botón "Hoy" oficial de Ant Design
+      const btnHoy = document.querySelector(
+        "a.ant-calendar-today-btn, .ant-calendar-today-btn, .ant-calendar-footer a, a[title*='Hoy'], a[title*='Hoje'], a[title*='Today']"
+      );
+      const celdaHoy = document.querySelector(
+        ".ant-calendar-today .ant-calendar-date, .ant-calendar-today, .ant-calendar-selected-day .ant-calendar-date, .ant-calendar-selected-day"
+      );
+
+      if (btnHoy && (btnHoy.offsetParent !== null || window.getComputedStyle(btnHoy).display !== "none")) {
+        realClick(btnHoy);
+        await sleep(modoVisual ? 400 : 250);
+      } else if (celdaHoy && (celdaHoy.offsetParent !== null || window.getComputedStyle(celdaHoy).display !== "none")) {
+        realClick(celdaHoy);
+        await sleep(modoVisual ? 400 : 250);
+      } else if (btnHoy) {
+        realClick(btnHoy);
+        await sleep(200);
+      } else if (celdaHoy) {
+        realClick(celdaHoy);
+        await sleep(200);
       }
 
-      if (pickerContainer) {
-        const rootCal = pickerContainer;
-        // Opción A: Input interactivo dentro del popup del calendario
-        const calInput = rootCal.querySelector("input.ant-calendar-input");
-        if (calInput) {
-          try {
-            calInput.focus();
-            setNativeValue(calInput, fechaYMD);
-            calInput.dispatchEvent(new Event("input", { bubbles: true }));
-            calInput.dispatchEvent(new Event("change", { bubbles: true }));
-            calInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, which: 13, bubbles: true }));
-            await sleep(200);
-          } catch (_) {}
-        }
-
-        // Opción B: Botón 'Hoy' en el pie del calendario
-        const btnHoy = rootCal.querySelector(".ant-calendar-today-btn, a.ant-calendar-today-btn, .ant-calendar-footer a");
-        if (btnHoy) {
-          realClick(btnHoy);
-          await sleep(modoVisual ? 400 : 200);
-        } else {
-          // Opción C: Celda de hoy en la cuadrícula
-          const celdaHoy = rootCal.querySelector(
-            ".ant-calendar-today .ant-calendar-date, .ant-calendar-selected-day .ant-calendar-date, td.ant-calendar-today div, .ant-calendar-today"
-          );
-          if (celdaHoy) {
-            realClick(celdaHoy);
-            await sleep(modoVisual ? 400 : 200);
-          } else {
-            // Opción D: Celda con el número del día de hoy
-            const celdas = Array.from(rootCal.querySelectorAll("td:not(.ant-calendar-disabled-cell):not(.ant-calendar-last-month-cell) .ant-calendar-date"));
-            const celdaDia = celdas.find(c => (c.textContent || "").trim() === String(d.getDate()));
-            if (celdaDia) {
-              realClick(celdaDia);
-              await sleep(modoVisual ? 400 : 200);
-            }
-          }
-        }
+      // Si aún sigue abierto el calendario, cerrar con Escape
+      const pickerContainer = document.querySelector(
+        ".ant-calendar-picker-container:not(.ant-calendar-picker-container-hidden), .ant-calendar:not(.ant-calendar-hidden)"
+      );
+      if (pickerContainer && (pickerContainer.offsetParent !== null || window.getComputedStyle(pickerContainer).display !== "none")) {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true }));
+        await sleep(200);
       }
     } catch (e) {
-      console.warn("Interacción UI calendario:", e);
+      console.warn("Interacción UI calendario Hoy:", e);
     }
 
     // 3. Inyección directa al Main World (React Fiber + rc-form)
@@ -585,7 +568,7 @@
         canalSms ? ["mensaje corto", "mensagem curta", "mensagem", "sms"] : ["e-mail", "email", "correo"]
       );
     }
-    await sleep(modoVisual ? 600 : 350);
+    await sleep(modoVisual ? 800 : 500);
 
     // 2. Tipo de número
     const selTipo = modal.querySelector("div#telephoneType.ant-select, #telephoneType");
@@ -595,14 +578,14 @@
         canalSms ? ["personal", "número personal", "móvil", "movil", "celular"] : ["móvil", "movil", "celular", "telefone", "personal"]
       );
     }
-    await sleep(modoVisual ? 600 : 350);
+    await sleep(modoVisual ? 800 : 500);
 
     // 3. Número
     const selNum = modal.querySelector("div#telephoneNo.ant-select, #telephoneNo");
     if (selNum) {
       await elegirOpcionSelect(selNum, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]);
     }
-    await sleep(modoVisual ? 600 : 350);
+    await sleep(modoVisual ? 1000 : 800);
 
     // 4. Estado de comunicación
     const selEstado = modal.querySelector("div#reasonId.ant-select, #reasonId");
@@ -612,16 +595,16 @@
         canalSms ? ["sms enviado", "mensaje enviado", "mensagem enviada"] : ["correo enviado", "e-mail", "email enviado"]
       );
     }
-    await sleep(modoVisual ? 600 : 350);
+    await sleep(modoVisual ? 1000 : 800);
 
     // 5. Compromiso / Siguiente seguimiento (Seleccionar fecha - Formato estricto YYYY-MM-DD)
     await fijarFechaCompromiso(modal, modoVisual);
-    await sleep(modoVisual ? 600 : 350);
+    await sleep(modoVisual ? 1200 : 900);
 
     // 6. Nota de operación
     const nota = modal.querySelector("#note.ant-input, textarea#note, #note");
     if (nota) setNativeValue(nota, canalSms ? "SMS enviado" : "Correo enviado");
-    await sleep(modoVisual ? 600 : 300);
+    await sleep(modoVisual ? 1200 : 900);
 
     // 7. Botón Aceptar
     const botonesModal = Array.from(modal.querySelectorAll("button, .ant-btn")).filter(b => !b.classList.contains("ant-btn-loading"));
@@ -634,9 +617,8 @@
     btnOk.removeAttribute("disabled");
     btnOk.disabled = false;
 
-    if (modoVisual) {
-      await sleep(600);
-    }
+    // Pausa visual antes de enviar el formulario completo para verificar datos
+    await sleep(modoVisual ? 1500 : 1000);
 
     realClick(btnOk);
     let cerrado = await esperarModalCerrado(4000);

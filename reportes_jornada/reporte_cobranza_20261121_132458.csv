@@ -1,0 +1,36 @@
+﻿ID_CLIENTE,NOMBRE,CORREO,ESTADO,DETALLE_MODO
+1969980,Jailtondejesuslima,jailtondejesuslima902@gmail.com,COMPLETADO,EMAIL CON CONTROL DE LÍMITE (Máximo 3 por cliente)
+1967507,Leonardo Batista De Souza,leonardo.05batista96@gmail.com,COMPLETADO,EMAIL CON CONTROL DE LÍMITE (Máximo 3 por cliente)
+1964870,Andre Laurentino Da Silva,andrelaurentino.alds@gmail.com,COMPLETADO,EMAIL CON CONTROL DE LÍMITE (Máximo 3 por cliente)
+1961262,Michele Cristina De Freitas,michellefreitas109@gmail.com,COMPLETADO,EMAIL CON CONTROL DE LÍMITE (Máximo 3 por cliente)
+1958282,Wagner Lopes,ciadomilhotata0636@gmail.com,COMPLETADO,EMAIL CON CONTROL DE LÍMITE (Máximo 3 por cliente)
+1952692,Edgar Bertho Junior,berthoedgar7@gmail.com,COMPLETADO,EMAIL CON CONTROL DE LÍMITE (Máximo 3 por cliente)
+1955488,Caio Henrique Pereira,pcaio3071@gmail.com,COMPLETADO,EMAIL CON CONTROL DE LÍMITE (Máximo 3 por cliente)
+1946911,Bruna Stephanie De Lima,brunastephane2711@gmail.com,COMPLETADO,EMAIL CON CONTROL DE LÍMITE (Máximo 3 por cliente)
+1587073,Ketlen Cláudia Rodrigues Silva,rosemmeire2@gmail.com,COMPLETADO,EMAIL CON CONTROL DE LÍMITE (Máximo 3 por cliente)
+1885382,Fernanda Costa Da Silva,nansa1996@gmail.com,COMPLETADO,EMAIL CON CONTROL DE LÍMITE (Máximo 3 por cliente)
+1939834,Reinaldo Rocha Berto,reinaldorb2009@gmail.com,COMPLETADO,EMAIL CON CONTROL DE LÍMITE (Máximo 3 por cliente)
+1936753,Hernandes Rocha De Sousa Batista,hernandesbatista370@gmail.comh,COMPLETADO,EMAIL CON CONTROL DE LÍMITE (Máximo 3 por cliente)
+1934132,Paulo,pvlimah.555@gmail.com,COMPLETADO,EMAIL CON CONTROL DE LÍMITE (Máximo 3 por cliente)
+1931396,Laedson Bispo Correia,laedson.bispo111@gmail.com,COMPLETADO,EMAIL CON CONTROL DE LÍMITE (Máximo 3 por cliente)
+1053184,Francisca Fabineide Araruna Dos Santos,,OMITIDO_LIMITE,5 filas
+1869230,,,FALLIDO,"Gestión en Plataforma: Locator.fill: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator("".ant-modal-content:visible"").filter(has_text=""enviar mensajes"").first.locator(""textarea#content, textarea"").first
+"
+1972696,,,FALLIDO,"Gestión en Plataforma: Locator.fill: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator("".ant-modal-content:visible"").filter(has_text=""enviar mensajes"").first.locator(""textarea#content, textarea"").first
+"
+1872400,,,FALLIDO,"Gestión en Plataforma: Locator.fill: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator("".ant-modal-content:visible"").filter(has_text=""enviar mensajes"").first.locator(""textarea#content, textarea"").first
+"
+1942330,,,FALLIDO,"Gestión en Plataforma: Locator.fill: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator("".ant-modal-content:visible"").filter(has_text=""enviar mensajes"").first.locator(""textarea#content, textarea"").first
+"
+1928625,,,FALLIDO,"Gestión en Plataforma: Locator.fill: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator("".ant-modal-content:visible"").filter(has_text=""enviar mensajes"").first.locator(""textarea#content, textarea"").first
+"

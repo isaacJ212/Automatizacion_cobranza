@@ -1,0 +1,25 @@
+{
+  "cookies": [
+    {
+      "name": "SESSION",
+      "value": "MDVkMTI3ZGQtM2FjYy00NmQxLWI0MTQtYzc0NGYxZWZhOWZl",
+      "domain": "brcs.dbaifin.com",
+      "path": "/",
+      "expires": -1,
+      "httpOnly": true,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "SESSION",
+      "value": "MWMyZTA4ZGYtZTY0OC00ZmIzLWE0OTItZTFmZjE1NWNiYWVi",
+      "domain": "brmgr.dbaifin.com",
+      "path": "/",
+      "expires": -1,
+      "httpOnly": true,
+      "secure": false,
+      "sameSite": "Lax"
+    }
+  ],
+  "origins": []
+}

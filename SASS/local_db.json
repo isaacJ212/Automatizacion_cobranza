@@ -85,13 +85,13 @@
       "id": "ed85cbaf-6d09-4f14-b0c2-b78a61bb2c14",
       "tiempo_restante": {
         "expirado": false,
-        "segundos_restantes": 2042734,
-        "dias_restantes": 23,
-        "horas_restantes": 15,
-        "minutos_restantes": 25,
-        "texto": "23d 15h restantes"
+        "segundos_restantes": 1569940,
+        "dias_restantes": 18,
+        "horas_restantes": 4,
+        "minutos_restantes": 5,
+        "texto": "18d 4h restantes"
       },
-      "ultimo_acceso": "2026-11-18T02:47:27.896161+00:00",
+      "ultimo_acceso": "2026-11-23T13:46:24.171103+00:00",
       "permisos": {
         "modos_habilitados": [
           "1",
@@ -111,6 +111,47 @@
         "mensajes_sms": []
       },
       "credenciales_smtp": {}
+    },
+    {
+      "email_cliente": "isaac290906@gmail.com",
+      "token": "36626437",
+      "fecha_creacion": "2026-11-20T04:13:15.754263+00:00",
+      "fecha_expiracion": "2026-12-20T04:13:15.754263+00:00",
+      "limite_dispositivos": 6,
+      "activo": true,
+      "notas": "",
+      "permisos": {
+        "modos_habilitados": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7"
+        ],
+        "puede_editar_plantillas": true,
+        "modo_ejecucion": "ambos"
+      },
+      "plantillas_custom": {
+        "asuntos_email": [],
+        "cuerpos_email": [],
+        "mensajes_sms": []
+      },
+      "credenciales_smtp": {
+        "smtp_email": "isaac290906@gmail.com",
+        "smtp_password": "qptqermjkbfyflme"
+      },
+      "id": "8d37dc7d-39fb-4339-9c46-228616171fae",
+      "tiempo_restante": {
+        "expirado": false,
+        "segundos_restantes": 2591924,
+        "dias_restantes": 29,
+        "horas_restantes": 23,
+        "minutos_restantes": 58,
+        "texto": "29d 23h restantes"
+      },
+      "ultimo_acceso": "2026-11-20T04:16:44.601446+00:00"
     }
   ],
   "dispositivos": [
@@ -161,7 +202,7 @@
       "device_name": "Navegador Web",
       "ip_address": "127.0.0.1",
       "conectado": true,
-      "ultima_actividad": "2026-11-18T02:25:28.215019+00:00",
+      "ultima_actividad": "2026-11-23T13:45:22.867932+00:00",
       "fecha_vinculacion": "2026-11-11T17:51:18.894270+00:00"
     },
     {
@@ -171,7 +212,7 @@
       "device_name": "Linux (Escritorio)",
       "ip_address": "127.0.0.1",
       "conectado": true,
-      "ultima_actividad": "2026-11-17T20:02:15.679712+00:00",
+      "ultima_actividad": "2026-11-23T13:11:46.246903+00:00",
       "fecha_vinculacion": "2026-11-11T23:06:58.953207+00:00"
     },
     {
@@ -181,8 +222,28 @@
       "device_name": "Linux (Escritorio)",
       "ip_address": "127.0.0.1",
       "conectado": true,
-      "ultima_actividad": "2026-11-18T02:47:27.896161+00:00",
+      "ultima_actividad": "2026-11-23T13:46:24.171103+00:00",
       "fecha_vinculacion": "2026-11-11T23:21:39.443287+00:00"
+    },
+    {
+      "id": "796354e2-8aba-45a2-bfd2-fb21627bc5d3",
+      "usuario_id": "8d37dc7d-39fb-4339-9c46-228616171fae",
+      "device_id": "dev_42956d7f-2d8",
+      "device_name": "Linux (Escritorio)",
+      "ip_address": "127.0.0.1",
+      "conectado": true,
+      "ultima_actividad": "2026-11-20T04:16:44.601446+00:00",
+      "fecha_vinculacion": "2026-11-20T04:13:28.268333+00:00"
+    },
+    {
+      "id": "4f10e64e-c804-497f-a6da-cb9c2a91b2dc",
+      "usuario_id": "8d37dc7d-39fb-4339-9c46-228616171fae",
+      "device_id": "check_only",
+      "device_name": "Navegador Web",
+      "ip_address": "127.0.0.1",
+      "conectado": true,
+      "ultima_actividad": "2026-11-20T04:14:31.010260+00:00",
+      "fecha_vinculacion": "2026-11-20T04:14:27.236137+00:00"
     }
   ],
   "ejecuciones": [],

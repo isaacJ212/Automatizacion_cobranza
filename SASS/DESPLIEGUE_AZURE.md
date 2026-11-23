@@ -58,13 +58,14 @@ docker compose version
 ## Paso 3 — Configurar Supabase
 
 1. Entra a https://supabase.com → **New project**
-2. Anota:
+2. Anota dos cosas de **Project Settings → API**:
    - **Project URL**: `https://XXXX.supabase.co`
-   - **anon/public key**: cadena larga que empieza con `eyJ...`
+   - **`service_role` secret key**: cadena larga que empieza con `eyJ...` — NO uses la `anon`/`publishable` key, porque RLS bloquearía las operaciones de admin
 3. Ve a **SQL Editor** y ejecuta el archivo `supabase_schema.sql` completo
    - Pégalo entero y haz clic en **Run**
    - Verás las tablas `usuarios_acceso`, `dispositivos_vinculados`, etc.
-4. Ve a **Authentication → Policies** y verifica que RLS está **desactivado** para las tablas del proyecto (o agrega las políticas que necesites)
+   - El script desactiva RLS en las tablas porque el backend maneja la seguridad
+4. Verifica en **Table Editor** que las 4 tablas aparecen bajo el esquema `public`
 
 ---
 
@@ -165,6 +166,60 @@ Para agregar correo propio a un usuario:
 2. Scroll hasta **📧 Correo y Contraseña de Envío**
 3. Llena el correo Gmail y la App Password
 4. Clic en **Guardar Todo**
+
+---
+
+## ⚠️ IMPORTANTE — Cómo funciona la extensión en un servidor remoto
+
+El servidor está en la VM, pero tu navegador está en tu PC. El servidor **no puede ver** la pestaña de dbaifin.com abierta en tu PC por sí solo. Necesitas la extensión como puente.
+
+### Arquitectura real con VM remota
+
+```
+[Tu PC]                              [VM Azure]
+┌─────────────────────┐              ┌──────────────────┐
+│ Chrome/Brave        │   WebSocket  │ CobranzaFlow 360 │
+│ + extensión         │◄────────────►│ (Python server)  │
+│ + dbaifin.com abierto│  ws://VM...  │                  │
+└─────────────────────┘              └──────────────────┘
+```
+
+**CDP (puerto 9222) NO funciona en una VM remota.** El servidor intenta conectarse a `127.0.0.1:9222` que es la VM misma, no tu PC. Solo funciona cuando el servidor corre en tu propia máquina.
+
+### Modos que SÍ funcionan en VM remota
+
+| Modo | Funciona | Cómo |
+|---|---|---|
+| **Extensión** | ✅ SÍ | La extensión controla tu pestaña abierta vía WebSocket |
+| **Headless (Nube)** | ✅ SÍ | Chromium en la VM, usando cookies sincronizadas desde la extensión |
+| **CDP (puerto 9222)** | ❌ NO | El servidor no puede ver el Chrome de tu PC |
+
+### Configurar la extensión para conectar a la VM
+
+1. Instala la extensión en tu Chrome/Brave:
+   - Ve a `chrome://extensions` (o `brave://extensions`)
+   - Activa **Modo desarrollador**
+   - Clic en **Cargar descomprimida** → selecciona la carpeta `extension_chrome`
+2. Abre la extensión (clic en su icono)
+3. En el campo **Backend URL** escribe:
+   ```
+   http://172.195.107.48:8000
+   ```
+   (usa la IP pública real de tu VM)
+4. En el campo **Token** pega el token del usuario que creaste en el admin
+5. Abre `brmgr.dbaifin.com` en otra pestaña y **logueate**
+6. Vuelve a la extensión y dale a **🔄 Reconectar**
+7. Debe decir **Bridge ON** en verde
+
+### Sincronizar sesión para modo Nube/Móvil
+
+Para que el modo headless funcione (útil desde móvil), la extensión debe sincronizar tus cookies a la VM:
+
+1. Con la pestaña de dbaifin.com abierta y logueada
+2. En la extensión, clic en **🔗 Sincronizar Sesión**
+3. Verás `✅ Sesión sincronizada`
+
+Ahora el servidor puede correr Chromium headless en la VM usando tus cookies, incluso desde tu móvil.
 
 ---
 

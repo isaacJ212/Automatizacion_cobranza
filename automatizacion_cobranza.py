@@ -604,8 +604,10 @@ def llenar_modal_coleccion(pestana_detalle, tipo_canal="email", modo_visual: boo
         print("    -> [4/6] Estado: Correo enviado")
     pestana_detalle.wait_for_timeout(600)
 
-    # 5. COMPROMISO / SIGUIENTE SEGUIMIENTO (Seleccionar fecha - Formato estricto YYYY-MM-DD)
-    fecha_ymd = datetime.now().strftime("%Y-%m-%d")
+    # 5. COMPROMISO / SIGUIENTE SEGUIMIENTO (Seleccionar fecha - Formato estricto YYYY-MM-DD, ej: 2026-11-20)
+    fecha_obj = datetime.now() + timedelta(days=1)
+    fecha_ymd = fecha_obj.strftime("%Y-%m-%d")
+    dia_num = str(fecha_obj.day)
 
     # A) UI Selector Ant Design
     icon_fecha = modal.locator("#nextFollowTime .ant-calendar-picker-icon, .ant-calendar-picker-icon").first
@@ -613,28 +615,23 @@ def llenar_modal_coleccion(pestana_detalle, tipo_canal="email", modo_visual: boo
     input_fecha = modal.locator(".ant-calendar-picker-input, #nextFollowTime input, input.ant-calendar-picker-input").first
 
     try:
-        if icon_fecha.is_visible():
+        if input_fecha.is_visible():
+            input_fecha.click(force=True)
+        elif icon_fecha.is_visible():
             icon_fecha.click(force=True)
         elif picker_wrap.is_visible():
             picker_wrap.click(force=True)
-        elif input_fecha.is_visible():
-            input_fecha.click(force=True)
         pestana_detalle.wait_for_timeout(400 if not modo_visual else 700)
 
         cal_input = pestana_detalle.locator(".ant-calendar-picker-container:visible input.ant-calendar-input").first
-        btn_hoy = pestana_detalle.locator(".ant-calendar-picker-container:visible a.ant-calendar-today-btn, a.ant-calendar-today-btn, .ant-calendar-footer a").first
-        celda_hoy = pestana_detalle.locator(".ant-calendar-picker-container:visible .ant-calendar-today .ant-calendar-date, .ant-calendar-today .ant-calendar-date, .ant-calendar-selected-day .ant-calendar-date, .ant-calendar-today").first
-        dia_valido = pestana_detalle.locator(".ant-calendar-picker-container:visible td:not(.ant-calendar-disabled-cell):not(.ant-calendar-last-month-cell) .ant-calendar-date").first
+        dia_celda = pestana_detalle.locator(".ant-calendar-picker-container:visible td:not(.ant-calendar-disabled-cell):not(.ant-calendar-last-month-cell):not(.ant-calendar-next-month-btn-day) .ant-calendar-date").filter(has_text=re.compile(rf"^{dia_num}$")).first
 
         if cal_input.is_visible():
+            cal_input.fill("")
             cal_input.fill(fecha_ymd)
             cal_input.press("Enter")
-        elif btn_hoy.is_visible():
-            btn_hoy.click(force=True)
-        elif celda_hoy.is_visible():
-            celda_hoy.click(force=True)
-        elif dia_valido.is_visible():
-            dia_valido.click(force=True)
+        elif dia_celda.is_visible():
+            dia_celda.click(force=True)
         pestana_detalle.wait_for_timeout(300 if not modo_visual else 500)
     except Exception:
         pass

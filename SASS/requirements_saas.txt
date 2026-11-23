@@ -1,8 +1,25 @@
+# =====================================================================
+# REQUIREMENTS COMPLETOS — SASS (PC / VM Azure / Docker)
+# =====================================================================
+
+# --- NÚCLEO (necesario siempre) ---
 fastapi>=0.110.0
 uvicorn>=0.28.0
 jinja2>=3.1.0
 python-multipart>=0.0.9
-supabase>=2.0.0
-playwright>=1.40.0
 python-dotenv>=1.0.0
+pydantic>=2.0.0
+websockets>=12.0
+
+# --- OPCIONAL: Playwright (solo si usas modo navegador/headless/CDP) ---
+# Si solo usas el userscript de Tampermonkey, NO lo necesitas
+# Instalar con: pip install playwright && playwright install chromium
+playwright>=1.40.0
+
+# --- OPCIONAL: Supabase (solo si usas Supabase como DB) ---
+# Si dejas SUPABASE_URL vacío en .env, se usa local_db.json y no necesitas esto
+supabase>=2.0.0
+
+# --- OPCIONAL: browser-cookie3 (solo en PC para leer cookies de Brave local) ---
+# En Android/Termux no se usa
 browser-cookie3>=0.20.1

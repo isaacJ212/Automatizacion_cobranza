@@ -173,10 +173,25 @@ function actualizarBadge(online) {
 async function encontrarPestanaCobranza() {
   const tabs = await chrome.tabs.query({ url: "*://*.dbaifin.com/*" });
   if (!tabs.length) return null;
-  // Preferir lista (sin detail) y pestaña activa
-  const lista = tabs.find(t => t.url && t.url.includes("dbaifin.com") && !t.url.includes("detail"));
+
+  // 1. Prioridad máxima: Pestaña activa que ya esté en la lista de cobranza
+  const activaCobranza = tabs.find(t => t.active && t.url && t.url.includes("collection") && !t.url.includes("detail"));
+  if (activaCobranza) return activaCobranza;
+
+  // 2. Cualquier pestaña con la lista de cobranza cargada (collection y no detail)
+  const conLista = tabs.find(t => t.url && t.url.includes("collection") && !t.url.includes("detail"));
+  if (conLista) return conLista;
+
+  // 3. Pestaña de gestión brmgr.dbaifin.com (sin login)
+  const brmgr = tabs.find(t => t.url && t.url.includes("brmgr.dbaifin.com") && !t.url.includes("login") && !t.url.includes("detail"));
+  if (brmgr) return brmgr;
+
+  // 4. Pestaña activa del usuario
   const activa = tabs.find(t => t.active);
-  return lista || activa || tabs[0];
+  if (activa) return activa;
+
+  // 5. Primera pestaña disponible
+  return tabs[0];
 }
 
 async function asegurarContentScript(tabId) {
@@ -197,21 +212,37 @@ async function asegurarContentScript(tabId) {
   }
 }
 
-async function enviarAPestana(tabId, payload, timeoutMs = 20000) {
-  const ok = await asegurarContentScript(tabId);
-  if (!ok) throw new Error("No se pudo inyectar el agente en la pestaña de cobranza");
+async function enviarAPestana(tabId, payload, timeoutMs = 20000, maxIntentos = 2) {
+  for (let intento = 1; intento <= maxIntentos; intento++) {
+    const ok = await asegurarContentScript(tabId);
+    if (!ok && intento === maxIntentos) throw new Error("No se pudo inyectar el agente en la pestaña de cobranza");
 
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Timeout esperando respuesta de la pestaña")), timeoutMs);
-    chrome.tabs.sendMessage(tabId, payload, (response) => {
-      clearTimeout(timer);
-      if (chrome.runtime.lastError) {
-        reject(new Error(chrome.runtime.lastError.message));
-        return;
+    try {
+      const resp = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("Timeout esperando respuesta de la pestaña")), timeoutMs);
+        chrome.tabs.sendMessage(tabId, payload, (response) => {
+          clearTimeout(timer);
+          if (chrome.runtime.lastError) {
+            reject(new Error(chrome.runtime.lastError.message));
+            return;
+          }
+          resolve(response);
+        });
+      });
+      return resp;
+    } catch (err) {
+      const msg = err.message || "";
+      // Si el canal se cerró por navegación SPA en curso o cambio de pestaña, reintentar tras breve pausa
+      if (
+        (msg.includes("message channel closed") || msg.includes("Could not establish connection")) &&
+        intento < maxIntentos
+      ) {
+        await new Promise(r => setTimeout(r, 1200));
+        continue;
       }
-      resolve(response);
-    });
-  });
+      throw err;
+    }
+  }
 }
 
 async function ejecutarRpc(method, params) {

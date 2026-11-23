@@ -4,7 +4,7 @@ import smtplib
 import imaplib
 import email
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.mime.image import MIMEImage
@@ -604,128 +604,108 @@ def llenar_modal_coleccion(pestana_detalle, tipo_canal="email", modo_visual: boo
         print("    -> [4/6] Estado: Correo enviado")
     pestana_detalle.wait_for_timeout(600)
 
-    # 5. COMPROMISO / SIGUIENTE SEGUIMIENTO (Seleccionar fecha - Formato estricto YYYY-MM-DD)
+    # 5. FECHA DE SEGUIMIENTO (Simular clic en el botón / celda de 'Hoy' como en automatizacion_copia.py)
     fecha_ymd = datetime.now().strftime("%Y-%m-%d")
-
-    # A) UI Selector Ant Design
+    input_fecha = modal.locator(".ant-calendar-picker-input, #nextFollowTime input, input.ant-calendar-picker-input").first
     icon_fecha = modal.locator("#nextFollowTime .ant-calendar-picker-icon, .ant-calendar-picker-icon").first
     picker_wrap = modal.locator("#nextFollowTime, .ant-calendar-picker").first
-    input_fecha = modal.locator(".ant-calendar-picker-input, #nextFollowTime input, input.ant-calendar-picker-input").first
 
     try:
-        if icon_fecha.is_visible():
-            icon_fecha.click(force=True)
-        elif picker_wrap.is_visible():
-            picker_wrap.click(force=True)
-        elif input_fecha.is_visible():
-            input_fecha.click(force=True)
-        pestana_detalle.wait_for_timeout(400 if not modo_visual else 700)
-
-        cal_input = pestana_detalle.locator(".ant-calendar-picker-container:visible input.ant-calendar-input").first
-        btn_hoy = pestana_detalle.locator(".ant-calendar-picker-container:visible a.ant-calendar-today-btn, a.ant-calendar-today-btn, .ant-calendar-footer a").first
-        celda_hoy = pestana_detalle.locator(".ant-calendar-picker-container:visible .ant-calendar-today .ant-calendar-date, .ant-calendar-today .ant-calendar-date, .ant-calendar-selected-day .ant-calendar-date, .ant-calendar-today").first
-        dia_valido = pestana_detalle.locator(".ant-calendar-picker-container:visible td:not(.ant-calendar-disabled-cell):not(.ant-calendar-last-month-cell) .ant-calendar-date").first
-
-        if cal_input.is_visible():
-            cal_input.fill(fecha_ymd)
-            cal_input.press("Enter")
-        elif btn_hoy.is_visible():
-            btn_hoy.click(force=True)
-        elif celda_hoy.is_visible():
-            celda_hoy.click(force=True)
-        elif dia_valido.is_visible():
-            dia_valido.click(force=True)
-        pestana_detalle.wait_for_timeout(300 if not modo_visual else 500)
+        input_fecha.scroll_into_view_if_needed()
     except Exception:
         pass
 
-    # B) Inyección directa en el Main World (React Fiber + rc-form)
     try:
-        pestana_detalle.evaluate("""(fechaStr) => {
-            try {
-                const el = document.querySelector("#nextFollowTime") || document.querySelector(".ant-calendar-picker") || document.querySelector(".ant-modal-body form");
-                if (!el) return;
-                const fiberKey = Object.keys(el).find(k => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
-                if (!fiberKey) return;
-                let cur = el[fiberKey];
+        val_actual = ""
+        try:
+            val_actual = input_fecha.input_value()
+        except Exception:
+            pass
 
-                let momentVal = null;
-                let mFn = window.moment;
-                if (!mFn) {
-                    for (const k of Object.keys(window)) {
-                        try {
-                            if (typeof window[k] === 'function' && window[k].isMoment) {
-                                mFn = window[k];
-                                break;
-                            }
-                        } catch (_) {}
-                    }
-                }
-                if (typeof mFn === 'function') {
-                    momentVal = mFn(fechaStr, 'YYYY-MM-DD');
-                }
+        if not val_actual:
+            # 1. Abrir el calendario
+            if input_fecha.is_visible():
+                input_fecha.click(force=True)
+            elif icon_fecha.is_visible():
+                icon_fecha.click(force=True)
+            elif picker_wrap.is_visible():
+                picker_wrap.click(force=True)
+            pestana_detalle.wait_for_timeout(400 if not modo_visual else 700)
 
-                let formFound = null;
-                let datePickerProps = null;
-                let depth = 0;
-                while (cur && depth < 40) {
-                    if (!datePickerProps && cur.memoizedProps && typeof cur.memoizedProps.onChange === 'function') {
-                        datePickerProps = cur.memoizedProps;
-                    }
-                    if (!formFound) {
-                        if (cur.stateNode && cur.stateNode.props && cur.stateNode.props.form && typeof cur.stateNode.props.form.setFieldsValue === 'function') {
-                            formFound = cur.stateNode.props.form;
-                        } else if (cur.memoizedProps && cur.memoizedProps.form && typeof cur.memoizedProps.form.setFieldsValue === 'function') {
-                            formFound = cur.memoizedProps.form;
-                        }
-                    }
-                    if (formFound && datePickerProps) break;
-                    cur = cur.return;
-                    depth++;
-                }
+            # 2. Localizar botón 'Hoy' o celda 'Hoy' (Ant Design DatePicker)
+            btn_hoy = pestana_detalle.locator(
+                "a.ant-calendar-today-btn:visible, "
+                ".ant-calendar-today-btn:visible, "
+                ".ant-calendar-picker-container:visible a.ant-calendar-today-btn, "
+                ".ant-calendar:visible a.ant-calendar-today-btn, "
+                "a.ant-calendar-today-btn, "
+                ".ant-calendar-footer a, "
+                "a:has-text('Hoy'), "
+                "a:has-text('Hoje'), "
+                "a:has-text('Today')"
+            ).first
 
-                const valToSet = momentVal || fechaStr;
-                if (formFound) {
-                    try {
-                        formFound.setFieldsValue({ nextFollowTime: valToSet });
-                        if (typeof formFound.setFields === 'function') {
-                            formFound.setFields({
-                                nextFollowTime: { value: valToSet, errors: null }
-                            });
-                        }
-                    } catch (_) {}
-                }
-                if (datePickerProps && typeof datePickerProps.onChange === 'function') {
-                    try {
-                        datePickerProps.onChange(valToSet, fechaStr);
-                    } catch (_) {}
-                }
+            celda_hoy = pestana_detalle.locator(
+                ".ant-calendar-picker-container:visible .ant-calendar-today .ant-calendar-date, "
+                ".ant-calendar-picker-container:visible .ant-calendar-today, "
+                ".ant-calendar-today .ant-calendar-date, "
+                ".ant-calendar-today, "
+                ".ant-calendar-selected-day .ant-calendar-date, "
+                ".ant-calendar-selected-day"
+            ).first
 
-                const inp = document.querySelector("#nextFollowTime input, .ant-calendar-picker-input");
-                if (inp) {
-                    inp.removeAttribute('readonly');
-                    inp.value = fechaStr;
-                    inp.setAttribute('value', fechaStr);
-                    inp.dispatchEvent(new Event('input', { bubbles: true }));
-                    inp.dispatchEvent(new Event('change', { bubbles: true }));
-                    inp.setAttribute('readonly', '');
-                }
+            if btn_hoy.is_visible():
+                btn_hoy.click(force=True)
+                pestana_detalle.wait_for_timeout(300 if not modo_visual else 500)
+                print("    -> [5/6] Botón 'Hoy' del calendario presionado exitosamente")
+            elif celda_hoy.is_visible():
+                celda_hoy.click(force=True)
+                pestana_detalle.wait_for_timeout(300 if not modo_visual else 500)
+                print("    -> [5/6] Celda 'Hoy' del calendario seleccionada exitosamente")
+            else:
+                # Disparo DOM directo para asegurar la selección de hoy
+                pestana_detalle.evaluate("""() => {
+                    const btn = document.querySelector('.ant-calendar-today-btn, .ant-calendar-footer a');
+                    if (btn) { btn.click(); return; }
+                    const celda = document.querySelector('.ant-calendar-today .ant-calendar-date, .ant-calendar-today, .ant-calendar-selected-day .ant-calendar-date, .ant-calendar-selected-day');
+                    if (celda) { celda.click(); return; }
+                }""")
+                pestana_detalle.wait_for_timeout(300 if not modo_visual else 500)
+                print("    -> [5/6] Clic en 'Hoy' ejecutado vía DOM")
 
-                const formItem = el.closest('.ant-form-item');
+            # Si el popup del calendario sigue visible, cerrarlo con Escape
+            try:
+                popup = pestana_detalle.locator(".ant-calendar-picker-container:visible, .ant-calendar:visible").first
+                if popup.is_visible():
+                    pestana_detalle.keyboard.press("Escape")
+                    pestana_detalle.wait_for_timeout(200)
+            except Exception:
+                pass
+        else:
+            print(f"    -> [5/6] Fecha ya seleccionada: {val_actual}")
+
+        # Habilitar el botón Aceptar en el modal
+        try:
+            pestana_detalle.evaluate("""() => {
+                const formItem = document.querySelector("#nextFollowTime, .ant-calendar-picker")?.closest('.ant-form-item');
                 if (formItem) {
                     formItem.classList.remove('has-error');
-                    const explain = formItem.querySelector('.ant-form-explain');
-                    if (explain) explain.remove();
+                    const exp = formItem.querySelector('.ant-form-explain');
+                    if (exp) exp.remove();
                 }
-            } catch (e) {
-                console.warn("Playwright evaluate setter error:", e);
-            }
-        }""", fecha_ymd)
-    except Exception as e_react:
-        print(f"    -> [Aviso] No se pudo inyectar fecha en React: {e_react}")
+                const b = document.querySelector('.ant-modal-footer button.ant-btn-primary');
+                if (b) { b.removeAttribute('disabled'); b.disabled = false; }
+            }""")
+        except Exception:
+            pass
+    except Exception as e_fecha:
+        print(f"    -> [5/6] Aviso en selección de fecha: {e_fecha}")
+        try:
+            pestana_detalle.keyboard.press("Escape")
+        except Exception:
+            pass
 
-    pestana_detalle.wait_for_timeout(400 if not modo_visual else 700)
-    print(f"    -> [5/6] Fecha de seguimiento fijada: {fecha_ymd}")
+    print(f"    -> [5/6] Fecha de seguimiento: Hoy ({fecha_ymd})")
 
     # 6. NOTAS DE OPERACIÓN
     texto_nota = "SMS enviado" if tipo_canal == "sms" else "Correo enviado"

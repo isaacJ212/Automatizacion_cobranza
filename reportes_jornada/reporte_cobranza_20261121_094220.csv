@@ -1,0 +1,5 @@
+﻿ID_CLIENTE,NOMBRE,CORREO,ESTADO,DETALLE_MODO
+1928625,,,FALLIDO,"Gestión en Plataforma: Locator.fill: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator("".ant-modal-content:visible"").filter(has_text=""enviar mensajes"").first.locator(""textarea#content, textarea"").first
+"

@@ -1,0 +1,17 @@
+# =====================================================================
+# REQUIREMENTS MÍNIMOS PARA TERMUX (Android)
+# Solo lo necesario para el servidor + API de correo
+# NO incluye Playwright (no se necesita con el userscript)
+# NO incluye Supabase (se usa local_db.json)
+# NO incluye browser-cookie3 (no hay navegador desktop que leer)
+# =====================================================================
+
+fastapi>=0.110.0
+uvicorn>=0.28.0
+jinja2>=3.1.0
+python-multipart>=0.0.9
+python-dotenv>=1.0.0
+pydantic>=2.0.0
+
+# websockets es opcional pero recomendado (para el endpoint WS de la extensión)
+websockets>=12.0

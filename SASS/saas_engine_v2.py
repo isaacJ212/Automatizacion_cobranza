@@ -301,6 +301,7 @@ class SaaSAutomationEngine:
         self.logger_cb = logger_cb or self._default_logger
         self.visual_cb = visual_cb
         self.stop_requested = False
+        self.modo_visual = False
         self.config_user = config_user or {}
         
         # SMTP info
@@ -328,7 +329,7 @@ class SaaSAutomationEngine:
 
     def emitir_captura_visual(self, pagina, etapa: str, cliente_id: Optional[str] = None):
         """Emite una captura visual en tiempo real para el Visor en Vivo del cliente."""
-        if not self.visual_cb:
+        if not self.modo_visual or not self.visual_cb:
             return
         try:
             bytes_img = pagina.screenshot(type="jpeg", quality=45)
@@ -473,14 +474,24 @@ class SaaSAutomationEngine:
                     pass
                 self.emitir_captura_visual(pestana_detalle, "Ficha de cliente enfocada", cliente_id)
 
-            # Clic por texto real del DOM (evita timeouts de Playwright con botones fixed / SPA)
-            textos_sms = [
-                "enviar mensajes", "enviar mensagens", "enviar mensagem",
-                "enviar mensaje", "enviar sms", "send message", "send sms",
-            ]
-            self._click_boton_por_textos(
-                pestana_detalle, textos_sms, last=True, prefer_lg=True, timeout=14000
-            )
+            # 1. Localizar y hacer clic en el botón "enviar mensajes" (idéntico a automatizacion_copia.py)
+            btn_sms = pestana_detalle.locator("button:has-text('enviar mensajes')").last
+            if not btn_sms.is_visible():
+                btn_sms = pestana_detalle.locator("button, a.ant-btn, .ant-btn").filter(
+                    has_text=re.compile(r"enviar mensa[gj]e|enviar sms|enviar mensagens", re.I)
+                ).last
+            try:
+                btn_sms.scroll_into_view_if_needed()
+                btn_sms.click(force=True, timeout=5000)
+            except Exception:
+                # Fallback por texto si el selector directo no respondió
+                textos_sms = [
+                    "enviar mensajes", "enviar mensagens", "enviar mensagem",
+                    "enviar mensaje", "enviar sms", "send message", "send sms",
+                ]
+                self._click_boton_por_textos(
+                    pestana_detalle, textos_sms, last=True, prefer_lg=True, timeout=4000
+                )
 
             if modo_visual:
                 pestana_detalle.wait_for_timeout(600)
@@ -513,16 +524,15 @@ class SaaSAutomationEngine:
                 self.log("INFO", f"SMS Plataforma: Intento {intento}/{max_intentos} ({nom_fase} - Var #{var_num})")
 
                 textarea.fill("")
-                pestana_detalle.wait_for_timeout(200 if not modo_visual else 350)
+                pestana_detalle.wait_for_timeout(400)
                 textarea.fill(texto_msg)
-                pestana_detalle.wait_for_timeout(400 if not modo_visual else 700)
+                pestana_detalle.wait_for_timeout(1200 if not modo_visual else 1800)
 
                 if modo_visual:
-                    pestana_detalle.wait_for_timeout(1000)
                     self.emitir_captura_visual(pestana_detalle, f"SMS redactado ({nom_fase})", cliente_id)
 
                 btn_aceptar.click(force=True)
-                pestana_detalle.wait_for_timeout(1000 if not modo_visual else 1400)
+                pestana_detalle.wait_for_timeout(1200 if not modo_visual else 1600)
 
                 # Verificar si saltó advertencia de la plataforma
                 alerta = pestana_detalle.locator(".ant-message-error, .ant-notification-notice-error, .ant-form-explain").first
@@ -571,6 +581,7 @@ class SaaSAutomationEngine:
         """
         Llena el modal de 'Añadir colección' seleccionando dinámicamente según el canal (email o sms)
         con todos los campos requeridos por el formulario de dbaifin.com.
+        Pausas humanas calibradas para visualización clara de cada dato ingresado.
         """
         try:
             if modo_visual:
@@ -585,10 +596,10 @@ class SaaSAutomationEngine:
             except Exception:
                 modal = pestana_detalle.locator(".ant-modal:visible, .ant-modal-content:visible").last
                 modal.wait_for(state="visible", timeout=4000)
-            pestana_detalle.wait_for_timeout(600)
-
+            
+            # Pausa inicial para visualizar modal abierto
+            pestana_detalle.wait_for_timeout(1000)
             if modo_visual:
-                pestana_detalle.wait_for_timeout(600)
                 self.emitir_captura_visual(pestana_detalle, f"Modal Colección ({tipo_canal.upper()}) abierto", cliente_id)
 
             canal_sms = (tipo_canal.lower() == "sms")
@@ -597,18 +608,20 @@ class SaaSAutomationEngine:
             select_canal = modal.locator("div#reasonId2.ant-select")
             if select_canal.is_visible():
                 select_canal.click(force=True)
-                pestana_detalle.wait_for_timeout(400)
+                pestana_detalle.wait_for_timeout(800)
                 if canal_sms:
                     pestana_detalle.locator(".ant-select-dropdown:visible li:has-text('Mensaje corto')").first.click(force=True)
                 else:
                     pestana_detalle.locator(".ant-select-dropdown:visible li:has-text('e-mail')").first.click(force=True)
-                pestana_detalle.wait_for_timeout(500 if not modo_visual else 800)
+                pestana_detalle.wait_for_timeout(1000)
+                if modo_visual:
+                    self.emitir_captura_visual(pestana_detalle, f"Canal seleccionado: {tipo_canal.upper()}", cliente_id)
 
             # 2. TIPO DE NÚMERO
             select_tipo_tel = modal.locator("div#telephoneType.ant-select")
             if select_tipo_tel.is_visible():
                 select_tipo_tel.click(force=True)
-                pestana_detalle.wait_for_timeout(400)
+                pestana_detalle.wait_for_timeout(800)
                 if canal_sms:
                     opc_personal = pestana_detalle.locator(".ant-select-dropdown:visible li").filter(has_text=re.compile(r"personal", re.I))
                     if opc_personal.count() > 0:
@@ -617,164 +630,142 @@ class SaaSAutomationEngine:
                         pestana_detalle.locator(".ant-select-dropdown:visible li:not(.ant-select-dropdown-menu-item-disabled)").first.click(force=True)
                 else:
                     pestana_detalle.locator(".ant-select-dropdown:visible li:has-text('Número de teléfono móvil')").first.click(force=True)
-                pestana_detalle.wait_for_timeout(500 if not modo_visual else 800)
+                pestana_detalle.wait_for_timeout(1000)
+                if modo_visual:
+                    self.emitir_captura_visual(pestana_detalle, "Tipo de número seleccionado", cliente_id)
 
             # 3. NÚMERO TELEFÓNICO
             select_num = modal.locator("div#telephoneNo.ant-select")
             if select_num.is_visible():
                 select_num.first.click(force=True)
-                pestana_detalle.wait_for_timeout(400)
+                pestana_detalle.wait_for_timeout(800)
                 opciones_tel = pestana_detalle.locator(".ant-select-dropdown:visible li:not(.ant-select-dropdown-menu-item-disabled)")
                 if opciones_tel.count() > 0:
                     opciones_tel.first.click(force=True)
                 else:
                     pestana_detalle.keyboard.press("Escape")
-                pestana_detalle.wait_for_timeout(500 if not modo_visual else 800)
+                pestana_detalle.wait_for_timeout(1000)
+                if modo_visual:
+                    self.emitir_captura_visual(pestana_detalle, "Número telefónico asignado", cliente_id)
 
             # 4. ESTADO DE COMUNICACIÓN
             select_estado = modal.locator("div#reasonId.ant-select")
             if select_estado.is_visible():
                 select_estado.first.click(force=True)
-                pestana_detalle.wait_for_timeout(400)
+                pestana_detalle.wait_for_timeout(800)
                 if canal_sms:
                     pestana_detalle.locator(".ant-select-dropdown:visible li:has-text('SMS enviado')").first.click(force=True)
                 else:
                     pestana_detalle.locator(".ant-select-dropdown:visible li:has-text('Correo enviado')").first.click(force=True)
-                pestana_detalle.wait_for_timeout(500 if not modo_visual else 800)
+                pestana_detalle.wait_for_timeout(1000)
+                if modo_visual:
+                    self.emitir_captura_visual(pestana_detalle, "Estado de comunicación seleccionado", cliente_id)
 
-            # 5. COMPROMISO / SIGUIENTE SEGUIMIENTO (Seleccionar fecha - Requerido formato YYYY-MM-DD)
+            # 5. FECHA DE SEGUIMIENTO (Simular clic en el botón / celda de 'Hoy')
             fecha_ymd = datetime.now().strftime("%Y-%m-%d")
-
-            # A) Intentar interacción UI con selector y popup de Ant Design
+            input_fecha = modal.locator(".ant-calendar-picker-input, #nextFollowTime input, input.ant-calendar-picker-input, #nextFollowTime").first
             icon_fecha = modal.locator("#nextFollowTime .ant-calendar-picker-icon, .ant-calendar-picker-icon").first
-            picker_wrap = modal.locator("#nextFollowTime, .ant-calendar-picker").first
-            input_fecha = modal.locator(".ant-calendar-picker-input, #nextFollowTime input, input.ant-calendar-picker-input").first
 
             try:
-                if icon_fecha.is_visible():
-                    icon_fecha.click(force=True)
-                elif picker_wrap.is_visible():
-                    picker_wrap.click(force=True)
-                elif input_fecha.is_visible():
-                    input_fecha.click(force=True)
-                pestana_detalle.wait_for_timeout(400 if not modo_visual else 700)
-
-                cal_input = pestana_detalle.locator(".ant-calendar-picker-container:visible input.ant-calendar-input").first
-                btn_hoy = pestana_detalle.locator(".ant-calendar-picker-container:visible a.ant-calendar-today-btn, a.ant-calendar-today-btn, .ant-calendar-footer a").first
-                celda_hoy = pestana_detalle.locator(".ant-calendar-picker-container:visible .ant-calendar-today .ant-calendar-date, .ant-calendar-today .ant-calendar-date, .ant-calendar-selected-day .ant-calendar-date, .ant-calendar-today").first
-                dia_valido = pestana_detalle.locator(".ant-calendar-picker-container:visible td:not(.ant-calendar-disabled-cell):not(.ant-calendar-last-month-cell) .ant-calendar-date").first
-
-                if cal_input.is_visible():
-                    cal_input.fill(fecha_ymd)
-                    cal_input.press("Enter")
-                elif btn_hoy.is_visible():
-                    btn_hoy.click(force=True)
-                elif celda_hoy.is_visible():
-                    celda_hoy.click(force=True)
-                elif dia_valido.is_visible():
-                    dia_valido.click(force=True)
-                pestana_detalle.wait_for_timeout(300 if not modo_visual else 500)
+                input_fecha.scroll_into_view_if_needed()
             except Exception:
                 pass
 
-            # B) Inyección directa en el Main World (React Fiber + rc-form)
-            # Garantiza que rc-form tenga el campo nextFollowTime registrado y no falle validación
             try:
-                pestana_detalle.evaluate("""(fechaStr) => {
-                    try {
-                        const el = document.querySelector("#nextFollowTime") || document.querySelector(".ant-calendar-picker") || document.querySelector(".ant-modal-body form");
-                        if (!el) return;
-                        const fiberKey = Object.keys(el).find(k => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
-                        if (!fiberKey) return;
-                        let cur = el[fiberKey];
+                val_actual = ""
+                try:
+                    val_actual = input_fecha.input_value()
+                except Exception:
+                    pass
 
-                        let momentVal = null;
-                        let mFn = window.moment;
-                        if (!mFn) {
-                            for (const k of Object.keys(window)) {
-                                try {
-                                    if (typeof window[k] === 'function' && window[k].isMoment) {
-                                        mFn = window[k];
-                                        break;
-                                    }
-                                } catch (_) {}
-                            }
-                        }
-                        if (typeof mFn === 'function') {
-                            momentVal = mFn(fechaStr, 'YYYY-MM-DD');
-                        }
+                if not val_actual:
+                    if input_fecha.is_visible():
+                        input_fecha.click(force=True)
+                    elif icon_fecha.is_visible():
+                        icon_fecha.click(force=True)
+                    pestana_detalle.wait_for_timeout(400 if not modo_visual else 700)
 
-                        let formFound = null;
-                        let datePickerProps = null;
-                        let depth = 0;
-                        while (cur && depth < 40) {
-                            if (!datePickerProps && cur.memoizedProps && typeof cur.memoizedProps.onChange === 'function') {
-                                datePickerProps = cur.memoizedProps;
-                            }
-                            if (!formFound) {
-                                if (cur.stateNode && cur.stateNode.props && cur.stateNode.props.form && typeof cur.stateNode.props.form.setFieldsValue === 'function') {
-                                    formFound = cur.stateNode.props.form;
-                                } else if (cur.memoizedProps && cur.memoizedProps.form && typeof cur.memoizedProps.form.setFieldsValue === 'function') {
-                                    formFound = cur.memoizedProps.form;
-                                }
-                            }
-                            if (formFound && datePickerProps) break;
-                            cur = cur.return;
-                            depth++;
-                        }
+                    btn_hoy = pestana_detalle.locator(
+                        ".ant-calendar-picker-container:visible a.ant-calendar-today-btn, "
+                        ".ant-calendar:visible a.ant-calendar-today-btn, "
+                        "a.ant-calendar-today-btn, "
+                        ".ant-calendar-footer a, "
+                        "a:has-text('Hoy'), "
+                        "a:has-text('Hoje'), "
+                        "a:has-text('Today')"
+                    ).first
 
-                        const valToSet = momentVal || fechaStr;
-                        if (formFound) {
-                            try {
-                                formFound.setFieldsValue({ nextFollowTime: valToSet });
-                                if (typeof formFound.setFields === 'function') {
-                                    formFound.setFields({
-                                        nextFollowTime: { value: valToSet, errors: null }
-                                    });
-                                }
-                            } catch (_) {}
-                        }
-                        if (datePickerProps && typeof datePickerProps.onChange === 'function') {
-                            try {
-                                datePickerProps.onChange(valToSet, fechaStr);
-                            } catch (_) {}
-                        }
+                    celda_hoy = pestana_detalle.locator(
+                        ".ant-calendar-picker-container:visible .ant-calendar-today .ant-calendar-date, "
+                        ".ant-calendar-picker-container:visible .ant-calendar-today, "
+                        ".ant-calendar-today .ant-calendar-date, "
+                        ".ant-calendar-today, "
+                        ".ant-calendar-selected-day .ant-calendar-date, "
+                        ".ant-calendar-selected-day"
+                    ).first
 
-                        const inp = document.querySelector("#nextFollowTime input, .ant-calendar-picker-input");
-                        if (inp) {
-                            inp.removeAttribute('readonly');
-                            inp.value = fechaStr;
-                            inp.setAttribute('value', fechaStr);
-                            inp.dispatchEvent(new Event('input', { bubbles: true }));
-                            inp.dispatchEvent(new Event('change', { bubbles: true }));
-                            inp.setAttribute('readonly', '');
-                        }
+                    if btn_hoy.is_visible():
+                        btn_hoy.click(force=True)
+                        pestana_detalle.wait_for_timeout(300 if not modo_visual else 500)
+                        self.log("SUCCESS", "Botón 'Hoy' presionado exitosamente")
+                    elif celda_hoy.is_visible():
+                        celda_hoy.click(force=True)
+                        pestana_detalle.wait_for_timeout(300 if not modo_visual else 500)
+                        self.log("SUCCESS", "Celda 'Hoy' seleccionada exitosamente")
+                    else:
+                        pestana_detalle.evaluate("""() => {
+                            const btn = document.querySelector('.ant-calendar-today-btn, .ant-calendar-footer a');
+                            if (btn) { btn.click(); return; }
+                            const celda = document.querySelector('.ant-calendar-today .ant-calendar-date, .ant-calendar-today, .ant-calendar-selected-day .ant-calendar-date, .ant-calendar-selected-day');
+                            if (celda) { celda.click(); return; }
+                        }""")
+                        pestana_detalle.wait_for_timeout(300)
 
-                        const formItem = el.closest('.ant-form-item');
+                    try:
+                        popup = pestana_detalle.locator(".ant-calendar-picker-container:visible, .ant-calendar:visible").first
+                        if popup.is_visible():
+                            pestana_detalle.keyboard.press("Escape")
+                            pestana_detalle.wait_for_timeout(200)
+                    except Exception:
+                        pass
+                else:
+                    self.log("INFO", f"Fecha ya seleccionada: {val_actual}")
+
+                try:
+                    pestana_detalle.evaluate("""() => {
+                        const formItem = document.querySelector("#nextFollowTime, .ant-calendar-picker")?.closest('.ant-form-item');
                         if (formItem) {
                             formItem.classList.remove('has-error');
-                            const explain = formItem.querySelector('.ant-form-explain');
-                            if (explain) explain.remove();
+                            const exp = formItem.querySelector('.ant-form-explain');
+                            if (exp) exp.remove();
                         }
-                    } catch (e) {
-                        console.warn("Playwright evaluate setter error:", e);
-                    }
-                }""", fecha_ymd)
-            except Exception as e:
-                self.log("WARNING", f"Fallo al inyectar fecha en React: {e}")
+                        const b = document.querySelector('.ant-modal-footer button.ant-btn-primary');
+                        if (b) { b.removeAttribute('disabled'); b.disabled = false; }
+                    }""")
+                except Exception:
+                    pass
+            except Exception as e_fec:
+                self.log("WARNING", f"Advertencia al seleccionar fecha: {e_fec}")
+                try:
+                    pestana_detalle.keyboard.press("Escape")
+                except Exception:
+                    pass
 
-            pestana_detalle.wait_for_timeout(400 if not modo_visual else 700)
+            if modo_visual:
+                self.emitir_captura_visual(pestana_detalle, f"Fecha de seguimiento fijada: {fecha_ymd}", cliente_id)
 
             # 6. NOTAS DE OPERACIÓN
             texto_nota = "SMS enviado" if canal_sms else "Correo enviado"
-            input_nota = modal.locator("#note.ant-input")
+            input_nota = modal.locator("#note.ant-input, textarea#note, #note").first
             if input_nota.is_visible():
                 input_nota.fill(texto_nota)
-                pestana_detalle.wait_for_timeout(300)
+                pestana_detalle.wait_for_timeout(1000)
 
             if modo_visual:
-                pestana_detalle.wait_for_timeout(1000)
-                self.emitir_captura_visual(pestana_detalle, "Formulario de colección diligenciado", cliente_id)
+                self.emitir_captura_visual(pestana_detalle, f"Formulario completo ({texto_nota})", cliente_id)
+
+            # Pausa visible para que el usuario observe todo el modal completado antes del envío
+            pestana_detalle.wait_for_timeout(1200)
 
             # 7. CONFIRMAR / ACEPTAR
             btn_aceptar = modal.locator("button:has-text('Aceptar'), button.ant-btn-primary").last
@@ -785,53 +776,46 @@ class SaaSAutomationEngine:
 
             btn_aceptar.click(force=True)
             try:
-                modal.wait_for(state="hidden", timeout=5000)
+                modal.wait_for(state="hidden", timeout=8000)
             except Exception:
-                # Reintento si quedó retenido por validación
+                # Reintento si quedó retenido
                 try:
-                    pestana_detalle.evaluate("""(fechaStr) => {
-                        const formItem = document.querySelector("#nextFollowTime, .ant-calendar-picker")?.closest('.ant-form-item');
-                        if (formItem) {
-                            formItem.classList.remove('has-error');
-                            const exp = formItem.querySelector('.ant-form-explain');
-                            if (exp) exp.remove();
-                        }
-                        const b = document.querySelector('.ant-modal-footer button.ant-btn-primary');
-                        if (b) { b.removeAttribute('disabled'); b.disabled = false; }
-                    }""", fecha_ymd)
                     btn_aceptar.click(force=True)
-                    modal.wait_for(state="hidden", timeout=8000)
+                    modal.wait_for(state="hidden", timeout=5000)
                 except Exception as e_modal:
                     self.log("WARNING", f"Reintento cierre modal colección: {e_modal}")
-            pestana_detalle.wait_for_timeout(800)
 
+            pestana_detalle.wait_for_timeout(1000)
             if modo_visual:
-                pestana_detalle.wait_for_timeout(800)
-                self.emitir_captura_visual(pestana_detalle, "Colección registrada con éxito", cliente_id)
+                self.emitir_captura_visual(pestana_detalle, "Colección guardada con éxito", cliente_id)
 
             return True
+
         except Exception as e:
-            self.log("WARNING", f"Fallo al registrar estado de colección: {e}")
+            self.log("WARNING", f"No se pudo completar modal de colección: {e}")
             try:
                 pestana_detalle.keyboard.press("Escape")
             except Exception:
                 pass
             return False
 
-    def _click_boton_por_textos(self, page, textos, last: bool = True, prefer_lg: bool = False, timeout: int = 14000):
+    def _click_boton_por_textos(self, page, textos, last: bool = True, prefer_lg: bool = False, timeout: int = 4000):
         """Clic por innerText (idioma-agnóstico) sin scroll_into_view — evita timeouts en botones fixed."""
-        page.wait_for_function(
-            """(texts) => {
-                const norm = (t) => (t || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/\\s+/g, ' ').trim();
-                const wanted = texts.map(norm);
-                return [...document.querySelectorAll('button, a.ant-btn, .ant-btn, [role=button]')].some((n) => {
-                    const h = norm(n.innerText || n.textContent || '');
-                    return wanted.some((w) => h.includes(w));
-                });
-            }""",
-            arg=list(textos),
-            timeout=timeout,
-        )
+        try:
+            page.wait_for_function(
+                """(texts) => {
+                    const norm = (t) => (t || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/\\s+/g, ' ').trim();
+                    const wanted = texts.map(norm);
+                    return [...document.querySelectorAll('button, a.ant-btn, .ant-btn, [role=button]')].some((n) => {
+                        const h = norm(n.innerText || n.textContent || '');
+                        return wanted.some((w) => h.includes(w));
+                    });
+                }""",
+                arg=list(textos),
+                timeout=timeout,
+            )
+        except Exception:
+            pass
         return page.evaluate(
             """([texts, last, preferLg]) => {
                 const norm = (t) => (t || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/\\s+/g, ' ').trim();
@@ -938,66 +922,60 @@ class SaaSAutomationEngine:
                 puertos.append(int(puerto_env))
             except ValueError:
                 pass
-        for puerto in (9222, 9223):
+        for puerto in (9222, 9223, 9224):
             if puerto not in puertos:
                 puertos.append(puerto)
         return puertos
 
     def _conectar_cdp(self, playwright_instance):
         """
-        Conecta al Brave/Chrome/Edge YA abierto. Nunca lanza una ventana nueva.
+        Conecta automáticamente al Brave/Chrome/Edge YA abierto. Nunca lanza una ventana nueva.
         Devuelve (browser, puerto) o (None, None) si no hay depuración remota.
         """
-        ultimo_error = None
         for puerto in self._puertos_cdp():
-            endpoint = f"http://127.0.0.1:{puerto}"
-            try:
-                self.log("INFO", f"Verificando Brave/Chrome/Edge en {endpoint}...")
-                browser = playwright_instance.chromium.connect_over_cdp(endpoint)
-                nombre = "Brave" if puerto == 9222 else ("Microsoft Edge" if puerto == 9223 else f"navegador CDP:{puerto}")
-                self.log("SUCCESS", f"✅ Conectado a {nombre} (puerto {puerto}) — reutilizando tu ventana actual")
-                return browser, puerto
-            except Exception as e:
-                ultimo_error = e
-                self.log("INFO", f"Sin respuesta CDP en puerto {puerto}: {e}")
+            for host in ("localhost", "127.0.0.1"):
+                endpoint = f"http://{host}:{puerto}"
+                try:
+                    browser = playwright_instance.chromium.connect_over_cdp(endpoint, timeout=2500)
+                    nombre = "Brave" if puerto == 9222 else ("Microsoft Edge" if puerto == 9223 else f"Navegador CDP:{puerto}")
+                    self.log("SUCCESS", f"✅ Conectado exitosamente a {nombre} en {endpoint} — operando sobre tu ventana activa")
+                    return browser, puerto
+                except Exception:
+                    continue
         return None, None
 
     def _encontrar_pestana_cobranza(self, browser):
         """
-        Busca en TODAS las ventanas/contextos del navegador ya abierto la pestaña
-        de cobranza (dbaifin). Evita browser.new_context() / new_page() que abren
-        una segunda ventana de Brave sin tu sesión.
+        Busca en los contextos y páginas del navegador ya abierto la pestaña
+        de cobranza (dbaifin.com). Reutiliza la ventana existente sin abrir una nueva.
         Devuelve (context, page) o (None, None).
         """
         if not browser or not browser.contexts:
             return None, None
 
-        # 1) Lista de cobranza (sin detail)
         for ctx in browser.contexts:
+            # 1) Lista de cobranza (sin detail)
             for pg in ctx.pages:
                 try:
                     url = pg.url or ""
+                    if "dbaifin.com" in url and "detail" not in url:
+                        return ctx, pg
                 except Exception:
                     continue
-                if "dbaifin.com" in url and "detail" not in url:
-                    return ctx, pg
 
-        # 2) Cualquier pestaña dbaifin (aunque sea detail)
-        for ctx in browser.contexts:
+            # 2) Cualquier pestaña dbaifin (aunque sea detail)
             for pg in ctx.pages:
                 try:
                     url = pg.url or ""
+                    if "dbaifin.com" in url:
+                        return ctx, pg
                 except Exception:
                     continue
-                if "dbaifin.com" in url:
-                    return ctx, pg
 
-        # 3) Reutilizar la primera pestaña existente del primer contexto (NO crear ventana nueva)
-        for ctx in browser.contexts:
+            # 3) Reutilizar la primera pestaña existente del contexto
             if ctx.pages:
                 return ctx, ctx.pages[0]
 
-        # Hay contexto vacío: aún así NO llamamos new_page() aquí para no abrir otra ventana
         return browser.contexts[0], None
 
     def _sms_via_extension(self, bridge, nombre_cliente: str, cant_col: int, contador_rondas: int, max_intentos: int = 3, modo_visual: bool = False):
@@ -1213,25 +1191,33 @@ class SaaSAutomationEngine:
                         time.sleep(random.uniform(1.0, 1.8))
                         continue
 
-                    # MODOS 1, 2, 3, 5, 6: abrir ficha detallada por URL en nueva pestaña
-                    # (igual que automatizacion_copia.py — nueva pestaña DENTRO del contexto CDP)
+                    # MODOS 1, 2, 3, 5, 6: abrir ficha detallada interactuando con la fila
+                    # (igual que automatizacion_copia.py — pestaña dentro de la MISMA ventana activa)
                     pestana_detalle = None
                     try:
-                        url_detalle = f"https://brmgr.dbaifin.com/#/evaluation/detail/{id_app}/collection"
-                        pestana_detalle = context.new_page()
-                        try:
-                            pestana_detalle.goto(url_detalle, wait_until="domcontentloaded", timeout=25000)
-                        except Exception as e_nav:
-                            self.log("WARNING", f"Reintentando cargar detalle ({e_nav})...", id_app)
-                            pestana_detalle.goto(url_detalle, timeout=20000)
+                        pagina_lista.bring_to_front()
+                        enlace_id = columnas.nth(0).locator("a").first
+                        if not enlace_id.is_visible():
+                            enlace_id = pagina_lista.locator(f"a:has-text('{id_app}')").first
 
                         try:
-                            pestana_detalle.wait_for_function(
-                                """() => [...document.querySelectorAll('button,.ant-btn')].some(n => /enviar mensajes|enviar mensagens|agregar estado/i.test(n.innerText||''))""",
-                                timeout=16000,
-                            )
+                            enlace_id.scroll_into_view_if_needed()
+                            with context.expect_page(timeout=10000) as nueva_pestana_info:
+                                enlace_id.click()
+                            pestana_detalle = nueva_pestana_info.value
+                            pestana_detalle.wait_for_load_state("domcontentloaded")
                         except Exception:
-                            self.log("WARNING", "La ficha tardó en mostrar botones; se continúa igual.", id_app)
+                            # Fallback: navegar la página actual a la ficha (sin abrir nueva pestaña/ventana)
+                            url_detalle = f"https://brmgr.dbaifin.com/#/evaluation/detail/{id_app}/collection"
+                            pestana_detalle = pagina_lista
+                            try:
+                                pagina_lista.goto(url_detalle, wait_until="domcontentloaded", timeout=20000)
+                            except Exception:
+                                pagina_lista.evaluate(f"window.location.href = '{url_detalle}'")
+                                pagina_lista.wait_for_timeout(2500)
+
+                        # Espera estándar de carga de ficha (idéntico a automatizacion_copia.py)
+                        pestana_detalle.wait_for_timeout(3000 if not modo_visual else 3500)
 
                         if modo_visual:
                             try:
@@ -1314,11 +1300,18 @@ class SaaSAutomationEngine:
                             contador_rondas_msg += 1
                             pestana_detalle.wait_for_timeout(1000 if not modo_visual else 1500)
                             try:
-                                self._click_boton_por_textos(
-                                    pestana_detalle,
-                                    ["agregar estado de colección", "agregar estado de coleccion", "añadir estado", "adicionar estado"],
-                                    last=False, prefer_lg=False, timeout=8000,
-                                )
+                                btn_col = pestana_detalle.locator("button:has-text('Agregar estado de colección')").first
+                                if not btn_col.is_visible():
+                                    btn_col = pestana_detalle.locator("button, a.ant-btn, .ant-btn").filter(has_text=re.compile(r"agregar estado|adicionar estado|a[ñn]adir estado", re.I)).first
+                                if btn_col.is_visible():
+                                    btn_col.scroll_into_view_if_needed()
+                                    btn_col.click(force=True)
+                                else:
+                                    self._click_boton_por_textos(
+                                        pestana_detalle,
+                                        ["agregar estado de colección", "agregar estado de coleccion", "añadir estado", "adicionar estado"],
+                                        last=False, prefer_lg=False, timeout=6000,
+                                    )
                                 ok_col = self.llenar_modal_coleccion(pestana_detalle, tipo_canal="email", modo_visual=modo_visual, cliente_id=id_app)
                                 if ok_col:
                                     self.log("SUCCESS", "Colección registrada (Canal: E-MAIL)", id_app)
@@ -1339,11 +1332,18 @@ class SaaSAutomationEngine:
                             contador_rondas_msg += 1
                             pestana_detalle.wait_for_timeout(1000 if not modo_visual else 1500)
                             try:
-                                self._click_boton_por_textos(
-                                    pestana_detalle,
-                                    ["agregar estado de colección", "agregar estado de coleccion", "añadir estado", "adicionar estado"],
-                                    last=False, prefer_lg=False, timeout=8000,
-                                )
+                                btn_col = pestana_detalle.locator("button:has-text('Agregar estado de colección')").first
+                                if not btn_col.is_visible():
+                                    btn_col = pestana_detalle.locator("button, a.ant-btn, .ant-btn").filter(has_text=re.compile(r"agregar estado|adicionar estado|a[ñn]adir estado", re.I)).first
+                                if btn_col.is_visible():
+                                    btn_col.scroll_into_view_if_needed()
+                                    btn_col.click(force=True)
+                                else:
+                                    self._click_boton_por_textos(
+                                        pestana_detalle,
+                                        ["agregar estado de colección", "agregar estado de coleccion", "añadir estado", "adicionar estado"],
+                                        last=False, prefer_lg=False, timeout=6000,
+                                    )
                                 ok_col = self.llenar_modal_coleccion(pestana_detalle, tipo_canal="sms", modo_visual=modo_visual, cliente_id=id_app)
                                 if ok_col:
                                     self.log("SUCCESS", "Colección registrada (Canal: SMS)", id_app)
@@ -1360,7 +1360,22 @@ class SaaSAutomationEngine:
                         self.log("ERROR", f"Error procesando ficha: {e}", id_app)
                         stats["fallidos"] += 1
                         stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": str(e)})
-                        self._cerrar_ficha_detalle(pestana_detalle, pagina_lista, selector_filas)
+                        try:
+                            # No cerrar pagina_lista si pestana_detalle es la misma referencia
+                            if pestana_detalle and pestana_detalle is not pagina_lista and not pestana_detalle.is_closed():
+                                pestana_detalle.close()
+                        except Exception:
+                            pass
+                        try:
+                            for p_abierta in context.pages:
+                                if p_abierta != pagina_lista and "detail" in (p_abierta.url or ""):
+                                    p_abierta.close()
+                            # Volver a la lista de cobranza en caso de que la página haya navegado
+                            if "detail" in (pagina_lista.url or ""):
+                                pagina_lista.goto(URL_COBRANZA, wait_until="domcontentloaded", timeout=12000)
+                            pagina_lista.bring_to_front()
+                        except Exception:
+                            pass
 
                 if total_procesados >= max_clientes or self.stop_requested:
                     break
@@ -1423,10 +1438,19 @@ class SaaSAutomationEngine:
         bridge.activate()
 
         url = bridge.get_url() or ""
-        if "dbaifin.com" not in url or "login" in url.lower() or "detail" in url:
-            self.log("INFO", f"Navegando a lista de cobranza en tu pestaña actual...")
-            bridge.goto(URL_COBRANZA, timeout=20)
-            time.sleep(1.2)
+        # Validar si la pestaña ya está en la lista de cobranza
+        if "dbaifin.com" not in url or "login" in url.lower() or "detail" in url or "collection" not in url.lower():
+            self.log("INFO", f"Navegando a la lista de cobranza ({URL_COBRANZA})...")
+            bridge.goto(URL_COBRANZA, timeout=25)
+            # Esperar a que la tabla cargue filas
+            for _ in range(12):
+                time.sleep(1.0)
+                try:
+                    cant = bridge.locator_count([{"css": ".ant-table-scroll .ant-table-tbody tr.ant-table-row, .ant-table-row"}])
+                    if cant > 0:
+                        break
+                except Exception:
+                    pass
 
         if modo_visual:
             try:
@@ -1438,7 +1462,13 @@ class SaaSAutomationEngine:
                 pass
 
         self.log("INFO", "Leyendo clientes desde tu pestaña abierta...")
-        clientes = bridge.scrape_rows(max_rows=max_clientes)
+        clientes = []
+        for _intento_scrape in range(3):
+            clientes = bridge.scrape_rows(max_rows=max_clientes)
+            if clientes:
+                break
+            time.sleep(1.5)
+
         stats["total_leidos"] = len(clientes)
         self.log("INFO", f"Se encontraron {len(clientes)} registros en la tabla.")
 
@@ -1529,7 +1559,17 @@ class SaaSAutomationEngine:
                         continue
 
                     try:
-                        bridge.open_client_detail(id_app)
+                        # Reintento resiliente si la pestaña estaba en transición o recarga SPA
+                        for _intento_det in range(2):
+                            try:
+                                bridge.open_client_detail(id_app)
+                                break
+                            except Exception as e_det:
+                                if _intento_det == 0 and ("message channel closed" in str(e_det).lower() or "listener indicated" in str(e_det).lower()):
+                                    self.log("INFO", f"Estabilizando conexión con ficha {id_app}...", id_app)
+                                    time.sleep(1.8)
+                                    continue
+                                raise e_det
                         if modo_visual:
                             try:
                                 data_url = bridge.screenshot_data_url()
@@ -1549,6 +1589,7 @@ class SaaSAutomationEngine:
                             stats["omitidos"] += 1
                             stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Omitido", "filas": cant_col})
                             bridge.close_detail()
+                            time.sleep(1.2)
                             continue
 
                         if modo_personalizado_costo:
@@ -1565,6 +1606,7 @@ class SaaSAutomationEngine:
                             else:
                                 stats["fallidos"] += 1
                             bridge.close_detail()
+                            time.sleep(1.2)
                             continue
 
                         if modo in ("1", "2") and correo:
@@ -1599,6 +1641,7 @@ class SaaSAutomationEngine:
                                 exito_cliente = False
 
                         bridge.close_detail()
+                        time.sleep(1.2)
                         if exito_cliente:
                             stats["exitosos"] += 1
                             stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "correo": correo})
@@ -1610,6 +1653,7 @@ class SaaSAutomationEngine:
                         stats["fallidos"] += 1
                         try:
                             bridge.close_detail()
+                            time.sleep(1.2)
                         except Exception:
                             pass
 
@@ -1739,27 +1783,77 @@ class SaaSAutomationEngine:
             os.makedirs(dir_sesiones, exist_ok=True)
             session_file = os.path.join(dir_sesiones, f"session_{user_id}.json")
 
-            # ------------------------------------------------------------------
-            # PASO 1 (PC local, browser_mode != "headless"):
-            # Intentar CDP al Brave/Chrome/Edge ya abierto sin abrir ventana nueva.
-            # Funciona con Chrome, Brave, Edge y cualquier Chromium lanzado con
-            # --remote-debugging-port=9222 (Brave/Chrome) o 9223 (Edge).
-            # Si el usuario no tiene el puerto de debug activo, se omite sin error.
-            # ------------------------------------------------------------------
-            if browser_mode != "headless":
-                browser_cdp, puerto_usado = self._conectar_cdp(p)
-                if browser_cdp:
-                    context_cdp, _ = self._encontrar_pestana_cobranza(browser_cdp)
-                    if context_cdp is not None:
-                        self.log("SUCCESS", "✅ Navegador local detectado vía CDP — operando sobre tu sesión activa")
-                        return self._ejecutar_via_cdp(browser_cdp, context_cdp, modo, max_clientes, modo_visual, nombre_modo)
-                    else:
-                        self.log("WARNING", "CDP conectado pero sin contexto válido; usando Chromium autónomo.")
+            self.modo_visual = bool(modo_visual)
 
             # ------------------------------------------------------------------
-            # PASO 2 (Nube / Móvil / fallback cuando no hay CDP activo):
+            # PASO 1 (Detección automática de navegador ya activo):
+            # Conecta al Brave/Chrome/Edge YA abierto sin abrir ventana nueva.
+            # Funciona con Chrome, Brave, Edge y cualquier Chromium lanzado con
+            # --remote-debugging-port=9222 (Brave/Chrome) o 9223 (Edge).
+            # Si se detecta el navegador abierto, se reutiliza su ventana activa.
+            # ------------------------------------------------------------------
+            browser_cdp, puerto_usado = self._conectar_cdp(p)
+            if browser_cdp:
+                context_cdp, _ = self._encontrar_pestana_cobranza(browser_cdp)
+                if context_cdp is not None:
+                    self.log("SUCCESS", f"✅ Navegador activo detectado en puerto {puerto_usado} — operando sobre tu ventana abierta sin abrir ventanas nuevas")
+                    return self._ejecutar_via_cdp(browser_cdp, context_cdp, modo, max_clientes, modo_visual, nombre_modo)
+                else:
+                    self.log("WARNING", "CDP conectado pero sin contexto válido.")
+
+            # Si el usuario solicitó trabajar sobre su navegador local (CDP) y no hay ninguno abierto con el puerto activo:
+            if browser_mode == "cdp":
+                # 1. Comprobar si Brave u otro navegador ya está en ejecución
+                brave_en_ejecucion = False
+                try:
+                    import subprocess
+                    check_proc = subprocess.run(["pgrep", "-f", "brave"], capture_output=True, text=True)
+                    if check_proc.returncode == 0 and check_proc.stdout.strip():
+                        brave_en_ejecucion = True
+                except Exception:
+                    pass
+
+                # 2. Si Brave NO está corriendo, intentar iniciarlo automáticamente con depuración remota
+                if not brave_en_ejecucion:
+                    for bin_candidato in ("/usr/bin/brave", "/opt/brave-bin/brave", "/usr/bin/brave-browser", "/usr/bin/google-chrome"):
+                        if os.path.exists(bin_candidato) and os.access(bin_candidato, os.X_OK):
+                            try:
+                                self.log("INFO", f"🚀 Iniciando {os.path.basename(bin_candidato)} con depuración remota en puerto 9222...")
+                                import subprocess
+                                subprocess.Popen([bin_candidato, "--remote-debugging-port=9222"])
+                                time.sleep(3)
+                                browser_cdp, puerto_usado = self._conectar_cdp(p)
+                                if browser_cdp:
+                                    context_cdp, _ = self._encontrar_pestana_cobranza(browser_cdp)
+                                    if context_cdp is not None:
+                                        self.log("SUCCESS", f"✅ Navegador activo conectado en puerto {puerto_usado} — operando sobre tu ventana abierta")
+                                        return self._ejecutar_via_cdp(browser_cdp, context_cdp, modo, max_clientes, modo_visual, nombre_modo)
+                            except Exception as e_launch:
+                                self.log("INFO", f"Intento de auto-inicio: {e_launch}")
+                            break
+
+                # 3. Si Brave ya estaba abierto (sin puerto CDP) o no se pudo autoiniciar:
+                self.log("ERROR", "❌ No se pudo conectar a la ventana activa de tu navegador en los puertos 9222 ni 9223.")
+                if brave_en_ejecucion:
+                    self.log("WARNING", "⚠️ Tu navegador Brave está ABIERTO en tu PC, pero SIN el puerto de depuración remota activo.")
+                    self.log("INFO", "Chromium no permite que un programa externo controle una ventana abierta sin este permiso de inicio.")
+                    self.log("INFO", "👉 Solución rápida (conserva tu sesión de dbaifin, cookies y pestañas):")
+                    self.log("INFO", "   1. Cierra Brave por completo.")
+                    self.log("INFO", "   2. En tu terminal ejecuta: ./SASS/iniciar_brave_cdp.sh")
+                    self.log("INFO", "   3. Vuelve a pulsar Iniciar Automatización en esta interfaz.")
+                else:
+                    self.log("INFO", "Inicia tu navegador con depuración remota:")
+                    self.log("INFO", "  -> En Linux (Brave): ./SASS/iniciar_brave_cdp.sh  o  brave --remote-debugging-port=9222")
+                    self.log("INFO", "  -> En Windows (Edge): msedge.exe --remote-debugging-port=9223")
+                    self.log("INFO", "  -> En Windows (Brave): brave.exe --remote-debugging-port=9222")
+                stats["completado"] = False
+                stats["error"] = "Navegador activo sin depuración remota"
+                return stats
+
+            # ------------------------------------------------------------------
+            # PASO 2 (Nube / Móvil / fallback autónomo cuando no hay CDP activo):
             # Copia la sesión de Brave de esta máquina y corre Chromium propio
-            # en segundo plano. Sin --remote-debugging-port, sin ventana extra.
+            # en segundo plano. Sin ventana extra si modo_visual está apagado.
             # ------------------------------------------------------------------
             if not es_cdp:
                 try:
@@ -1772,13 +1866,11 @@ class SaaSAutomationEngine:
                 except Exception as e:
                     self.log("INFO", f"No se pudo leer el perfil de Brave ({e}).")
 
+                # Siempre headless en modo fallback: modo_visual solo envía capturas a la UI,
+                # NUNCA abre una ventana gráfica de Chromium separada.
                 lanzar_headless = True
-                if modo_visual and (os.environ.get("DISPLAY") or os.name == "nt") and browser_mode != "headless":
-                    lanzar_headless = False
-                    self.log("INFO", "🖥️ Modo Visual: Chromium aparte (tu Brave sigue intacto)")
-                else:
-                    etiqueta = "Nube / Móvil" if browser_mode == "headless" else "Local (esta PC)"
-                    self.log("INFO", f"☁️ {etiqueta}: ejecución en segundo plano con tu sesión de Brave")
+                etiqueta = "Nube / Móvil" if browser_mode == "headless" else "Local (esta PC)"
+                self.log("INFO", f"☁️ {etiqueta}: ejecución en segundo plano con tu sesión de Brave")
 
                 ctx_options = {
                     "viewport": {"width": 1280, "height": 720},
@@ -1792,15 +1884,11 @@ class SaaSAutomationEngine:
 
                 try:
                     browser = p.chromium.launch(
-                        headless=lanzar_headless,
-                        args=CHROMIUM_LOW_MEM_ARGS if lanzar_headless else None
+                        headless=True,
+                        args=CHROMIUM_LOW_MEM_ARGS
                     )
                 except Exception as e_launch:
-                    if not lanzar_headless:
-                        self.log("WARNING", f"No se pudo abrir ventana gráfica ({e_launch}). Continuando en segundo plano...")
-                        browser = p.chromium.launch(headless=True, args=CHROMIUM_LOW_MEM_ARGS)
-                    else:
-                        raise e_launch
+                    raise e_launch
                 context = browser.new_context(**ctx_options)
 
             # Optimización de RAM: Interceptar y bloquear descargas de recursos pesados innecesarios
@@ -2007,22 +2095,26 @@ class SaaSAutomationEngine:
                             continue
 
                         try:
-                            # MODOS 1, 2, 3, 5 y 6: Abrir Detalle directamente por URL en nueva pestaña
-                            url_detalle = f"https://brmgr.dbaifin.com/#/evaluation/detail/{id_app}/collection"
-                            pestana_detalle = context.new_page()
-                            try:
-                                pestana_detalle.goto(url_detalle, wait_until="domcontentloaded", timeout=25000)
-                            except Exception as e_nav:
-                                self.log("WARNING", f"Reintentando cargar detalle ({e_nav})...", id_app)
-                                pestana_detalle.goto(url_detalle, timeout=20000)
+                            # MODOS 1, 2, 3, 5 y 6: Abrir Detalle interactuando con la fila
+                            pagina_lista.bring_to_front()
+                            enlace_id = columnas.nth(0).locator("a").first
+                            if not enlace_id.is_visible():
+                                enlace_id = pagina_lista.locator(f"a:has-text('{id_app}')").first
 
+                            pestana_detalle = None
                             try:
-                                pestana_detalle.wait_for_function(
-                                    """() => [...document.querySelectorAll('button,.ant-btn')].some(n => /enviar mensajes|enviar mensagens|agregar estado/i.test(n.innerText||''))""",
-                                    timeout=16000,
-                                )
+                                enlace_id.scroll_into_view_if_needed()
+                                with context.expect_page(timeout=10000) as nueva_pestana_info:
+                                    enlace_id.click()
+                                pestana_detalle = nueva_pestana_info.value
+                                pestana_detalle.wait_for_load_state("domcontentloaded")
                             except Exception:
-                                self.log("WARNING", "La ficha tardó en mostrar botones de SMS/colección; se continúa igual.", id_app)
+                                url_detalle = f"https://brmgr.dbaifin.com/#/evaluation/detail/{id_app}/collection"
+                                pestana_detalle = context.new_page()
+                                pestana_detalle.goto(url_detalle, wait_until="domcontentloaded", timeout=20000)
+
+                            # Espera estándar de carga de ficha (idéntico a automatizacion_copia.py)
+                            pestana_detalle.wait_for_timeout(3000 if not modo_visual else 3500)
 
                             if modo_visual:
                                 try:
@@ -2116,11 +2208,18 @@ class SaaSAutomationEngine:
                                     self.log("INFO", f"👁️ [Modo Visual] Abriendo y registrando colección E-MAIL...", id_app)
 
                                 try:
-                                    self._click_boton_por_textos(
-                                        pestana_detalle,
-                                        ["agregar estado de colección", "agregar estado de coleccion", "añadir estado", "adicionar estado"],
-                                        last=False, prefer_lg=False, timeout=8000,
-                                    )
+                                    btn_col = pestana_detalle.locator("button:has-text('Agregar estado de colección')").first
+                                    if not btn_col.is_visible():
+                                        btn_col = pestana_detalle.locator("button, a.ant-btn, .ant-btn").filter(has_text=re.compile(r"agregar estado|adicionar estado|a[ñn]adir estado", re.I)).first
+                                    if btn_col.is_visible():
+                                        btn_col.scroll_into_view_if_needed()
+                                        btn_col.click(force=True)
+                                    else:
+                                        self._click_boton_por_textos(
+                                            pestana_detalle,
+                                            ["agregar estado de colección", "agregar estado de coleccion", "añadir estado", "adicionar estado"],
+                                            last=False, prefer_lg=False, timeout=6000,
+                                        )
                                     if modo_visual:
                                         pestana_detalle.wait_for_timeout(800)
                                     ok_col = self.llenar_modal_coleccion(
@@ -2152,11 +2251,18 @@ class SaaSAutomationEngine:
                                     self.log("INFO", f"👁️ [Modo Visual] Registrando colección SMS...", id_app)
 
                                 try:
-                                    self._click_boton_por_textos(
-                                        pestana_detalle,
-                                        ["agregar estado de colección", "agregar estado de coleccion", "añadir estado", "adicionar estado"],
-                                        last=False, prefer_lg=False, timeout=8000,
-                                    )
+                                    btn_col = pestana_detalle.locator("button:has-text('Agregar estado de colección')").first
+                                    if not btn_col.is_visible():
+                                        btn_col = pestana_detalle.locator("button, a.ant-btn, .ant-btn").filter(has_text=re.compile(r"agregar estado|adicionar estado|a[ñn]adir estado", re.I)).first
+                                    if btn_col.is_visible():
+                                        btn_col.scroll_into_view_if_needed()
+                                        btn_col.click(force=True)
+                                    else:
+                                        self._click_boton_por_textos(
+                                            pestana_detalle,
+                                            ["agregar estado de colección", "agregar estado de coleccion", "añadir estado", "adicionar estado"],
+                                            last=False, prefer_lg=False, timeout=6000,
+                                        )
                                     if modo_visual:
                                         pestana_detalle.wait_for_timeout(800)
                                     ok_col = self.llenar_modal_coleccion(

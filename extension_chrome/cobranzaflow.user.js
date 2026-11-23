@@ -461,19 +461,48 @@
             await sleep(400);
         }
 
-        // 5. Fecha de seguimiento (hoy)
+        // 5. Fecha de seguimiento (Siguiente seguimiento: día de mañana en formato YYYY-MM-DD, ej: 2026-11-20)
+        var dObj = new Date();
+        dObj.setDate(dObj.getDate() + 1);
+        var yyyy = dObj.getFullYear();
+        var mm = String(dObj.getMonth() + 1).padStart(2, '0');
+        var dd = String(dObj.getDate()).padStart(2, '0');
+        var fechaYMD = yyyy + '-' + mm + '-' + dd;
+        var diaNum = String(dObj.getDate());
+
         var pickerIcon = modal.querySelector('.ant-calendar-picker-icon');
         var pickerWrap = modal.querySelector('#nextFollowTime, .ant-calendar-picker');
         var pickerInput = modal.querySelector('.ant-calendar-picker-input, #nextFollowTime input');
-        if (pickerIcon) clicReal(pickerIcon);
+        if (pickerInput) clicReal(pickerInput);
+        else if (pickerIcon) clicReal(pickerIcon);
         else if (pickerWrap) clicReal(pickerWrap);
-        else if (pickerInput) clicReal(pickerInput);
         await sleep(500);
 
-        var hoyBtn = document.querySelector('.ant-calendar-today-btn, .ant-calendar-picker-container a.ant-calendar-today-btn');
-        var celdaHoy = document.querySelector('.ant-calendar-today .ant-calendar-date');
-        if (hoyBtn) clicReal(hoyBtn);
-        else if (celdaHoy) clicReal(celdaHoy);
+        var btnHoy = document.querySelector('a.ant-calendar-today-btn, .ant-calendar-today-btn, .ant-calendar-footer a, a[title*="Hoy"], a[title*="Today"]');
+        var celdaHoy = document.querySelector('.ant-calendar-today .ant-calendar-date, .ant-calendar-today, .ant-calendar-selected-day .ant-calendar-date, .ant-calendar-selected-day');
+
+        if (btnHoy && (btnHoy.offsetParent !== null || window.getComputedStyle(btnHoy).display !== 'none')) {
+            clicReal(btnHoy);
+            await sleep(300);
+        } else if (celdaHoy && (celdaHoy.offsetParent !== null || window.getComputedStyle(celdaHoy).display !== 'none')) {
+            clicReal(celdaHoy);
+            await sleep(300);
+        } else if (btnHoy) {
+            clicReal(btnHoy);
+            await sleep(200);
+        } else if (celdaHoy) {
+            clicReal(celdaHoy);
+            await sleep(200);
+        }
+
+        if (pickerInput) {
+            pickerInput.removeAttribute('readonly');
+            pickerInput.value = fechaYMD;
+            pickerInput.setAttribute('value', fechaYMD);
+            pickerInput.dispatchEvent(new Event('input', { bubbles: true }));
+            pickerInput.dispatchEvent(new Event('change', { bubbles: true }));
+            pickerInput.setAttribute('readonly', '');
+        }
         await sleep(300);
 
         // 6. Notas
