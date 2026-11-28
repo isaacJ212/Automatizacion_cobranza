@@ -99,6 +99,46 @@
     </div>
 
     <!-- ============================================================== -->
+    <!-- MODAL AUTOVÍNCULO DE WHATSAPP DEL CLIENTE (SIN QR / CON QR)    -->
+    <!-- ============================================================== -->
+    <div id="clientWahaModal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-slate-900 border border-emerald-500/40 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div>
+                    <h3 class="text-base font-extrabold text-white">💬 Tu WhatsApp Automático (Modo 7)</h3>
+                    <p class="text-[11px] text-slate-400">Vincula tu número directamente con nuestro servidor en la nube.</p>
+                </div>
+                <button type="button" onclick="cerrarModalClientWaha()" class="text-slate-400 hover:text-white text-lg">✕</button>
+            </div>
+
+            <div id="clientWahaStatusBox" class="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 text-xs text-slate-300">
+                Verificando estado de tu sesión WhatsApp...
+            </div>
+
+            <div id="clientWahaFormWrap" class="space-y-3">
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-300 mb-1">Tu número de WhatsApp (con código de país)</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="clientWahaPhoneInput" placeholder="Ej: 50581594717 o 55119..."
+                            class="flex-1 px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <button type="button" onclick="conectarClientWaha('code')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold whitespace-nowrap">
+                            📱 Obtener Código
+                        </button>
+                    </div>
+                    <p class="text-[10px] text-slate-500 mt-1">Sin escanear QR: abre WhatsApp → <em>Dispositivos vinculados → Vincular con número de teléfono</em>.</p>
+                </div>
+
+                <div class="flex items-center justify-between pt-2 border-t border-slate-800">
+                    <button type="button" onclick="conectarClientWaha('qr')" class="text-xs text-indigo-400 hover:underline font-semibold">📷 Prefiero escanear QR</button>
+                    <button type="button" onclick="desconectarClientWaha()" class="text-xs text-rose-400 hover:underline">🔌 Desvincular número</button>
+                </div>
+            </div>
+
+            <div id="clientWahaResultBox" class="hidden p-3.5 rounded-2xl bg-emerald-950/30 border border-emerald-500/40 text-xs text-slate-200 text-center"></div>
+        </div>
+    </div>
+
+    <!-- ============================================================== -->
     <!-- MODAL DE PERSONALIZACIÓN DE MENSAJES DEL USUARIO               -->
     <!-- ============================================================== -->
     <div id="modalPlantillasUsuario" class="hidden fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
@@ -245,7 +285,17 @@
                     </h2>
                     <p class="text-xs text-slate-300 mt-0.5">Operación autónoma compatible con Android, Tablet y PC sin comandos adicionales.</p>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="btnClientWahaConnect" onclick="abrirModalClientWaha()"
+                        class="text-[11px] font-bold px-3 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 border border-emerald-500/40 transition flex items-center gap-1.5">
+                        <span id="clientWahaBtnIcon">💬</span>
+                        <span id="clientWahaBtnText">Conectar WhatsApp</span>
+                    </button>
+                    <span id="siteBadgePill"
+                        class="text-[11px] font-bold px-3 py-1.5 rounded-full bg-sky-500/20 text-sky-200 border border-sky-500/40 flex items-center gap-1.5">
+                        <span>📱</span>
+                        <span>Sitio: Panel Móvil (brcs)</span>
+                    </span>
                     <span id="deviceTypePill" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-800 text-indigo-300 border border-indigo-500/20">
                         📱 Detectando equipo...
                     </span>
@@ -267,85 +317,113 @@
                             <button id="btnAbrirCustomPlantillas" onclick="abrirModalPlantillasUsuario()" class="hidden px-2.5 py-1 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 font-bold text-xs border border-indigo-500/20 transition active:scale-95 flex items-center gap-1">
                                 <span>📝</span> Mis Mensajes
                             </button>
-                            <span class="text-[11px] font-mono text-slate-400 hidden sm:inline" id="contadorModosActivos">6 modos</span>
+                            <span class="text-[11px] font-mono text-slate-400 hidden sm:inline" id="contadorModosActivos">7 modos</span>
                         </div>
                     </div>
 
-                    <!-- Lista de Modos de Cobranza -->
-                    <div class="space-y-2.5 sm:space-y-3" id="modoSelectorContainer">
+                    <!-- Estado en vivo (Extensión / CDP / Pestaña brcs / WAHA) + Guía rápida -->
+                    <div class="space-y-2">
+                        <div id="liveConnStatusBar" class="flex flex-wrap items-center gap-1.5 text-[10px]">
+                            <span id="pillBridgeStatus" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-400 border border-slate-700/80">⏳ Verificando navegador...</span>
+                            <span id="pillSiteTabStatus" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-400 border border-slate-700/80">🌐 Pestaña brcs: --</span>
+                            <span id="pillWahaStatus" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-400 border border-slate-700/80">💬 WAHA: --</span>
+                        </div>
+                        <div class="px-3 py-2 rounded-xl bg-sky-950/30 border border-sky-500/25 text-[11px] text-sky-200/90 flex items-center gap-2">
+                            <span>🔄</span>
+                            <span><strong>Flujo brcs:</strong> 1ª ronda usa <strong>Iniciar Cobranza</strong>; al terminar, continúa automáticamente en <strong>Sin Contacto</strong>.</span>
+                        </div>
+                    </div>
+
+                    <!-- Lista de Modos de Cobranza (brcs.dbaifin.com) -->
+                    <div class="space-y-2.5" id="modoSelectorContainer">
                         <!-- MODO 2: RECOMENDADO -->
-                        <label class="modo-card flex items-start gap-3 p-3 sm:p-3.5 rounded-2xl bg-indigo-950/40 border-2 border-indigo-500 cursor-pointer transition active:scale-[0.99]">
+                        <label class="modo-card flex items-start gap-3 p-3.5 rounded-2xl bg-indigo-950/40 border-2 border-indigo-500 shadow-sm shadow-indigo-500/10 cursor-pointer transition hover:border-indigo-400 active:scale-[0.99]">
                             <input type="radio" name="modo_cobranza" value="2" checked class="mt-1 text-indigo-600 focus:ring-indigo-500">
                             <div class="flex-1 min-w-0">
                                 <div class="flex items-center justify-between gap-2">
                                     <strong class="text-xs sm:text-sm text-white font-bold truncate">2. Control de Límite (Máx 3)</strong>
-                                    <span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-indigo-500 text-white flex-shrink-0">TOP</span>
+                                    <span class="text-[9px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-500 text-white flex-shrink-0">TOP</span>
                                 </div>
-                                <p class="text-[11px] sm:text-xs text-slate-300 mt-1 leading-snug">Email Gmail + SMS + Colección. Omite clientes con 3 gestiones previas hoy.</p>
+                                <p class="text-[11px] sm:text-xs text-slate-300 mt-1 leading-snug">Iniciar Cobranza (1ª ronda) o Sin Contacto -> Email + SMS + Estado (e-mail). Omite clientes con >= 3 registros.</p>
                             </div>
                         </label>
 
                         <!-- MODO 1 -->
-                        <label class="modo-card flex items-start gap-3 p-3 sm:p-3.5 rounded-2xl bg-slate-800/40 border border-slate-800 cursor-pointer transition active:scale-[0.99]">
+                        <label class="modo-card flex items-start gap-3 p-3.5 rounded-2xl bg-slate-800/40 border border-slate-800 hover:border-slate-700 cursor-pointer transition active:scale-[0.99]">
                             <input type="radio" name="modo_cobranza" value="1" class="mt-1 text-indigo-600 focus:ring-indigo-500">
                             <div class="flex-1 min-w-0">
-                                <strong class="text-xs sm:text-sm text-slate-200 font-bold truncate block">1. Modo Normal (Email Completo)</strong>
-                                <p class="text-[11px] sm:text-xs text-slate-400 mt-1 leading-snug">Email Gmail + SMS interno en plataforma + Registro en Colección sin límite.</p>
+                                <div class="flex items-center justify-between gap-2">
+                                    <strong class="text-xs sm:text-sm text-slate-200 font-bold truncate">1. Modo Normal (Email Completo)</strong>
+                                    <span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-slate-700 text-slate-300 flex-shrink-0">COMPLETO</span>
+                                </div>
+                                <p class="text-[11px] sm:text-xs text-slate-400 mt-1 leading-snug">Panel móvil brcs completo: Iniciar Cobranza / Sin Contacto -> Email Gmail + Enviar SMS + Agregar Estado (e-mail) sin límite.</p>
                             </div>
                         </label>
 
                         <!-- MODO 3 -->
-                        <label class="modo-card flex items-start gap-3 p-3 sm:p-3.5 rounded-2xl bg-slate-800/40 border border-slate-800 cursor-pointer transition active:scale-[0.99]">
+                        <label class="modo-card flex items-start gap-3 p-3.5 rounded-2xl bg-slate-800/40 border border-slate-800 hover:border-slate-700 cursor-pointer transition active:scale-[0.99]">
                             <input type="radio" name="modo_cobranza" value="3" class="mt-1 text-indigo-600 focus:ring-indigo-500">
                             <div class="flex-1 min-w-0">
-                                <strong class="text-xs sm:text-sm text-slate-200 font-bold truncate block">3. SMS Plataforma Completo</strong>
-                                <p class="text-[11px] sm:text-xs text-slate-400 mt-1 leading-snug">Envía SMS directo en la plataforma bancaria y añade Colección (Canal SMS).</p>
+                                <div class="flex items-center justify-between gap-2">
+                                    <strong class="text-xs sm:text-sm text-slate-200 font-bold truncate">3. SMS Plataforma Completo</strong>
+                                    <span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30 flex-shrink-0">SMS + ESTADO</span>
+                                </div>
+                                <p class="text-[11px] sm:text-xs text-slate-400 mt-1 leading-snug">Panel móvil brcs SMS: Iniciar Cobranza / Sin Contacto -> Enviar SMS + Agregar Estado (Mensaje corto / SMS enviado), máx 3.</p>
                             </div>
                         </label>
 
                         <!-- MODO 4 -->
-                        <label class="modo-card flex items-start gap-3 p-3 sm:p-3.5 rounded-2xl bg-slate-800/40 border border-slate-800 cursor-pointer transition active:scale-[0.99]">
+                        <label class="modo-card flex items-start gap-3 p-3.5 rounded-2xl bg-slate-800/40 border border-slate-800 hover:border-slate-700 cursor-pointer transition active:scale-[0.99]">
                             <input type="radio" name="modo_cobranza" value="4" class="mt-1 text-indigo-600 focus:ring-indigo-500">
                             <div class="flex-1 min-w-0">
-                                <strong class="text-xs sm:text-sm text-slate-200 font-bold truncate block">4. Solo Email Gmail (Ultra Rápido)</strong>
-                                <p class="text-[11px] sm:text-xs text-slate-400 mt-1 leading-snug">Desenmascara y envía correo SMTP persistente sin abrir fichas detalladas.</p>
+                                <div class="flex items-center justify-between gap-2">
+                                    <strong class="text-xs sm:text-sm text-slate-200 font-bold truncate">4. Solo Email Gmail (Ultra Rápido)</strong>
+                                    <span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 flex-shrink-0">RÁPIDO</span>
+                                </div>
+                                <p class="text-[11px] sm:text-xs text-slate-400 mt-1 leading-snug">Solo Email Gmail en brcs: desenmascara correo, envía SMTP y pasa al siguiente (Iniciar Cobranza o Sin Contacto).</p>
                             </div>
                         </label>
 
                         <!-- MODO 5 -->
-                        <label class="modo-card flex items-start gap-3 p-3 sm:p-3.5 rounded-2xl bg-slate-800/40 border border-slate-800 cursor-pointer transition active:scale-[0.99]">
+                        <label class="modo-card flex items-start gap-3 p-3.5 rounded-2xl bg-slate-800/40 border border-slate-800 hover:border-slate-700 cursor-pointer transition active:scale-[0.99]">
                             <input type="radio" name="modo_cobranza" value="5" class="mt-1 text-indigo-600 focus:ring-indigo-500">
                             <div class="flex-1 min-w-0">
-                                <strong class="text-xs sm:text-sm text-slate-200 font-bold truncate block">5. Solo SMS Directo</strong>
-                                <p class="text-[11px] sm:text-xs text-slate-400 mt-1 leading-snug">Envío directo de SMS a todos sin verificar límites ni tocar colección.</p>
+                                <div class="flex items-center justify-between gap-2">
+                                    <strong class="text-xs sm:text-sm text-slate-200 font-bold truncate">5. Solo SMS Directo</strong>
+                                    <span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-slate-700 text-slate-300 flex-shrink-0">SOLO SMS</span>
+                                </div>
+                                <p class="text-[11px] sm:text-xs text-slate-400 mt-1 leading-snug">Solo Enviar SMS en brcs: envía SMS sin tocar Agregar Estado y pasa al siguiente.</p>
                             </div>
                         </label>
 
                         <!-- MODO 6 -->
-                        <label class="modo-card flex items-start gap-3 p-3 sm:p-3.5 rounded-2xl bg-slate-800/40 border border-slate-800 cursor-pointer transition active:scale-[0.99]">
+                        <label class="modo-card flex items-start gap-3 p-3.5 rounded-2xl bg-slate-800/40 border border-slate-800 hover:border-slate-700 cursor-pointer transition active:scale-[0.99]">
                             <input type="radio" name="modo_cobranza" value="6" class="mt-1 text-indigo-600 focus:ring-indigo-500">
                             <div class="flex-1 min-w-0">
-                                <strong class="text-xs sm:text-sm text-slate-200 font-bold truncate block">6. Personalizado con Captura de Costo</strong>
-                                <p class="text-[11px] sm:text-xs text-slate-400 mt-1 leading-snug">Captura screenshot del bloque de saldo del contrato y envía correo HTML con la foto.</p>
+                                <div class="flex items-center justify-between gap-2">
+                                    <strong class="text-xs sm:text-sm text-slate-200 font-bold truncate">6. Personalizado con Captura de Costo</strong>
+                                    <span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30 flex-shrink-0">COSTOS</span>
+                                </div>
+                                <p class="text-[11px] sm:text-xs text-slate-400 mt-1 leading-snug">Captura screenshot de Costos (#costInfo: Contrato, Interés, Pagado y Pendiente) en brcs y envía correo HTML con la foto.</p>
                             </div>
                         </label>
 
                         <!-- MODO 7: WHATSAPP DIRECTO -->
-                        <label class="modo-card flex items-start gap-3 p-3 sm:p-3.5 rounded-2xl bg-emerald-950/20 border border-emerald-500/40 cursor-pointer transition active:scale-[0.99]">
+                        <label class="modo-card flex items-start gap-3 p-3.5 rounded-2xl bg-emerald-950/20 border border-emerald-500/40 hover:border-emerald-400/60 cursor-pointer transition active:scale-[0.99]">
                             <input type="radio" name="modo_cobranza" value="7" class="mt-1 text-emerald-500 focus:ring-emerald-500">
                             <div class="flex-1 min-w-0">
                                 <div class="flex items-center justify-between gap-2">
                                     <strong class="text-xs sm:text-sm text-emerald-300 font-bold truncate">7. WhatsApp Multicanal + 1-Clic</strong>
-                                    <span class="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 flex-shrink-0">WHATSAPP</span>
+                                    <span class="text-[9px] font-black px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 flex-shrink-0">WHATSAPP</span>
                                 </div>
-                                <p class="text-[11px] sm:text-xs text-slate-300 mt-1 leading-snug">Extrae teléfonos, verifica WhatsApp y genera enlaces de envío directo con Spintax.</p>
+                                <p class="text-[11px] sm:text-xs text-slate-300 mt-1 leading-snug">WhatsApp en brcs: envío automático vía WAHA (si está conectado) o enlace 1-Clic.</p>
                             </div>
                         </label>
                     </div>
 
                     <!-- Parámetros de Ejecución -->
                     <div class="pt-3 border-t border-slate-800/80 space-y-3">
-                        <div class="grid grid-cols-2 gap-2.5">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <div>
                                 <label class="block text-[11px] font-semibold text-slate-400 mb-1">Máx. Clientes</label>
                                 <input type="number" id="inputMaxClientes" value="50" min="1" max="500"
@@ -394,10 +472,10 @@
             </div>
 
             <!-- COLUMNA DERECHA: CONSOLA EN VIVO Y MÉTRICAS (md: 7 cols) -->
-            <div id="seccionTerminal" class="md:col-span-7 flex flex-col gap-4">
+            <div id="seccionTerminal" class="md:col-span-7 md:flex flex-col gap-4">
 
                 <!-- Tarjetas de Métricas en Vivo -->
-                <div id="seccionMetricas" class="grid grid-cols-4 gap-2 sm:gap-3">
+                <div id="seccionMetricas" class="grid md:grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
                     <div class="bg-slate-900 border border-slate-800 rounded-2xl p-2.5 sm:p-4 text-center">
                         <span class="text-[10px] sm:text-xs font-semibold text-slate-400 uppercase">Leídos</span>
                         <div class="text-lg sm:text-2xl font-black text-white mt-0.5" id="statLeidos">0</div>
@@ -483,6 +561,7 @@
     <script>
         // 1. Identificación y Dispositivo
         let currentUser = null;
+        let selectedSite = 'mobile'; // Solo brcs.dbaifin.com
         let token = new URLSearchParams(window.location.search).get('token') || localStorage.getItem('cobranzaflow_token');
         
         // Helper para generar IDs seguros incluso en entornos HTTP (donde crypto.randomUUID no está disponible)
@@ -655,8 +734,8 @@
             document.getElementById('deviceText').textContent = `${activos}/${limite}`;
 
             // Aplicar permisos granulares del usuario definidos por el Administrador
-            const perms = user.permisos || { modos_habilitados: ["1","2","3","4","5","6"], puede_editar_plantillas: true, modo_ejecucion: "ambos" };
-            const modosPermitidos = (perms.modos_habilitados || ["1","2","3","4","5","6"]).map(String);
+            const perms = user.permisos || { modos_habilitados: ["1","2","3","4","5","6","7"], puede_editar_plantillas: true, modo_ejecucion: "ambos" };
+            const modosPermitidos = (perms.modos_habilitados || ["1","2","3","4","5","6","7"]).map(String);
 
             let primerModoPermitido = null;
             let totalPermitidos = 0;
@@ -724,6 +803,33 @@
                     btnCustomPlantillas.classList.add('hidden');
                 }
             }
+            aplicarSitioEnModos(selectedSite);
+        }
+
+        function aplicarSitioEnModos() {
+            const descMobile = {
+                '2': 'Iniciar Cobranza (1ª ronda) o Sin Contacto -> Email + SMS + Estado (e-mail). Omite clientes con >= 3 registros.',
+                '1': 'Panel móvil brcs completo: Iniciar Cobranza / Sin Contacto -> Email Gmail + Enviar SMS + Agregar Estado (e-mail) sin límite.',
+                '3': 'Panel móvil brcs SMS: Iniciar Cobranza / Sin Contacto -> Enviar SMS + Agregar Estado (Mensaje corto / SMS enviado), máx 3.',
+                '4': 'Solo Email Gmail en brcs: desenmascara correo, envía SMTP y pasa al siguiente (Iniciar Cobranza o Sin Contacto).',
+                '5': 'Solo Enviar SMS en brcs: envía SMS sin tocar Agregar Estado y pasa al siguiente.',
+                '6': 'Captura screenshot de Costos (#costInfo: Contrato, Interés, Pagado y Pendiente) en brcs y envía correo HTML con la foto.',
+                '7': 'WhatsApp en brcs: envío automático vía WAHA (si está conectado) o enlace 1-Clic.'
+            };
+
+            let visibles = 0;
+            document.querySelectorAll('input[name="modo_cobranza"]').forEach(input => {
+                const v = String(input.value);
+                const card = input.closest('label');
+                if (!card) return;
+                card.classList.remove('hidden');
+                const pEl = card.querySelector('p');
+                if (pEl && descMobile[v]) pEl.textContent = descMobile[v];
+                if (!input.disabled) visibles++;
+            });
+
+            const cntModos = document.getElementById('contadorModosActivos');
+            if (cntModos) cntModos.textContent = `${visibles} modos`;
         }
 
         async function enviarHeartbeat() {
@@ -775,7 +881,7 @@
 
         async function iniciarProceso() {
             if (!currentUser) return;
-            const modoSeleccionado = document.querySelector('input[name="modo_cobranza"]:checked').value;
+            const modoSeleccionado = document.querySelector('input[name="modo_cobranza"]:checked')?.value || '2';
             const maxClientes = parseInt(document.getElementById('inputMaxClientes').value) || 50;
             const browserMode = document.getElementById('selectBrowserMode').value;
             const modoVisual = document.getElementById('checkModoVisual')?.checked ?? false;
@@ -792,7 +898,7 @@
             setBotonesEstado(true);
             cambiarVistaMovil('terminal');
 
-            agregarLog("INFO", `Iniciando CobranzaFlow en Modo ${modoSeleccionado}${modoVisual ? ' (Modo Visual Activo)' : ''}...`);
+            agregarLog("INFO", `Iniciando CobranzaFlow [Panel brcs.dbaifin.com] en Modo ${modoSeleccionado}${modoVisual ? ' (Modo Visual Activo)' : ''}...`);
 
             try {
                 const res = await fetch('/api/automation/start', {
@@ -803,7 +909,8 @@
                         modo: modoSeleccionado,
                         max_clientes: maxClientes,
                         browser_mode: browserMode,
-                        modo_visual: modoVisual
+                        modo_visual: modoVisual,
+                        target_site: selectedSite
                     })
                 });
                 const data = await res.json();
@@ -820,13 +927,17 @@
         }
 
         async function detenerProceso() {
+            const btnDetD = document.getElementById('btnDetenerDesktop');
+            const btnDetM = document.getElementById('btnDetenerMobile');
+            if (btnDetD) btnDetD.disabled = true;
+            if (btnDetM) btnDetM.disabled = true;
             try {
                 await fetch('/api/automation/stop', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ token: token })
                 });
-                agregarLog("WARNING", "Solicitud de detención enviada.");
+                agregarLog("WARNING", "⏹️ Deteniendo ejecución inmediatamente...");
             } catch (e) {}
         }
 
@@ -1007,24 +1118,106 @@
         async function actualizarHelperBrowserMode() {
             const val = document.getElementById('selectBrowserMode').value;
             const el = document.getElementById('browserModeHelperText');
+            const pBridge = document.getElementById('pillBridgeStatus');
+            const pTab = document.getElementById('pillSiteTabStatus');
+            const pWaha = document.getElementById('pillWahaStatus');
+            const dotTop = document.getElementById('tabStatusDot');
+            const txtTop = document.getElementById('tabStatusText');
             if (!el) return;
-            if (val === 'headless') {
-                el.innerHTML = `☁️ <strong>Nube / Autónomo (Android y servidor):</strong> En el teléfono solo abres esta página. El trabajo lo hace el servidor.`;
-                el.className = 'text-[11px] text-slate-400 bg-slate-850 p-2.5 rounded-xl border border-slate-800/80 leading-snug';
-                return;
-            }
-            el.innerHTML = `💻 <strong>Esta PC / Navegador Activo:</strong> Conecta a tu navegador abierto (Brave / Chrome / Edge en puerto 9222/9223) y ejecuta las gestiones directamente sobre tu ventana activa sin abrir ventanas nuevas de Chromium.`;
-            el.className = 'text-[11px] text-slate-400 bg-slate-850 p-2.5 rounded-xl border border-slate-800/80 leading-snug';
-            fetch('/api/local/status').then(r => r.json()).then(st => {
-                if (st.mode === 'extension' && st.extension && st.extension.ok) {
-                    el.innerHTML = `✅ <strong>Extensión conectada.</strong> Se usará tu pestaña real de cobranza. Android usa <em>Nube / Autónomo</em>.`;
+
+            const qToken = token ? `?token=${encodeURIComponent(token)}` : '';
+            fetch(`/api/local/status${qToken}`).then(r => r.json()).then(st => {
+                const extOk = !!(st.extension && st.extension.ok);
+                const cdpOk = !!st.cdp_ok;
+                const tabs = extOk ? (st.ext_tabs || {}) : (st.cdp_tabs || {});
+                const siteKey = 'mobile';
+                const siteLabel = 'Panel brcs';
+                const siteOpen = !!tabs[siteKey];
+
+                if (pBridge) {
+                    if (extOk) {
+                        pBridge.textContent = '🧩 Extensión: Conectada';
+                        pBridge.className = 'px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold';
+                    } else if (cdpOk) {
+                        pBridge.textContent = `🔌 CDP: Puerto ${st.cdp_port}`;
+                        pBridge.className = 'px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold';
+                    } else {
+                        pBridge.textContent = '⚠️ Sin Extensión/CDP';
+                        pBridge.className = 'px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/30';
+                    }
+                }
+
+                if (pTab) {
+                    if (siteOpen) {
+                        pTab.textContent = `✅ ${siteLabel} abierto`;
+                        pTab.className = 'px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold';
+                    } else if (extOk || cdpOk) {
+                        pTab.textContent = `⚪ ${siteLabel} cerrado (se abrirá)`;
+                        pTab.className = 'px-2 py-0.5 rounded-lg bg-slate-800 text-slate-300 border border-slate-700/80';
+                    } else {
+                        pTab.textContent = `🌐 ${siteLabel}`;
+                        pTab.className = 'px-2 py-0.5 rounded-lg bg-slate-800 text-slate-400 border border-slate-700/80';
+                    }
+                }
+
+                if (dotTop && txtTop) {
+                    if (siteOpen) {
+                        dotTop.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                        txtTop.textContent = `${siteLabel} Listo`;
+                    } else if (extOk || cdpOk) {
+                        dotTop.className = 'w-2 h-2 rounded-full bg-sky-400';
+                        txtTop.textContent = extOk ? 'Extensión Lista' : `CDP ${st.cdp_port}`;
+                    } else {
+                        dotTop.className = 'w-2 h-2 rounded-full bg-amber-400';
+                        txtTop.textContent = 'Modo Nube / Local';
+                    }
+                }
+
+                if (pWaha) {
+                    const w = st.waha || {};
+                    const btnWa = document.getElementById('btnClientWahaConnect');
+                    const txtWa = document.getElementById('clientWahaBtnText');
+                    const icoWa = document.getElementById('clientWahaBtnIcon');
+                    if (w.ok) {
+                        pWaha.textContent = `💬 WAHA: Conectado (${w.session || 'OK'})`;
+                        pWaha.className = 'px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold';
+                        if (btnWa && txtWa && icoWa) {
+                            icoWa.textContent = '✅';
+                            txtWa.textContent = w.saved_phone ? `WhatsApp +${w.saved_phone}` : `WhatsApp Conectado`;
+                            btnWa.className = 'text-[11px] font-bold px-3 py-1.5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/40 transition flex items-center gap-1.5';
+                        }
+                    } else if (w.configured) {
+                        pWaha.textContent = '💬 WAHA: Por vincular';
+                        pWaha.className = 'px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/30';
+                        if (btnWa && txtWa && icoWa) {
+                            icoWa.textContent = '💬';
+                            txtWa.textContent = 'Conectar WhatsApp';
+                            btnWa.className = 'text-[11px] font-bold px-3 py-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/40 transition flex items-center gap-1.5';
+                        }
+                    } else {
+                        pWaha.textContent = '💬 WhatsApp: 1-Clic';
+                        pWaha.className = 'px-2 py-0.5 rounded-lg bg-slate-800 text-slate-400 border border-slate-700/80';
+                    }
+                }
+
+                if (val === 'headless') {
+                    el.innerHTML = `☁️ <strong>Nube / Autónomo:</strong> Ejecuta en el servidor usando tu sesión guardada para <strong>${siteLabel}</strong>.`;
+                    el.className = 'text-[11px] text-slate-300 bg-slate-850 p-2.5 rounded-xl border border-slate-800/80 leading-snug';
+                    return;
+                }
+                if (extOk) {
+                    el.innerHTML = `✅ <strong>Extensión conectada.</strong> Se operará exclusivamente sobre tu pestaña de <strong>${siteLabel}</strong>${siteOpen ? ' (ya detectada)' : ''}.`;
+                    el.className = 'text-[11px] text-emerald-300 bg-emerald-950/30 p-2.5 rounded-xl border border-emerald-500/30 leading-snug';
+                } else if (cdpOk) {
+                    el.innerHTML = `✅ <strong>Brave / Edge CDP detectado (puerto ${st.cdp_port}).</strong> Operará sobre <strong>${siteLabel}</strong>${siteOpen ? ' (pestaña detectada en tu ventana)' : ' (se abrirá sin tocar el otro sitio)'}.`;
                     el.className = 'text-[11px] text-emerald-300 bg-emerald-950/30 p-2.5 rounded-xl border border-emerald-500/30 leading-snug';
                 } else {
-                    el.innerHTML = `💻 <strong>Esta PC / Navegador Activo:</strong> Se conectará a tu ventana activa de Brave / Edge (puerto 9222/9223). Si aún no lo has abierto con depuración remota, ejecuta <code>./iniciar_brave_cdp.sh</code>.`;
+                    el.innerHTML = `💻 <strong>Esta PC / Navegador Activo:</strong> Conecta a Brave/Edge (puerto 9222/9223) o a la extensión CobranzaFlow Connect para <strong>${siteLabel}</strong>.`;
                     el.className = 'text-[11px] text-indigo-300 bg-indigo-950/30 p-2.5 rounded-xl border border-indigo-500/30 leading-snug';
                 }
             }).catch(() => {});
         }
+        setInterval(() => { if (!document.hidden) actualizarHelperBrowserMode(); }, 15000);
 
         // ==============================================================
         // GESTIÓN DE PLANTILLAS PROPIAS DEL USUARIO
@@ -1041,6 +1234,106 @@
         function cerrarModalPlantillasUsuario() {
             document.getElementById('modalPlantillasUsuario').classList.add('hidden');
             document.getElementById('userPreviewCard').classList.add('hidden');
+        }
+
+        // ==============================================================
+        // AUTOVÍNCULO DE WHATSAPP DEL CLIENTE (SIN QR / CON QR)
+        // ==============================================================
+        let _clientWahaPollTimer = null;
+
+        async function abrirModalClientWaha() {
+            document.getElementById('clientWahaModal').classList.remove('hidden');
+            await refrescarEstadoClientWaha();
+        }
+
+        function cerrarModalClientWaha() {
+            document.getElementById('clientWahaModal').classList.add('hidden');
+            if (_clientWahaPollTimer) {
+                clearInterval(_clientWahaPollTimer);
+                _clientWahaPollTimer = null;
+            }
+        }
+
+        async function refrescarEstadoClientWaha() {
+            if (!token) return;
+            const box = document.getElementById('clientWahaStatusBox');
+            const wrap = document.getElementById('clientWahaFormWrap');
+            try {
+                const res = await fetch(`/api/waha/status?token=${encodeURIComponent(token)}`);
+                const d = await res.json();
+                if (!d.has_modo_7) {
+                    box.innerHTML = `🔒 <strong>WhatsApp Automático no está activo en tu cuenta.</strong> Solicita al administrador que active el Modo 7 para tu acceso.`;
+                    wrap.classList.add('hidden');
+                    return;
+                }
+                wrap.classList.remove('hidden');
+                if (d.saved_phone && !document.getElementById('clientWahaPhoneInput').value) {
+                    document.getElementById('clientWahaPhoneInput').value = d.saved_phone;
+                }
+                if (!d.configured) {
+                    box.innerHTML = `⚠️ El servidor WAHA aún no está encendido en la nube. Mientras tanto el Modo 7 usará enlaces 1-Clic.`;
+                } else if (d.ok) {
+                    box.innerHTML = `✅ <strong>¡WhatsApp conectado!</strong> Sesión: <code>${d.session}</code>${d.saved_phone ? ` • Número: <strong>+${d.saved_phone}</strong>` : ''}. Ya puedes ejecutar el Modo 7 automático.`;
+                    if (_clientWahaPollTimer) {
+                        clearInterval(_clientWahaPollTimer);
+                        _clientWahaPollTimer = null;
+                    }
+                    actualizarHelperBrowserMode();
+                } else {
+                    box.innerHTML = `⚪ Sesión asignada: <code>${d.session || 'Auto'}</code> • Estado: <strong>${d.status}</strong>. Vincula tu teléfono abajo.`;
+                }
+            } catch (e) {
+                box.textContent = 'Error consultando estado de WhatsApp.';
+            }
+        }
+
+        async function conectarClientWaha(mode) {
+            if (!token) return;
+            const out = document.getElementById('clientWahaResultBox');
+            const phone = document.getElementById('clientWahaPhoneInput').value.trim();
+            out.classList.remove('hidden');
+            out.innerHTML = mode === 'qr' ? '⏳ Obteniendo código QR...' : '⏳ Generando código de vinculación...';
+            try {
+                const res = await fetch('/api/client/waha/connect', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ token, phone_number: phone, mode })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    out.innerHTML = `⚠️ ${data.detail || 'No se pudo iniciar vinculación'}`;
+                    return;
+                }
+                if (mode === 'qr') {
+                    const d = data.data || {};
+                    if (d.base64) {
+                        out.innerHTML = `<img src="data:${d.mime || 'image/png'};base64,${d.base64}" class="w-44 h-44 mx-auto rounded-xl bg-white p-1.5 mb-2" /><div>Escanea con WhatsApp → <em>Dispositivos vinculados</em></div>`;
+                    } else {
+                        out.innerHTML = `QR no disponible aún (estado de sesión actual). Intenta en 3s o usa <strong>Obtener Código</strong>.`;
+                    }
+                } else if (data.ok && data.code) {
+                    out.innerHTML = `Tu código de vinculación:<div class="text-2xl font-black font-mono text-emerald-400 my-1.5 tracking-widest">${data.code}</div><div class="text-[11px] text-slate-300">Ingrésalo en WhatsApp → Dispositivos vinculados → Vincular con número de teléfono</div>`;
+                } else {
+                    out.innerHTML = `⚠️ No se pudo generar el código todavía. Verifica tu número con código de país (ej. 50581594717).`;
+                }
+                if (!_clientWahaPollTimer) {
+                    _clientWahaPollTimer = setInterval(refrescarEstadoClientWaha, 3000);
+                }
+            } catch (e) {
+                out.innerHTML = '⚠️ Error de conexión con el servidor.';
+            }
+        }
+
+        async function desconectarClientWaha() {
+            if (!token || !confirm('¿Desvincular tu WhatsApp actual de este panel?')) return;
+            await fetch('/api/client/waha/disconnect', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token })
+            });
+            document.getElementById('clientWahaResultBox').classList.add('hidden');
+            refrescarEstadoClientWaha();
+            actualizarHelperBrowserMode();
         }
 
         async function cargarUserPlantillas() {
@@ -1185,6 +1478,9 @@
         }
 
         // Iniciar
+        if (window.innerWidth < 768) {
+            cambiarVistaMovil('modos');
+        }
         validarSesion();
     </script>
 </body>

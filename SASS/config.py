@@ -34,10 +34,31 @@ IMAP_SERVER = os.getenv("IMAP_SERVER", "imap.gmail.com")
 EMAIL_REMITENTE = os.getenv("EMAIL_REMITENTE", "isaac290906@gmail.com")
 PASSWORD_APP = os.getenv("PASSWORD_APP", "qptqermjkbfyflme").replace(" ", "")
 
+# Configuración opcional de WAHA (WhatsApp HTTP API) para envío automático de WhatsApp
+WAHA_URL = os.getenv("WAHA_URL", "").rstrip("/")
+if WAHA_URL == "http://waha:3000":
+    try:
+        import socket
+        socket.gethostbyname("waha")
+    except OSError:
+        WAHA_URL = "http://127.0.0.1:3000"
+WAHA_API_KEY = os.getenv("WAHA_API_KEY", "")
+WAHA_SESSION = os.getenv("WAHA_SESSION", "").strip()
+WAHA_DELAY_MIN = float(os.getenv("WAHA_DELAY_MIN", "5"))
+WAHA_DELAY_MAX = float(os.getenv("WAHA_DELAY_MAX", "12"))
+WAHA_BATCH_PAUSE_EVERY = int(os.getenv("WAHA_BATCH_PAUSE_EVERY", "15"))
+WAHA_BATCH_PAUSE_SECONDS = float(os.getenv("WAHA_BATCH_PAUSE_SECONDS", "30"))
+WAHA_CHECK_EXISTS = os.getenv("WAHA_CHECK_EXISTS", "true").lower() == "true"
+WAHA_TYPING_SIM = os.getenv("WAHA_TYPING_SIM", "true").lower() == "true"
+
 # Directorios de trabajo
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DIR_CAPTURAS = os.path.join(BASE_DIR, "capturas")
 DIR_COSTOS = os.path.join(BASE_DIR, "capturas_costo")
+
+# Limpieza automática de capturas/multimedia para no llenar el disco de la VM
+MEDIA_CLEANUP_INTERVAL_HOURS = float(os.getenv("MEDIA_CLEANUP_INTERVAL_HOURS", "24"))
+MEDIA_MAX_AGE_HOURS = float(os.getenv("MEDIA_MAX_AGE_HOURS", "24"))
 
 os.makedirs(DIR_CAPTURAS, exist_ok=True)
 os.makedirs(DIR_COSTOS, exist_ok=True)

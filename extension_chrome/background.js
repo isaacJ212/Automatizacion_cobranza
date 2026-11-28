@@ -209,28 +209,38 @@ function actualizarBadge(online) {
   } catch (_) {}
 }
 
-async function encontrarPestanaCobranza() {
+async function encontrarPestanaCobranza(targetSite = "pc") {
   const tabs = await chrome.tabs.query({ url: "*://*.dbaifin.com/*" });
   if (!tabs.length) return null;
 
-  // 1. Prioridad máxima: Pestaña activa que ya esté en la lista de cobranza
-  const activaCobranza = tabs.find(t => t.active && t.url && t.url.includes("collection") && !t.url.includes("detail"));
+  if (targetSite === "mobile") {
+    const mobileTabs = tabs.filter(t => t.url && t.url.includes("brcs.dbaifin.com"));
+    if (!mobileTabs.length) return null;
+    return (
+      mobileTabs.find(t => t.active && t.url.includes("detail")) ||
+      mobileTabs.find(t => t.url.includes("detail")) ||
+      mobileTabs.find(t => t.active) ||
+      mobileTabs[0]
+    );
+  }
+
+  // Sitio PC (brmgr.dbaifin.com) — nunca mezclar con brcs.dbaifin.com
+  const pcTabs = tabs.filter(t => t.url && t.url.includes("brmgr.dbaifin.com"));
+  if (!pcTabs.length) return null;
+
+  const activaCobranza = pcTabs.find(t => t.active && t.url.includes("collection") && !t.url.includes("detail"));
   if (activaCobranza) return activaCobranza;
 
-  // 2. Cualquier pestaña con la lista de cobranza cargada (collection y no detail)
-  const conLista = tabs.find(t => t.url && t.url.includes("collection") && !t.url.includes("detail"));
+  const conLista = pcTabs.find(t => t.url.includes("collection") && !t.url.includes("detail"));
   if (conLista) return conLista;
 
-  // 3. Pestaña de gestión brmgr.dbaifin.com (sin login)
-  const brmgr = tabs.find(t => t.url && t.url.includes("brmgr.dbaifin.com") && !t.url.includes("login") && !t.url.includes("detail"));
+  const brmgr = pcTabs.find(t => !t.url.includes("login") && !t.url.includes("detail"));
   if (brmgr) return brmgr;
 
-  // 4. Pestaña activa del usuario
-  const activa = tabs.find(t => t.active);
+  const activa = pcTabs.find(t => t.active);
   if (activa) return activa;
 
-  // 5. Primera pestaña disponible
-  return tabs[0];
+  return pcTabs[0];
 }
 
 async function asegurarContentScript(tabId) {
@@ -288,26 +298,47 @@ async function ejecutarRpc(method, params) {
   try {
     switch (method) {
       case "status": {
-        const tab = await encontrarPestanaCobranza();
+        const tabs = await chrome.tabs.query({ url: "*://*.dbaifin.com/*" });
+        const pcTab = await encontrarPestanaCobranza("pc");
+        const mobTab = await encontrarPestanaCobranza("mobile");
         return {
           connected: true,
           backendUrl,
-          tab: tab ? { id: tab.id, url: tab.url, title: tab.title } : null,
-          hasTab: !!tab
+          tab: pcTab ? { id: pcTab.id, url: pcTab.url, title: pcTab.title } : (mobTab ? { id: mobTab.id, url: mobTab.url, title: mobTab.title } : null),
+          hasTab: !!(pcTab || mobTab),
+          hasPcTab: !!pcTab,
+          hasMobileTab: !!mobTab,
+          tabsCount: tabs.length
         };
       }
 
       case "list_tabs": {
         const tabs = await chrome.tabs.query({ url: "*://*.dbaifin.com/*" });
         return {
-          tabs: tabs.map(t => ({ id: t.id, url: t.url, title: t.title, active: t.active }))
+          tabs: tabs.map(t => ({
+            id: t.id,
+            url: t.url,
+            title: t.title,
+            active: t.active,
+            site: (t.url || "").includes("brcs.dbaifin.com") ? "mobile" : ((t.url || "").includes("brmgr.dbaifin.com") ? "pc" : "other")
+          }))
         };
       }
 
       case "get_cobranza_tab": {
-        const tab = await encontrarPestanaCobranza();
-        if (!tab) return { error: "No hay pestaña de dbaifin.com abierta. Ábrela en Chrome, Edge, Brave u Opera (con sesión iniciada)." };
-        return { tab_id: tab.id, url: tab.url, title: tab.title };
+        const site = "mobile";
+        let tab = await encontrarPestanaCobranza(site);
+        if (!tab && params.open_if_missing) {
+          const targetUrl = "https://brcs.dbaifin.com/#/home";
+          tab = await chrome.tabs.create({ url: targetUrl, active: true });
+          await esperarTabCompleta(tab.id, 20000).catch(() => null);
+          await new Promise(r => setTimeout(r, 800));
+          await asegurarContentScript(tab.id);
+        }
+        if (!tab) {
+          return { error: "No hay pestaña de brcs.dbaifin.com abierta. Ábrela e inicia sesión." };
+        }
+        return { tab_id: tab.id, url: tab.url, title: tab.title, site };
       }
 
       case "activate_tab": {
@@ -355,14 +386,31 @@ async function ejecutarRpc(method, params) {
       case "next_page":
       case "wait_detail_ready":
       case "press_escape":
-      case "dom_action": {
-        const timeoutMs = Math.max(params.timeout || 0, method === "add_collection" ? 40000 : 30000);
+      case "dom_action":
+      case "pc_scroll_cost":
+      case "mobile_start_collection":
+      case "mobile_wait_ready":
+      case "mobile_extract_data":
+      case "mobile_count_collections":
+      case "mobile_send_sms":
+      case "mobile_add_status":
+      case "mobile_next_client":
+      case "mobile_scroll_cost":
+      case "mobile_scrape_sin_contacto": {
+        const timeoutMs = Math.max(params.timeout || 0, (method === "add_collection" || method === "mobile_add_status") ? 45000 : 35000);
         return await enviarAPestana(params.tab_id, {
           action: "DOM",
           method,
           params
         }, timeoutMs);
       }
+
+      case "dom_abort":
+        return await enviarAPestana(params.tab_id, {
+          action: "DOM",
+          method: "abort",
+          params
+        }, 2000);
 
       case "open_client_detail": {
         const listTab = params.list_tab_id

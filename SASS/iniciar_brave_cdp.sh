@@ -82,7 +82,7 @@ for i in $(seq 1 30); do
   if curl -sf "http://127.0.0.1:${PUERTO}/json/version" >/dev/null 2>&1; then
     echo ""
     echo "✅ Listo. Brave CDP activo en http://127.0.0.1:${PUERTO}"
-    echo "   1) Abre/loguea https://brmgr.dbaifin.com/#/collection/all/list"
+    echo "   1) Abre/loguea https://brcs.dbaifin.com/#/home"
     echo "   2) En el SaaS elige: Navegador Local Abierto (CDP)"
     echo "   3) Pulsa Iniciar Cobranza"
     echo ""

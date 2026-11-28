@@ -317,66 +317,92 @@
     // =================================================================
     function contarColecciones() {
         var tablas = Array.prototype.slice.call(document.querySelectorAll('.ant-table-wrapper'));
-        var tablaCol = tablas.find(function(t) { return /cole/i.test(t.innerText); });
+        var tablaCol = tablas.find(function(t) {
+            return /estado\/etiqueta|colecci[oó]n|cole[cç][aã]o/i.test(t.innerText) && !/numero de aplicacion/i.test(t.innerText);
+        }) || tablas.find(function(t) {
+            return /colecci[oó]n|cole[cç][aã]o/i.test(t.innerText);
+        });
         if (!tablaCol) return 0;
         if (tablaCol.querySelector('.ant-table-placeholder')) return 0;
         return tablaCol.querySelectorAll('tbody tr:not(.ant-table-placeholder)').length;
+    }
+
+    function obtenerModalVisible() {
+        var modals = Array.prototype.slice.call(document.querySelectorAll('.ant-modal-content'));
+        for (var i = modals.length - 1; i >= 0; i--) {
+            var m = modals[i];
+            var st = window.getComputedStyle(m);
+            if (st.display !== 'none' && st.visibility !== 'hidden' && m.getBoundingClientRect().height > 8) {
+                return m;
+            }
+        }
+        return null;
     }
 
     // =================================================================
     // ENVIAR SMS
     // =================================================================
     async function enviarSMS(nombre, cantCol, ronda) {
-        var btn = await esperarBoton(['enviar mensajes', 'enviar mensagens', 'enviar sms', 'send message'], 12000);
+        await esperarBoton(['enviar mensajes', 'enviar mensagens', 'enviar sms', 'send message'], 12000);
+        var todosBtns = Array.prototype.slice.call(document.querySelectorAll('button, .ant-btn, [role="button"]')).filter(function(b) {
+            var t = (b.innerText || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            var st = window.getComputedStyle(b);
+            return st.display !== 'none' && st.visibility !== 'hidden' && ['enviar mensajes', 'enviar mensagens', 'enviar sms', 'send message'].some(function(x) { return t.includes(x); });
+        });
+        var btn = todosBtns.find(function(b) { return (b.className || '').indexOf('ant-btn-lg') !== -1; }) || todosBtns[todosBtns.length - 1];
         if (!btn) { log('No se encontro boton enviar mensajes'); return false; }
         btn.click();
-        await sleep(800);
+        await sleep(900);
 
-        var modal = document.querySelector('.ant-modal-content') || document.querySelector('.ant-modal');
+        var modal = obtenerModalVisible();
         if (!modal) { log('Modal SMS no aparecio'); return false; }
 
         var idx = ronda;
         for (var intento = 1; intento <= 4; intento++) {
             var msgInfo = obtenerMensaje(idx, nombre, cantCol);
-            var textarea = modal.querySelector('textarea#content, textarea');
+            var textarea = modal.querySelector('textarea#content, textarea#noteMessage, textarea');
             if (!textarea) { log('No se encontro textarea'); return false; }
 
             setearValorReact(textarea, '');
-            await sleep(200);
+            await sleep(250);
             setearValorReact(textarea, msgInfo.texto);
-            await sleep(400);
+            await sleep(450);
 
             var btnsAceptar = Array.prototype.slice.call(modal.querySelectorAll('button'));
             var btnAceptar = btnsAceptar.find(function(b) { return /aceptar/i.test(b.innerText); }) || btnsAceptar[btnsAceptar.length - 1];
             if (btnAceptar) btnAceptar.click();
             await sleep(1200);
 
-            var errorEl = document.querySelector('.ant-message-error, .ant-notification-notice-error, .ant-form-explain');
+            var errorEl = document.querySelector('.ant-message-error, .ant-notification-notice-error, .ant-message-warning, .ant-form-explain');
             var errorTxt = errorEl ? errorEl.innerText.trim() : '';
 
             if (/maximo tr|limite|cupo/i.test(errorTxt)) {
                 log('Limite de 3 mensajes alcanzado');
-                try { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27 })); } catch(_) {}
+                var btnCanc = btnsAceptar.find(function(b) { return /cancelar/i.test(b.innerText); });
+                if (btnCanc) btnCanc.click();
                 return false;
             }
             if (/intercep|similar|historic|repetid|padrao|bloque|rejeit|duplicad|identic|falha/i.test(errorTxt)) {
                 log('Interceptado por similitud (intento ' + intento + '). Rotando...');
-                idx += 1;
+                idx += 3;
                 await sleep(600);
                 continue;
             }
 
-            var modalVisible = document.querySelector('.ant-modal-content');
-            if (!modalVisible || !modalVisible.offsetParent) {
+            if (!obtenerModalVisible()) {
                 log('SMS enviado (variante #' + msgInfo.num + ')');
                 return true;
             }
-            idx += 1;
+            idx += 3;
             await sleep(500);
         }
 
         log('No se pudo enviar SMS tras 4 intentos');
-        try { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27 })); } catch(_) {}
+        var modalAbierto = obtenerModalVisible();
+        if (modalAbierto) {
+            var btnClose = modalAbierto.querySelector('button.ant-modal-close') || Array.prototype.slice.call(modalAbierto.querySelectorAll('button')).find(function(b) { return /cancelar/i.test(b.innerText); });
+            if (btnClose) btnClose.click();
+        }
         await sleep(500);
         return false;
     }
@@ -385,50 +411,48 @@
     // LLENAR MODAL DE COLECCIÓN
     // =================================================================
     function opcionesDropdownVisibles() {
-        // Buscar el dropdown que esta actualmente abierto/visible
-        var dropdowns = document.querySelectorAll('.ant-select-dropdown');
+        var dropdowns = document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden)');
         for (var i = dropdowns.length - 1; i >= 0; i--) {
             var dd = dropdowns[i];
-            if (dd.offsetParent !== null && dd.querySelectorAll('li').length > 0) {
+            var st = window.getComputedStyle(dd);
+            if (st.display !== 'none' && dd.getBoundingClientRect().height > 0 && dd.querySelectorAll('li').length > 0) {
                 return Array.prototype.slice.call(dd.querySelectorAll('li'));
             }
         }
-        // Fallback: cualquier li de dropdown
-        var allLi = document.querySelectorAll('.ant-select-dropdown li');
-        return Array.prototype.slice.call(allLi);
+        return [];
     }
 
     async function llenarColeccion(canal) {
         var btn = await esperarBoton(['agregar estado de coleccion', 'agregar estado de colecao', 'anadir estado', 'adicionar estado'], 10000);
         if (!btn) { log('No se encontro boton agregar coleccion'); return false; }
         btn.click();
-        await sleep(1000);
+        await sleep(900);
 
-        var modal = document.querySelector('.ant-modal-content') || document.querySelector('.ant-modal');
+        var modal = obtenerModalVisible();
         if (!modal) { log('Modal coleccion no aparecio'); return false; }
 
         // 1. Canal de contacto
         var selectCanal = modal.querySelector('div#reasonId2') || modal.querySelector('.ant-select');
         if (selectCanal) {
-            clicReal(selectCanal);
-            await sleep(400);
+            clicReal(selectCanal.querySelector('.ant-select-selection') || selectCanal);
+            await sleep(450);
             var opciones = opcionesDropdownVisibles();
             var op = opciones.find(function(o) {
                 var t = (o.innerText || '').toLowerCase();
                 return canal === 'sms' ? t.indexOf('mensaje corto') !== -1 : (t.indexOf('e-mail') !== -1 || t.indexOf('email') !== -1);
             });
             if (op) clicReal(op);
-            await sleep(400);
+            await sleep(450);
         }
 
         // 2. Tipo de numero
         var selectTipo = modal.querySelector('div#telephoneType');
         if (selectTipo) {
-            clicReal(selectTipo);
-            await sleep(400);
+            clicReal(selectTipo.querySelector('.ant-select-selection') || selectTipo);
+            await sleep(450);
             var opciones2 = opcionesDropdownVisibles();
             if (canal === 'sms') {
-                var personal = opciones2.find(function(o) { return /personal/i.test(o.innerText); });
+                var personal = opciones2.find(function(o) { return /personal|m[oó]vil/i.test(o.innerText); });
                 if (personal) clicReal(personal);
                 else if (opciones2.length) clicReal(opciones2[0]);
             } else {
@@ -436,40 +460,33 @@
                 if (movil) clicReal(movil);
                 else if (opciones2.length) clicReal(opciones2[0]);
             }
-            await sleep(400);
+            await sleep(450);
         }
 
-        // 3. Numero telefonico
+        // 3. Numero telefonico (solo abrir si no se auto-completo)
         var selectNum = modal.querySelector('div#telephoneNo');
-        if (selectNum) {
-            clicReal(selectNum);
-            await sleep(400);
+        var numSelVal = selectNum ? selectNum.querySelector('.ant-select-selection-selected-value') : null;
+        if (selectNum && (!numSelVal || !numSelVal.innerText.trim())) {
+            clicReal(selectNum.querySelector('.ant-select-selection') || selectNum);
+            await sleep(450);
             var opciones3 = opcionesDropdownVisibles().filter(function(o) { return o.className.indexOf('disabled') === -1; });
             if (opciones3.length) clicReal(opciones3[0]);
-            await sleep(400);
+            await sleep(450);
         }
 
         // 4. Estado de comunicacion
         var selectEstado = modal.querySelector('div#reasonId');
         if (selectEstado) {
-            clicReal(selectEstado);
-            await sleep(400);
+            clicReal(selectEstado.querySelector('.ant-select-selection') || selectEstado);
+            await sleep(450);
             var opciones4 = opcionesDropdownVisibles();
             var estadoTxt = canal === 'sms' ? 'sms enviado' : 'correo enviado';
             var op4 = opciones4.find(function(o) { return o.innerText.toLowerCase().indexOf(estadoTxt) !== -1; });
             if (op4) clicReal(op4);
-            await sleep(400);
+            await sleep(450);
         }
 
-        // 5. Fecha de seguimiento (Siguiente seguimiento: día de mañana en formato YYYY-MM-DD, ej: 2026-11-20)
-        var dObj = new Date();
-        dObj.setDate(dObj.getDate() + 1);
-        var yyyy = dObj.getFullYear();
-        var mm = String(dObj.getMonth() + 1).padStart(2, '0');
-        var dd = String(dObj.getDate()).padStart(2, '0');
-        var fechaYMD = yyyy + '-' + mm + '-' + dd;
-        var diaNum = String(dObj.getDate());
-
+        // 5. Fecha de seguimiento (Hoy)
         var pickerIcon = modal.querySelector('.ant-calendar-picker-icon');
         var pickerWrap = modal.querySelector('#nextFollowTime, .ant-calendar-picker');
         var pickerInput = modal.querySelector('.ant-calendar-picker-input, #nextFollowTime input');
@@ -478,32 +495,29 @@
             if (pickerInput) clicReal(pickerInput);
             else if (pickerIcon) clicReal(pickerIcon);
             else if (pickerWrap) clicReal(pickerWrap);
-            await sleep(400);
+            await sleep(450);
 
             var btnHoy = null;
             var celdaHoy = null;
             for (var it = 0; it < 20; it++) {
-                btnHoy = document.querySelector('a.ant-calendar-today-btn, .ant-calendar-today-btn, .ant-calendar-footer a, a[title*="Hoy"], a[title*="Today"]');
-                celdaHoy = document.querySelector('.ant-calendar-today .ant-calendar-date, .ant-calendar-today, .ant-calendar-selected-day .ant-calendar-date, .ant-calendar-selected-day');
-                if (btnHoy || celdaHoy) break;
+                var calVis = Array.prototype.slice.call(document.querySelectorAll('.ant-calendar-picker-container:not(.ant-calendar-picker-container-hidden)')).find(function(c) {
+                    return window.getComputedStyle(c).display !== 'none' && c.getBoundingClientRect().height > 0;
+                });
+                if (calVis) {
+                    btnHoy = calVis.querySelector('a.ant-calendar-today-btn, .ant-calendar-today-btn, .ant-calendar-footer a');
+                    celdaHoy = calVis.querySelector('.ant-calendar-today .ant-calendar-date, .ant-calendar-today, .ant-calendar-selected-day .ant-calendar-date, .ant-calendar-selected-day');
+                    if (btnHoy || celdaHoy) break;
+                }
                 await sleep(100);
             }
 
             if (btnHoy) {
                 clicReal(btnHoy);
-                await sleep(250);
+                await sleep(300);
             } else if (celdaHoy) {
                 clicReal(celdaHoy);
-                await sleep(250);
+                await sleep(300);
             }
-
-            try {
-                var popupC = document.querySelector('.ant-calendar-picker-container:not(.ant-calendar-picker-container-hidden), .ant-calendar:not(.ant-calendar-hidden)');
-                if (popupC && (popupC.offsetParent !== null || window.getComputedStyle(popupC).display !== 'none')) {
-                    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true }));
-                    await sleep(200);
-                }
-            } catch (_) {}
         }
         await sleep(300);
 
@@ -511,28 +525,27 @@
         var nota = modal.querySelector('#note');
         if (nota) {
             setearValorReact(nota, canal === 'sms' ? 'SMS enviado' : 'Correo enviado');
-            await sleep(200);
+            await sleep(250);
         }
 
         // 7. Aceptar
         var btnsA = Array.prototype.slice.call(modal.querySelectorAll('button'));
         var btnA = btnsA.find(function(b) { return /aceptar/i.test(b.innerText); }) || modal.querySelector('button.ant-btn-primary');
-        if (btnA) {
-            btnA.removeAttribute('disabled');
+        if (btnA && !btnA.disabled) {
             clicReal(btnA);
             await sleep(1500);
         }
 
-        var modalCerrado = !document.querySelector('.ant-modal-content') || !document.querySelector('.ant-modal-content').offsetParent;
+        var modalCerrado = !obtenerModalVisible();
         if (modalCerrado) {
             log('Coleccion registrada (' + canal.toUpperCase() + ')');
             return true;
         }
-        if (btnA) {
+        if (btnA && !btnA.disabled) {
             clicReal(btnA);
             await sleep(2000);
         }
-        var finalCerrado = !document.querySelector('.ant-modal-content') || !document.querySelector('.ant-modal-content').offsetParent;
+        var finalCerrado = !obtenerModalVisible();
         log(finalCerrado ? 'Coleccion registrada (' + canal.toUpperCase() + ')' : 'Aviso: modal no cerro');
         return finalCerrado;
     }

@@ -256,10 +256,15 @@ def validar_acceso_token(token: str, device_id: str, device_name: str = "Navegad
                 
             user["tiempo_restante"] = tiempo_info
             
-            # 3. Control de Dispositivos Vinculados
+            # 3. Control de Dispositivos Vinculados (omitir si es verificación interna check_only)
             res_disp = supabase_client.table("dispositivos_vinculados").select("*").eq("usuario_id", user["id"]).execute()
             dispositivos = res_disp.data or []
             
+            if device_id == "check_only":
+                user["permisos"] = user.get("permisos") or dict(DEFAULT_PERMISOS)
+                user["dispositivos_activos"] = len(dispositivos)
+                return True, user, ""
+
             # Comprobar si este dispositivo ya está registrado
             disp_existente = next((d for d in dispositivos if d["device_id"] == device_id), None)
             limite = user.get("limite_dispositivos", 1)
@@ -315,6 +320,11 @@ def validar_acceso_token(token: str, device_id: str, device_name: str = "Navegad
     
     # Dispositivos en local
     dispositivos_usuario = [d for d in data["dispositivos"] if d["usuario_id"] == user["id"]]
+    if device_id == "check_only":
+        user["permisos"] = user.get("permisos") or dict(DEFAULT_PERMISOS)
+        user["dispositivos_activos"] = len(dispositivos_usuario)
+        return True, user, ""
+
     disp_existente = next((d for d in dispositivos_usuario if d["device_id"] == device_id), None)
     limite = user.get("limite_dispositivos", 1)
     
@@ -398,12 +408,30 @@ def desconectar_dispositivo(user_id: str, device_id: str) -> bool:
 # OPERACIONES DE ADMINISTRACIÓN
 # =====================================================================
 
-def crear_nuevo_acceso(email_cliente: str, dias_validez: int = 30, limite_dispositivos: int = 1, notas: str = "") -> dict:
-    """Genera un nuevo enlace/token de acceso con tiempo de vida configurado"""
+def crear_nuevo_acceso(
+    email_cliente: str,
+    dias_validez: int = 30,
+    limite_dispositivos: int = 1,
+    notas: str = "",
+    telefono_whatsapp: str = "",
+) -> dict:
+    """Genera un nuevo enlace/token de acceso siempre asociado a WhatsApp (Modo 7 + sesión WAHA propia)."""
     token = str(uuid.uuid4())[:8].upper()
     ahora = datetime.now(timezone.utc)
     exp = ahora + timedelta(days=dias_validez)
-    
+    waha_session = f"wa_{token}"
+    tel_limpio = re.sub(r"\D", "", telefono_whatsapp or "")
+
+    creds_init: Dict[str, Any] = {"waha_session": waha_session}
+    if tel_limpio:
+        creds_init["waha_phone"] = tel_limpio
+
+    permisos_init = {
+        "modos_habilitados": list(DEFAULT_PERMISOS["modos_habilitados"]),
+        "puede_editar_plantillas": DEFAULT_PERMISOS["puede_editar_plantillas"],
+        "modo_ejecucion": DEFAULT_PERMISOS["modo_ejecucion"],
+    }
+
     nuevo_usuario = {
         "email_cliente": email_cliente.strip(),
         "token": token,
@@ -412,11 +440,11 @@ def crear_nuevo_acceso(email_cliente: str, dias_validez: int = 30, limite_dispos
         "limite_dispositivos": limite_dispositivos,
         "activo": True,
         "notas": notas.strip(),
-        "permisos": dict(DEFAULT_PERMISOS),
+        "permisos": permisos_init,
         "plantillas_custom": {"asuntos_email": [], "cuerpos_email": [], "mensajes_sms": []},
-        "credenciales_smtp": {}  # vacío = usa los defaults de config.py
+        "credenciales_smtp": creds_init,
     }
-    
+
     if supabase_client:
         try:
             res = supabase_client.table("usuarios_acceso").insert(nuevo_usuario).execute()
@@ -426,7 +454,7 @@ def crear_nuevo_acceso(email_cliente: str, dias_validez: int = 30, limite_dispos
                 return user
         except Exception as e:
             logger.error(f"Error creando usuario en Supabase: {e}")
-            
+
     # Local fallback
     data = _cargar_db_local()
     nuevo_usuario["id"] = str(uuid.uuid4())
@@ -434,6 +462,35 @@ def crear_nuevo_acceso(email_cliente: str, dias_validez: int = 30, limite_dispos
     _guardar_db_local(data)
     nuevo_usuario["invite_url"] = f"{config.APP_BASE_URL}/?token={token}"
     return nuevo_usuario
+
+
+def habilitar_whatsapp_usuario(
+    user_id: str,
+    telefono_whatsapp: Optional[str] = None,
+    waha_session: Optional[str] = None,
+) -> Optional[dict]:
+    """Activa Modo 7 y asigna sesión WAHA dedicada para usuarios existentes que aún no la tenían."""
+    data = _cargar_db_local()
+    for u in data.get("usuarios", []):
+        if u.get("id") == user_id:
+            perms = dict(u.get("permisos") or DEFAULT_PERMISOS)
+            modos = [str(m) for m in perms.get("modos_habilitados", [])]
+            if "7" not in modos:
+                modos.append("7")
+            perms["modos_habilitados"] = modos
+            u["permisos"] = perms
+
+            creds = dict(u.get("credenciales_smtp") or {})
+            sess_final = (waha_session or creds.get("waha_session") or f"wa_{u.get('token', user_id[:8])}").strip()
+            creds["waha_session"] = sess_final
+            if telefono_whatsapp is not None:
+                tel_limpio = re.sub(r"\D", "", telefono_whatsapp or "")
+                if tel_limpio:
+                    creds["waha_phone"] = tel_limpio
+            u["credenciales_smtp"] = creds
+            _guardar_db_local(data)
+            return u
+    return None
 
 
 def obtener_todos_usuarios_admin() -> List[dict]:
@@ -766,7 +823,7 @@ def actualizar_permisos_usuario(user_id: str, permisos: dict) -> bool:
     for u in data.get("usuarios", []):
         if u["id"] == user_id:
             u["permisos"] = {
-                "modos_habilitados": [str(m) for m in permisos.get("modos_habilitados", ["1","2","3","4","5","6"])],
+                "modos_habilitados": [str(m) for m in permisos.get("modos_habilitados", ["1","2","3","4","5","6","7","8"])],
                 "puede_editar_plantillas": bool(permisos.get("puede_editar_plantillas", True)),
                 "modo_ejecucion": permisos.get("modo_ejecucion", "ambos")
             }
@@ -791,8 +848,11 @@ def guardar_credenciales_smtp(user_id: str, credenciales: dict) -> bool:
 
     if supabase_client:
         try:
+            actual = obtener_credenciales_smtp(user_id)
+            merged_sb = dict(actual or {})
+            merged_sb.update(credenciales)
             supabase_client.table("usuarios_acceso").update(
-                {"credenciales_smtp": credenciales}
+                {"credenciales_smtp": merged_sb}
             ).eq("id", user_id).execute()
             return True
         except Exception as e:
@@ -802,7 +862,9 @@ def guardar_credenciales_smtp(user_id: str, credenciales: dict) -> bool:
     data = _cargar_db_local()
     for u in data.get("usuarios", []):
         if u["id"] == user_id:
-            u["credenciales_smtp"] = credenciales
+            merged = dict(u.get("credenciales_smtp") or {})
+            merged.update(credenciales)
+            u["credenciales_smtp"] = merged
             _guardar_db_local(data)
             return True
     return False
@@ -848,35 +910,49 @@ def validar_y_formatear_whatsapp(telefono_raw: str, nome: str = "Cliente", texto
     Genera el enlace universal de 1 clic con el mensaje personalizado y Spintax activo.
     """
     digitos = re.sub(r"\D", "", telefono_raw or "")
-    
+
     # Auto-detección de prefijo internacional:
-    # Si tiene 10 u 11 dígitos y no empieza por 55 (Brasil), agregar 55 por defecto para dbaifin
-    if len(digitos) in (10, 11) and not digitos.startswith("55"):
+    # - En dbaifin (Brasil), números locales traen 10 u 11 dígitos con DDD válido (11..99, nunca 50).
+    # - Códigos internacionales conocidos de 11 dígitos como Nicaragua (505+8d), Costa Rica (506+8d),
+    #   Panamá (507+8d), Honduras (504+8d), El Salvador (503+8d), Guatemala (502+8d), EE.UU/CA (1+10d),
+    #   México/Colombia/Argentina/Brasil con prefijo (12-13 dígitos) se conservan intactos.
+    codigos_centroamerica = ("502", "503", "504", "505", "506", "507")
+    ya_internacional = (
+        len(digitos) >= 12
+        or digitos.startswith("55")
+        or (len(digitos) == 11 and digitos.startswith(codigos_centroamerica))
+        or (len(digitos) == 11 and digitos.startswith("1") and len(digitos) > 1 and digitos[1] in "23456789")
+    )
+    if len(digitos) in (10, 11) and not ya_internacional:
         digitos = "55" + digitos
 
     es_valido = len(digitos) >= 10 and len(digitos) <= 15
-    
+
     if not texto_plantilla:
         texto_plantilla = "Olá {nome}, identificamos uma pendência em seu contrato. Responda para regularizar via Pix com desconto hoje."
-        
+
     con_spintax = procesar_spintax(texto_plantilla)
     texto_final = con_spintax.replace("{nome}", nome).replace("{nombre}", nome)
     texto_encoded = urllib.parse.quote(texto_final)
-    
+
+    waha_chat_id = f"{digitos}@c.us" if es_valido else ""
     link_api = f"https://api.whatsapp.com/send?phone={digitos}&text={texto_encoded}" if es_valido else ""
     link_web = f"https://web.whatsapp.com/send?phone={digitos}&text={texto_encoded}" if es_valido else ""
-    
-    # Formateo visual amigable ej: +55 (35) 9XXXX-XXXX
+
+    # Formateo visual amigable ej: +55 (35) 9XXXX-XXXX o +505 8159-4717
     formato_visual = digitos
     if len(digitos) == 13 and digitos.startswith("55"):
         formato_visual = f"+55 ({digitos[2:4]}) {digitos[4:9]}-{digitos[9:]}"
     elif len(digitos) == 12 and digitos.startswith("55"):
         formato_visual = f"+55 ({digitos[2:4]}) {digitos[4:8]}-{digitos[8:]}"
+    elif len(digitos) == 11 and digitos.startswith(codigos_centroamerica):
+        formato_visual = f"+{digitos[:3]} {digitos[3:7]}-{digitos[7:]}"
 
     return {
         "es_valido": es_valido,
         "telefono_raw": telefono_raw,
         "telefono_limpio": digitos,
+        "waha_chat_id": waha_chat_id,
         "formato_visual": formato_visual,
         "mensaje": texto_final,
         "link_whatsapp_api": link_api,

@@ -22,14 +22,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     let tabCobranza = null;
     const tabs = await chrome.tabs.query({ url: "*://*.dbaifin.com/*" });
     if (tabs.length > 0) {
-        tabCobranza = tabs.find(t => t.url && !t.url.includes("detail")) || tabs[0];
+        const pcTab = tabs.find(t => t.url && t.url.includes("brmgr.dbaifin.com"));
+        const mobTab = tabs.find(t => t.url && t.url.includes("brcs.dbaifin.com"));
+        tabCobranza = pcTab || mobTab || tabs[0];
+        const etiquetas = [];
+        if (pcTab) etiquetas.push("PC (brmgr)");
+        if (mobTab) etiquetas.push("Teléfono (brcs)");
         statusBadge.className = "badge badge-online";
-        statusBadge.innerHTML = `<span class="dot"></span> Pestaña Detectada`;
+        statusBadge.innerHTML = `<span class="dot"></span> ${etiquetas.length ? etiquetas.join(" + ") : "Pestaña Detectada"}`;
         infoPestana.textContent = `Sesión activa: ${tabCobranza.title || tabCobranza.url}`;
     } else {
         statusBadge.className = "badge badge-offline";
         statusBadge.innerHTML = `<span class="dot"></span> No detectada`;
-        infoPestana.textContent = "Abre brmgr.dbaifin.com en una pestaña (tu login actual).";
+        infoPestana.textContent = "Abre brmgr.dbaifin.com (PC) o brcs.dbaifin.com (Teléfono).";
     }
 
     async function refrescarBridge() {

@@ -136,7 +136,7 @@ def _cookies_sqlite_texto_plano() -> List[Dict[str, Any]]:
 
 def extraer_localstorage() -> List[Dict[str, str]]:
     """
-    Extrae pares key/value de Local Storage de brmgr.dbaifin.com desde LevelDB.
+    Extrae pares key/value de Local Storage de brcs.dbaifin.com desde LevelDB.
     El token SPA suele estar aquí (no solo en cookies).
     """
     items: Dict[str, str] = {}
@@ -185,7 +185,7 @@ def construir_storage_state() -> Tuple[Dict[str, Any], str]:
         "origins": []
     }
     if ls:
-        for origin in ("https://brmgr.dbaifin.com", "https://dbaifin.com"):
+        for origin in ("https://brcs.dbaifin.com", "https://dbaifin.com"):
             state["origins"].append({"origin": origin, "localStorage": ls})
     msg = f"{len(cookies)} cookies desde {fuente}"
     if ls:
@@ -243,7 +243,7 @@ def estado_sesion_local(session_file: str) -> Dict[str, Any]:
     elif tiene_archivo and n_cookies:
         mensaje = f"Hay sesión guardada ({n_cookies} cookies) para Nube/Móvil."
     else:
-        mensaje = "Entra a brmgr.dbaifin.com en Brave en ESTA computadora (donde corre el servidor) e inicia sesión. Luego pulsa Iniciar."
+        mensaje = "Entra a brcs.dbaifin.com en Brave en ESTA computadora (donde corre el servidor) e inicia sesión. Luego pulsa Iniciar."
     return {
         "ok": ok,
         "mode": "brave-profile" if perfiles else ("session-file" if n_cookies else None),

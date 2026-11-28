@@ -116,14 +116,14 @@
             </div>
 
             <form onsubmit="crearNuevoAcceso(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 sm:gap-4">
-                <div class="lg:col-span-4">
+                <div class="lg:col-span-3">
                     <label class="block text-[11px] font-semibold text-slate-400 mb-1">Email Cliente *</label>
                     <input type="email" id="newEmail" placeholder="cliente@ejemplo.com" required
                         class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 </div>
 
-                <div class="lg:col-span-3">
-                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Tiempo de Vida (Días) *</label>
+                <div class="lg:col-span-2">
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Tiempo de Vida *</label>
                     <select id="newDias" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
                         <option value="7">7 días (Prueba)</option>
                         <option value="15">15 días (Quincenal)</option>
@@ -141,13 +141,20 @@
                 </div>
 
                 <div class="lg:col-span-3">
+                    <label class="block text-[11px] font-semibold text-emerald-400 mb-1">📱 Teléfono WhatsApp *</label>
+                    <input type="text" id="newTelefonoWaha" required placeholder="Ej: 50581594717"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-emerald-500/40 text-white text-xs sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+
+                <div class="lg:col-span-2">
                     <label class="block text-[11px] font-semibold text-slate-400 mb-1">Notas (Opcional)</label>
-                    <input type="text" id="newNotas" placeholder="Ej: Plan Pro Empresa"
+                    <input type="text" id="newNotas" placeholder="Ej: Plan Pro"
                         class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 </div>
 
-                <div class="lg:col-span-12 flex justify-end">
-                    <button type="submit" class="w-full sm:w-auto py-3 sm:py-2.5 px-6 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-xs sm:text-sm shadow-lg shadow-indigo-600/30 transition flex items-center justify-center gap-2">
+                <div class="lg:col-span-12 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <p class="text-[11px] text-slate-400">💬 Todos los usuarios nuevos incluyen <strong>WhatsApp Automático (Modo 7)</strong> y sesión dedicada <code>wa_TOKEN</code>. Si no tienes su número ahora, el cliente podrá vincularlo desde su propio panel.</p>
+                    <button type="submit" class="w-full sm:w-auto py-3 sm:py-2.5 px-6 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-xs sm:text-sm shadow-lg shadow-indigo-600/30 transition flex items-center justify-center gap-2 flex-shrink-0">
                         <span>⚡ Generar Enlace Seguro</span>
                     </button>
                 </div>
@@ -160,10 +167,64 @@
                     <div class="min-w-0">
                         <div class="text-[11px] text-emerald-300 font-semibold">Enlace generado listo para enviar:</div>
                         <div class="font-mono text-xs sm:text-sm text-white font-bold truncate" id="linkGeneradoUrl">https://...</div>
+                        <div class="text-[11px] text-emerald-200 mt-1" id="linkGeneradoWahaInfo"></div>
                     </div>
                 </div>
                 <button onclick="copiarEnlaceGenerado()" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-bold text-xs transition flex items-center justify-center gap-1.5 shadow-md flex-shrink-0">
                     📋 Copiar Enlace
+                </button>
+            </div>
+        </div>
+
+        <!-- GESTOR DE LÍNEAS WHATSAPP EN LA VM (WAHA MULTI-SESIÓN) -->
+        <div class="bg-slate-900 border border-emerald-500/30 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xl flex flex-col gap-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center font-bold text-sm">
+                        💬
+                    </div>
+                    <div>
+                        <h2 class="text-sm sm:text-base font-bold text-white">Gestor de Líneas WhatsApp en tu VM (WAHA)</h2>
+                        <p class="text-[11px] sm:text-xs text-slate-400">Vincula sesiones emisoras (ej: <code class="text-emerald-300">Binance</code>) por <strong>Código de Teléfono (sin QR)</strong> o QR. Los deudores de <code>brcs</code> reciben mensajes automáticos sin escanear nada.</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span id="wahaAdminUrlBadge" class="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 border border-slate-700">WAHA: --</span>
+                    <button onclick="cargarWahaAdmin()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white transition">🔄 Actualizar</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end bg-slate-950/60 border border-slate-800 rounded-2xl p-3.5">
+                <div class="md:col-span-4">
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Nombre de Sesión WAHA</label>
+                    <input type="text" id="wahaNewSessionName" value="Binance" placeholder="Ej: Binance"
+                        class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div class="md:col-span-4">
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Teléfono Emisor (para Código Sin QR)</label>
+                    <input type="text" id="wahaPairPhone" placeholder="Ej: 50581594717 o 55119..."
+                        class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div class="md:col-span-4 flex flex-wrap gap-2">
+                    <button type="button" onclick="crearSesionWaha()" class="flex-1 py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition">➕ Crear Sesión</button>
+                    <button type="button" onclick="vincularPorNumeroWaha()" class="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition shadow">📱 Código Sin QR</button>
+                    <button type="button" onclick="mostrarQrWaha()" class="py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition">📷 QR</button>
+                </div>
+            </div>
+
+            <div id="wahaAuthOutput" class="hidden p-3.5 rounded-2xl bg-slate-950 border border-emerald-500/40 text-xs text-slate-200"></div>
+
+            <div id="wahaSessionsList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+                <div class="text-slate-500 italic">Cargando sesiones WAHA...</div>
+            </div>
+
+            <!-- Limpieza automática cada 24h en Azure VM -->
+            <div class="pt-3 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div id="mediaCleanupStatsText" class="text-slate-400">
+                    🧹 Limpieza automática cada 24h activa: calculando capturas en disco...
+                </div>
+                <button type="button" onclick="limpiarMediaVmAhora()" class="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-bold text-xs transition self-start sm:self-auto">
+                    🧹 Purgar Capturas Ahora
                 </button>
             </div>
         </div>
@@ -219,7 +280,7 @@
                     </h2>
                     <p class="text-[11px] sm:text-xs text-slate-400">Rotación diaria automática + Spintax dinámico para garantizar máxima entregabilidad (Inbox y no Spam)</p>
                 </div>
-                <div class="flex items-center gap-2 bg-slate-800/90 p-1 rounded-xl">
+                <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 bg-slate-800/90 p-1 rounded-xl">
                     <button id="tabBtnAsuntos" onclick="cambiarTabPlantilla('asuntos_email')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition">📧 Asuntos</button>
                     <button id="tabBtnCuerpos" onclick="cambiarTabPlantilla('cuerpos_email')" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">📝 Cuerpos Email</button>
                     <button id="tabBtnSms" onclick="cambiarTabPlantilla('mensajes_sms')" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">📱 Mensajes SMS</button>
@@ -292,8 +353,8 @@
     <!-- ============================================================== -->
     <!-- MODAL DE GESTIÓN DE PERMISOS Y OPCIONES DE USUARIO            -->
     <!-- ============================================================== -->
-    <div id="modalPermisosUsuario" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 w-full max-w-lg shadow-2xl space-y-4">
+    <div id="modalPermisosUsuario" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 w-full max-w-lg shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto custom-scroll">
             <div class="flex items-center justify-between border-b border-slate-800 pb-3">
                 <div>
                     <h3 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
@@ -335,7 +396,7 @@
                         </label>
                         <label class="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-950/20 border border-emerald-500/40 cursor-pointer col-span-2">
                             <input type="checkbox" id="permModo7" value="7" class="rounded text-emerald-500 focus:ring-emerald-500">
-                            <span class="text-emerald-300 font-bold">7. WhatsApp Multicanal + 1-Clic</span>
+                            <span class="text-emerald-300 font-bold">7. WhatsApp Automático / 1-Clic</span>
                         </label>
                     </div>
                 </div>
@@ -360,7 +421,6 @@
                         <option value="cdp">Solo Navegador Local Abierto (Puerto CDP 9222)</option>
                     </select>
                 </div>
-            </div>
 
                 <!-- Credenciales SMTP propias -->
                 <div class="pt-3 border-t border-slate-800">
@@ -383,6 +443,54 @@
                     </div>
                 </div>
 
+                <!-- WhatsApp del Cliente (WAHA en la VM) -->
+                <div class="pt-3 border-t border-slate-800 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <label class="block font-bold text-emerald-300">💬 WhatsApp Automático del Cliente</label>
+                        <button type="button" onclick="habilitarWhatsAppDesdeModal()" id="btnModalHabilitarWa" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[11px] font-bold">
+                            🔓 Activar Modo 7 + Sesión
+                        </button>
+                    </div>
+                    <p class="text-[11px] text-slate-400 leading-snug">Cada cliente usa automáticamente el servidor WAHA de tu VM Azure. Si aún no conoces su número, el cliente puede vincularlo él mismo desde su panel con el botón <strong>Conectar WhatsApp</strong>.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Sesión WAHA asignada</label>
+                            <select id="credWahaSessionSelect" onchange="document.getElementById('credWahaSession').value = this.value"
+                                class="w-full mb-1.5 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-emerald-300 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                <option value="">🔄 Automático (sesión activa en WAHA)</option>
+                            </select>
+                            <input type="text" id="credWahaSession" placeholder="Ej: wa_TOKEN"
+                                class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Número WhatsApp vinculado (opcional)</label>
+                            <div class="flex gap-1.5">
+                                <input type="text" id="credWahaPhone" placeholder="Ej: 50581594717"
+                                    class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                <button type="button" onclick="pedirCodigoDesdeModalUsuario()" class="px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex-shrink-0">
+                                    📱 Código
+                                </button>
+                            </div>
+                            <div id="modalWahaCodeBox" class="hidden mt-1.5 text-[11px] text-emerald-300 font-mono"></div>
+                        </div>
+                    </div>
+
+                    <details class="pt-1 text-[11px] text-slate-400">
+                        <summary class="cursor-pointer hover:text-slate-200 select-none">⚙️ Avanzado: usar otro servidor WAHA/API Key distinto al de la VM</summary>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-2 p-2.5 rounded-xl bg-slate-950/60 border border-slate-800">
+                            <div>
+                                <label class="block text-[10px] text-slate-400 mb-1">URL WAHA personalizada</label>
+                                <input type="text" id="credWahaUrl" placeholder="Vacío = usa VM Azure"
+                                    class="w-full px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs font-mono">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] text-slate-400 mb-1">WAHA API Key personalizada</label>
+                                <input type="text" id="credWahaApiKey" placeholder="Vacío = usa .env de la VM"
+                                    class="w-full px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs font-mono">
+                            </div>
+                        </div>
+                    </details>
+                </div>
             </div>
 
             <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
@@ -405,6 +513,7 @@
             } else {
                 cargarUsuarios();
                 cargarPlantillasAdmin();
+                cargarWahaAdmin();
                 setInterval(cargarUsuarios, 10000);
             }
         }
@@ -427,6 +536,7 @@
                     document.getElementById('adminAuthModal').classList.add('hidden');
                     cargarUsuarios();
                     cargarPlantillasAdmin();
+                    cargarWahaAdmin();
                     setInterval(cargarUsuarios, 10000);
                 } else {
                     document.getElementById('adminAuthError').classList.remove('hidden');
@@ -495,6 +605,12 @@
                     `<span class="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-semibold">${tiempo?.texto || 'Activo'}</span>`);
 
                 const dispTexto = `${u.total_dispositivos || 0}/${u.limite_dispositivos || 1}`;
+                const modosU = (u.permisos && u.permisos.modos_habilitados) ? u.permisos.modos_habilitados.map(String) : [];
+                const credsU = u.credenciales_smtp || {};
+                const tieneWa = modosU.includes("7") && !!credsU.waha_session;
+                const waBadge = tieneWa
+                    ? `<span class="inline-block mt-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 font-mono">💬 ${credsU.waha_session}${credsU.waha_phone ? ' (+' + credsU.waha_phone + ')' : ' (por vincular)'}</span>`
+                    : `<button type="button" onclick="habilitarWhatsAppUsuario('${u.id}', '${u.email_cliente}')" class="mt-1 text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 font-bold">💬 Dar WhatsApp</button>`;
 
                 return `
                     <tr class="hover:bg-slate-800/30 transition">
@@ -502,6 +618,7 @@
                         <td class="py-3 px-4">
                             <div class="font-bold text-white">${u.email_cliente}</div>
                             <div class="text-[10px] text-slate-500">${u.notas || 'Sin notas'}</div>
+                            <div>${waBadge}</div>
                         </td>
                         <td class="py-3 px-4">${subBadge}</td>
                         <td class="py-3 px-4 font-mono">
@@ -548,6 +665,11 @@
                         <div>
                             <div class="font-bold text-sm text-white">${u.email_cliente}</div>
                             <div class="text-[11px] text-slate-400">Disp: ${u.total_dispositivos || 0}/${u.limite_dispositivos || 1} • Token: <strong class="text-indigo-400 font-mono">${u.token}</strong></div>
+                            <div class="mt-1">
+                                ${(u.permisos?.modos_habilitados || []).map(String).includes('7') && u.credenciales_smtp?.waha_session
+                                    ? `<span class="text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-300 font-mono">💬 ${u.credenciales_smtp.waha_session}</span>`
+                                    : `<button onclick="habilitarWhatsAppUsuario('${u.id}', '${u.email_cliente}')" class="text-[10px] px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold">💬 Dar WhatsApp</button>`}
+                            </div>
                         </div>
                         <div class="flex items-center justify-between pt-2 border-t border-slate-800 text-xs">
                             <button onclick="copiarTexto('${u.invite_url}')" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-bold text-[11px]">
@@ -572,7 +694,14 @@
             const email = document.getElementById('newEmail').value.trim();
             const dias = parseInt(document.getElementById('newDias').value) || 30;
             const limiteDisp = parseInt(document.getElementById('newLimiteDisp').value) || 1;
+            const telWaha = document.getElementById('newTelefonoWaha').value.trim();
             const notas = document.getElementById('newNotas').value.trim();
+
+            const telDigits = telWaha.replace(/\D/g, '');
+            if (telDigits.length < 8) {
+                alert("Ingresa el número de teléfono WhatsApp con código de país (ej: 50581594717).");
+                return;
+            }
 
             try {
                 const res = await fetch('/api/admin/users/create', {
@@ -583,6 +712,7 @@
                         email_cliente: email,
                         dias_validez: dias,
                         limite_dispositivos: limiteDisp,
+                        telefono_whatsapp: telWaha,
                         notas: notas
                     })
                 });
@@ -590,14 +720,47 @@
                 if (data.success) {
                     document.getElementById('linkGeneradoCard').classList.remove('hidden');
                     document.getElementById('linkGeneradoUrl').textContent = data.user.invite_url;
+                    const infoEl = document.getElementById('linkGeneradoWahaInfo');
+                    if (infoEl) {
+                        infoEl.innerHTML = data.pair_code
+                            ? `💬 Sesión WAHA: <code>${data.waha_session}</code> • Código vinculación: <strong class="text-emerald-300">${data.pair_code}</strong>`
+                            : `💬 Sesión WAHA asignada: <code>${data.waha_session || ('wa_' + data.user.token)}</code> (el cliente puede vincular su número desde su panel)`;
+                    }
                     document.getElementById('newEmail').value = '';
+                    document.getElementById('newTelefonoWaha').value = '';
                     document.getElementById('newNotas').value = '';
                     cargarUsuarios();
+                    cargarWahaAdmin();
                 } else {
                     alert(data.message || "Error al crear");
                 }
             } catch (err) {
                 alert("Error: " + err);
+            }
+        }
+
+        async function habilitarWhatsAppUsuario(userId, email) {
+            const tel = prompt(`Activar WhatsApp Automático (Modo 7) para ${email}.\n\nSi ya tienes su número con código de país (ej. 50581594717), escríbelo abajo; si no lo tienes aún, déjalo vacío y el cliente lo vinculará desde su panel:`, "");
+            if (tel === null) return;
+            try {
+                const res = await fetch(`/api/admin/users/${userId}/enable-whatsapp`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ secret: adminSecret, telefono_whatsapp: tel.trim() })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    const msg = data.pair_code
+                        ? `✅ WhatsApp activado (${data.waha_session}). Código para el cliente: ${data.pair_code}`
+                        : `✅ WhatsApp activado con sesión dedicada '${data.waha_session}'. El cliente ya puede vincular su número desde su panel.`;
+                    alert(msg);
+                    cargarUsuarios();
+                    cargarWahaAdmin();
+                } else {
+                    alert("No se pudo activar WhatsApp");
+                }
+            } catch (e) {
+                alert("Error: " + e);
             }
         }
 
@@ -700,18 +863,26 @@
             document.getElementById('permisosUserEmailLabel').textContent = `${user.email_cliente} (Token: ${user.token})`;
             const perms = user.permisos || { modos_habilitados: ["1","2","3","4","5","6"], puede_editar_plantillas: true, modo_ejecucion: "ambos" };
             
-            const modos = perms.modos_habilitados || ["1","2","3","4","5","6","7"];
-            for (let i = 1; i <= 7; i++) {
+            const modos = perms.modos_habilitados || ["1","2","3","4","5","6","7","8"];
+            for (let i = 1; i <= 8; i++) {
                 const el = document.getElementById(`permModo${i}`);
                 if (el) el.checked = modos.includes(String(i));
             }
             document.getElementById('permEditarPlantillas').checked = !!perms.puede_editar_plantillas;
             document.getElementById('permModoEjecucion').value = perms.modo_ejecucion || 'ambos';
 
-            // Cargar credenciales SMTP si ya tiene guardadas
+            // Cargar credenciales SMTP y WAHA si ya tiene guardadas
             const creds = user.credenciales_smtp || {};
             document.getElementById('credSmtpEmail').value = creds.smtp_email || '';
             document.getElementById('credSmtpPassword').value = creds.smtp_password || '';
+            document.getElementById('credWahaUrl').value = creds.waha_url || '';
+            const sessVal = creds.waha_session || '';
+            document.getElementById('credWahaSession').value = sessVal;
+            const selW = document.getElementById('credWahaSessionSelect');
+            if (selW) selW.value = Array.from(selW.options).some(o => o.value === sessVal) ? sessVal : '';
+            document.getElementById('credWahaPhone').value = creds.waha_phone || '';
+            document.getElementById('modalWahaCodeBox').classList.add('hidden');
+            document.getElementById('credWahaApiKey').value = creds.waha_api_key || '';
             const badge = document.getElementById('credSmtpGuardadaBadge');
             const badgeTexto = document.getElementById('credSmtpGuardadaTexto');
             if (creds.smtp_email) {
@@ -767,13 +938,21 @@
                 return;
             }
 
-            // Guardar credenciales SMTP si se llenaron
+            // Guardar credenciales SMTP y WAHA si se llenaron
             const smtpEmail    = document.getElementById('credSmtpEmail').value.trim();
             const smtpPassword = document.getElementById('credSmtpPassword').value.trim();
-            if (smtpEmail || smtpPassword) {
+            const wahaUrl      = document.getElementById('credWahaUrl').value.trim();
+            const wahaSession  = document.getElementById('credWahaSession').value.trim();
+            const wahaApiKey   = document.getElementById('credWahaApiKey').value.trim();
+            const wahaPhone    = document.getElementById('credWahaPhone').value.trim();
+            if (smtpEmail || smtpPassword || wahaUrl || wahaSession || wahaApiKey || wahaPhone) {
                 const credPayload = { secret: adminSecret };
                 if (smtpEmail)    credPayload.smtp_email    = smtpEmail;
                 if (smtpPassword) credPayload.smtp_password = smtpPassword;
+                if (wahaUrl)      credPayload.waha_url      = wahaUrl;
+                if (wahaSession)  credPayload.waha_session  = wahaSession;
+                if (wahaApiKey)   credPayload.waha_api_key  = wahaApiKey;
+                if (wahaPhone)    credPayload.waha_phone    = wahaPhone;
                 try {
                     const res2 = await fetch(`/api/admin/users/${usuarioEditandoPermisos.id}/credentials`, {
                         method: 'PUT',
@@ -794,6 +973,58 @@
             cerrarModalPermisos();
             cargarUsuarios();
             alert("¡Configuración guardada con éxito!");
+        }
+
+        async function habilitarWhatsAppDesdeModal() {
+            if (!usuarioEditandoPermisos) return;
+            const tel = document.getElementById('credWahaPhone').value.trim();
+            const sess = document.getElementById('credWahaSession').value.trim();
+            const res = await fetch(`/api/admin/users/${usuarioEditandoPermisos.id}/enable-whatsapp`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ secret: adminSecret, telefono_whatsapp: tel, waha_session: sess })
+            });
+            const data = await res.json();
+            if (data.success) {
+                document.getElementById('permModo7').checked = true;
+                document.getElementById('credWahaSession').value = data.waha_session || '';
+                const box = document.getElementById('modalWahaCodeBox');
+                box.classList.remove('hidden');
+                box.textContent = data.pair_code
+                    ? `✅ Sesión ${data.waha_session} lista • Código: ${data.pair_code}`
+                    : `✅ Modo 7 y sesión ${data.waha_session} activados`;
+                cargarUsuarios();
+                cargarWahaAdmin();
+            }
+        }
+
+        async function pedirCodigoDesdeModalUsuario() {
+            if (!usuarioEditandoPermisos) return;
+            const phone = document.getElementById('credWahaPhone').value.trim();
+            const box = document.getElementById('modalWahaCodeBox');
+            box.classList.remove('hidden');
+            if (!phone) {
+                box.textContent = '⚠️ Escribe el teléfono con código de país (ej. 50581594717).';
+                return;
+            }
+            box.textContent = '⏳ Generando código de vinculación...';
+            const res = await fetch(`/api/admin/users/${usuarioEditandoPermisos.id}/enable-whatsapp`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    secret: adminSecret,
+                    telefono_whatsapp: phone,
+                    waha_session: document.getElementById('credWahaSession').value.trim()
+                })
+            });
+            const data = await res.json();
+            if (data.pair_code) {
+                box.innerHTML = `📱 Código para WhatsApp: <strong class="text-sm text-white">${data.pair_code}</strong>`;
+            } else {
+                box.textContent = `ℹ️ Sesión ${data.waha_session} lista. Verifica que WAHA esté encendido.`;
+            }
+            cargarUsuarios();
+            cargarWahaAdmin();
         }
 
         // ==============================================================
@@ -959,6 +1190,140 @@
                 alert("Error en simulador: " + e);
             }
         }
+
+        // ==============================================================
+        // GESTOR DE SESIONES WAHA EN LA VM
+        // ==============================================================
+        async function cargarWahaAdmin() {
+            if (!adminSecret) return;
+            const badge = document.getElementById('wahaAdminUrlBadge');
+            const list = document.getElementById('wahaSessionsList');
+            try {
+                const res = await fetch(`/api/admin/waha/sessions?secret=${encodeURIComponent(adminSecret)}`);
+                const data = await res.json();
+                if (!data.configured) {
+                    badge.textContent = 'WAHA: No configurado en .env';
+                    list.innerHTML = `<div class="col-span-full text-slate-400 text-xs">Define <code>WAHA_URL</code>, <code>WAHA_API_KEY</code> y <code>WAHA_SESSION=Binance</code> en <code>SASS/.env</code> y levanta Docker WAHA en tu VM.</div>`;
+                    return;
+                }
+                badge.textContent = `WAHA: ${data.waha_url} (${data.ok ? 'OK' : 'Offline'})`;
+                const sessions = data.sessions || [];
+                const selW = document.getElementById('credWahaSessionSelect');
+                if (selW) {
+                    const prev = selW.value;
+                    selW.innerHTML = `<option value="">🔄 Automático (sesión activa en WAHA)</option>` +
+                        sessions.map(s => `<option value="${s.name}">${s.name} (${s.status || 'UNKNOWN'})</option>`).join('');
+                    selW.value = Array.from(selW.options).some(o => o.value === prev) ? prev : '';
+                }
+                if (!sessions.length) {
+                    list.innerHTML = `<div class="col-span-full text-slate-400 text-xs">No hay sesiones en WAHA todavía. Crea una (ej. <code>${data.default_session || 'Binance'}</code>).</div>`;
+                    return;
+                }
+                list.innerHTML = sessions.map(s => {
+                    const st = s.status || 'UNKNOWN';
+                    const ok = st === 'WORKING';
+                    const me = s.me && s.me.id ? s.me.id.replace('@c.us', '') : '';
+                    return `
+                        <div class="p-3 rounded-2xl bg-slate-950/70 border ${ok ? 'border-emerald-500/40' : 'border-slate-800'} flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="font-mono font-bold text-white truncate">${s.name}</div>
+                                <div class="text-[10px] ${ok ? 'text-emerald-400' : 'text-amber-300'} font-semibold">${st}${me ? ' • +' + me : ''}</div>
+                            </div>
+                            <button type="button" onclick="eliminarSesionWaha('${s.name}')" class="px-2 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-[10px] font-bold">✕</button>
+                        </div>
+                    `;
+                }).join('');
+            } catch (e) {
+                badge.textContent = 'WAHA: Error';
+            }
+        }
+
+        async function crearSesionWaha() {
+            const name = document.getElementById('wahaNewSessionName').value.trim() || 'Binance';
+            const res = await fetch('/api/admin/waha/sessions', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ secret: adminSecret, name })
+            });
+            const data = await res.json();
+            const out = document.getElementById('wahaAuthOutput');
+            out.classList.remove('hidden');
+            out.innerHTML = data.ok
+                ? `✅ Sesión <code>${data.name}</code> iniciada. Ahora pulsa <strong>Código Sin QR</strong> o <strong>QR</strong> para vincular el teléfono.`
+                : `⚠️ Error creando sesión: <code>${JSON.stringify(data.data || data)}</code>`;
+            cargarWahaAdmin();
+        }
+
+        async function vincularPorNumeroWaha() {
+            const name = document.getElementById('wahaNewSessionName').value.trim() || 'Binance';
+            const phone = document.getElementById('wahaPairPhone').value.trim();
+            const out = document.getElementById('wahaAuthOutput');
+            out.classList.remove('hidden');
+            if (!phone) {
+                out.innerHTML = `⚠️ Escribe primero el número emisor con código de país (ej: <code>50581594717</code>).`;
+                return;
+            }
+            out.innerHTML = `⏳ Solicitando código de vinculación para <code>${name}</code>...`;
+            const res = await fetch(`/api/admin/waha/sessions/${encodeURIComponent(name)}/pair-code`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ secret: adminSecret, phone_number: phone })
+            });
+            const data = await res.json();
+            if (res.ok && data.ok) {
+                out.innerHTML = `📱 Ingresa este código en WhatsApp (<em>Dispositivos vinculados → Vincular con número de teléfono</em>): <span class="text-lg font-black font-mono text-emerald-400 ml-2">${data.code}</span>`;
+            } else {
+                out.innerHTML = `⚠️ No se pudo obtener código: <code>${JSON.stringify(data)}</code>`;
+            }
+            cargarWahaAdmin();
+        }
+
+        async function mostrarQrWaha() {
+            const name = document.getElementById('wahaNewSessionName').value.trim() || 'Binance';
+            const out = document.getElementById('wahaAuthOutput');
+            out.classList.remove('hidden');
+            const res = await fetch(`/api/admin/waha/sessions/${encodeURIComponent(name)}/qr?secret=${encodeURIComponent(adminSecret)}`);
+            const data = await res.json();
+            const d = data.data || {};
+            if (d.base64) {
+                out.innerHTML = `<div class="flex items-center gap-4"><img src="data:${d.mime || 'image/png'};base64,${d.base64}" class="w-40 h-40 rounded-xl bg-white p-1" /><div>Escanea este QR para la sesión <code>${name}</code>.</div></div>`;
+            } else if (d.value) {
+                out.innerHTML = `Código QR RAW (<code>${name}</code>): <code class="break-all">${d.value}</code>`;
+            } else {
+                out.innerHTML = `ℹ️ Respuesta QR: <code>${JSON.stringify(d)}</code>`;
+            }
+        }
+
+        async function eliminarSesionWaha(name) {
+            if (!confirm(`¿Eliminar sesión WAHA '${name}'?`)) return;
+            await fetch(`/api/admin/waha/sessions/${encodeURIComponent(name)}?secret=${encodeURIComponent(adminSecret)}`, { method: 'DELETE' });
+            cargarWahaAdmin();
+        }
+
+        async function cargarEstadoMediaVm() {
+            if (!adminSecret) return;
+            const el = document.getElementById('mediaCleanupStatsText');
+            if (!el) return;
+            try {
+                const res = await fetch(`/api/admin/media/stats?secret=${encodeURIComponent(adminSecret)}`);
+                const d = await res.json();
+                el.innerHTML = `🧹 Limpieza automática cada <strong>${d.interval_hours || 24}h</strong> (archivos >${d.max_age_hours || 24}h): <strong class="text-white">${d.total_files}</strong> archivos (<strong class="text-emerald-300">${d.total_mb} MB</strong>) en <code>capturas</code> y <code>capturas_costo</code>.`;
+            } catch (e) {}
+        }
+
+        async function limpiarMediaVmAhora() {
+            if (!adminSecret || !confirm("¿Borrar ahora todas las capturas e imágenes temporales de la VM?")) return;
+            const res = await fetch(`/api/admin/media/cleanup?secret=${encodeURIComponent(adminSecret)}&force=true`, { method: 'POST' });
+            const d = await res.json();
+            alert(`Limpieza completada: ${d.deleted_files} archivos eliminados (${d.freed_mb} MB liberados).`);
+            cargarEstadoMediaVm();
+        }
+
+        const _origCargarWaha = cargarWahaAdmin;
+        cargarWahaAdmin = async function() {
+            await _origCargarWaha();
+            await cargarEstadoMediaVm();
+        };
 
         verificarAdminAuth();
     </script>

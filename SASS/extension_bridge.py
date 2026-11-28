@@ -98,6 +98,15 @@ class ExtensionBridgeHub:
         finally:
             agent.pending.pop(req_id, None)
 
+    def cancel_all_pending(self, reason: str = "Ejecución detenida por el usuario") -> None:
+        for agent in list(self.agents.values()):
+            for fut in list(agent.pending.values()):
+                if not fut.done():
+                    try:
+                        fut.set_exception(InterruptedError(reason))
+                    except Exception:
+                        pass
+
     async def resolve_rpc(self, agent_id: str, req_id: str, ok: bool, result: Any = None, error: str = None) -> None:
         agent = self.agents.get(agent_id)
         if not agent:
@@ -126,11 +135,30 @@ class SyncExtensionBridge:
         self.timeout = timeout
         self.tab_id: Optional[int] = None
         self.list_tab_id: Optional[int] = None
+        self.aborted = False
+
+    def abort(self) -> None:
+        self.aborted = True
+        if self.loop and not self.loop.is_closed():
+            try:
+                self.loop.call_soon_threadsafe(self.hub.cancel_all_pending)
+            except Exception:
+                pass
+            if self.tab_id is not None:
+                try:
+                    asyncio.run_coroutine_threadsafe(
+                        self.hub.rpc("dom_abort", {"tab_id": self.tab_id}, timeout=2.0),
+                        self.loop,
+                    )
+                except Exception:
+                    pass
 
     def available(self) -> bool:
         return self.hub.get_any_agent() is not None
 
     def call(self, method: str, params: Optional[Dict[str, Any]] = None, timeout: Optional[float] = None) -> Dict[str, Any]:
+        if self.aborted:
+            raise InterruptedError("Ejecución detenida por el usuario")
         if not self.loop or not self.loop.is_running():
             raise RuntimeError("Loop del servidor no disponible para el bridge")
         fut = asyncio.run_coroutine_threadsafe(
@@ -138,15 +166,24 @@ class SyncExtensionBridge:
             self.loop
         )
         result = fut.result(timeout=(timeout or self.timeout) + 5)
+        if self.aborted:
+            raise InterruptedError("Ejecución detenida por el usuario")
         if isinstance(result, dict) and result.get("error"):
             raise RuntimeError(result["error"])
         return result
 
-    def ensure_cobranza_tab(self) -> Dict[str, Any]:
-        info = self.call("get_cobranza_tab", timeout=10)
+    def ensure_cobranza_tab(self, target_site: str = "mobile", open_if_missing: bool = False) -> Dict[str, Any]:
+        info = self.call(
+            "get_cobranza_tab",
+            {"target_site": "mobile", "open_if_missing": open_if_missing},
+            timeout=25 if open_if_missing else 10,
+        )
         self.tab_id = info.get("tab_id")
         self.list_tab_id = info.get("tab_id")
         return info
+
+    def list_tabs(self) -> List[Dict[str, Any]]:
+        return self.call("list_tabs", timeout=8).get("tabs") or []
 
     def activate(self) -> None:
         if self.tab_id is None:
@@ -170,10 +207,10 @@ class SyncExtensionBridge:
             timeout=timeout + 5
         )
 
-    def scrape_rows(self, max_rows: int = 500) -> List[Dict[str, Any]]:
+    def scrape_rows(self, max_rows: int = 500, unmask_phone: bool = False) -> List[Dict[str, Any]]:
         if self.tab_id is None:
             self.ensure_cobranza_tab()
-        data = self.call("scrape_rows", {"tab_id": self.tab_id, "max": max_rows}, timeout=60)
+        data = self.call("scrape_rows", {"tab_id": self.tab_id, "max": max_rows, "unmask_phone": unmask_phone}, timeout=60)
         return data.get("clientes") or []
 
     def screenshot_data_url(self) -> Optional[str]:
@@ -240,3 +277,36 @@ class SyncExtensionBridge:
             self.tab_id = self.list_tab_id
         data = self.call("next_page", {"tab_id": self.tab_id}, timeout=25)
         return bool(data.get("ok"))
+
+    # --- Métodos Panel Móvil (brcs.dbaifin.com) ---
+    def mobile_start_collection(self, prefer_sin_contacto: bool = False) -> Dict[str, Any]:
+        return self.call(
+            "mobile_start_collection",
+            {"tab_id": self.tab_id, "prefer_sin_contacto": prefer_sin_contacto, "timeout": 15000},
+            timeout=25,
+        )
+
+    def mobile_wait_ready(self, timeout: int = 12) -> Dict[str, Any]:
+        return self.call("mobile_wait_ready", {"tab_id": self.tab_id, "timeout": int(timeout * 1000)}, timeout=max(18, int(timeout) + 6))
+
+    def mobile_extract_data(self) -> Dict[str, Any]:
+        return self.call("mobile_extract_data", {"tab_id": self.tab_id}, timeout=15)
+
+    def mobile_count_collections(self) -> int:
+        return int(self.call("mobile_count_collections", {"tab_id": self.tab_id}, timeout=10).get("count") or 0)
+
+    def mobile_send_sms(self, texto: str, modo_visual: bool = False) -> Dict[str, Any]:
+        return self.call("mobile_send_sms", {"tab_id": self.tab_id, "text": texto, "modo_visual": modo_visual, "timeout": 18000}, timeout=30)
+
+    def mobile_add_status(self, telefono: str, channel: str = "email", tipo_canal: Optional[str] = None, modo_visual: bool = False) -> Dict[str, Any]:
+        canal_final = tipo_canal or channel
+        return self.call("mobile_add_status", {"tab_id": self.tab_id, "telefono": telefono, "channel": canal_final, "modo_visual": modo_visual, "timeout": 35000}, timeout=45)
+
+    def mobile_next_client(self) -> Dict[str, Any]:
+        return self.call("mobile_next_client", {"tab_id": self.tab_id}, timeout=25)
+
+    def mobile_scroll_cost(self) -> bool:
+        return bool(self.call("mobile_scroll_cost", {"tab_id": self.tab_id}, timeout=10).get("ok"))
+
+    def mobile_scrape_sin_contacto(self, max_clientes: int = 50) -> Dict[str, Any]:
+        return self.call("mobile_scrape_sin_contacto", {"tab_id": self.tab_id, "max": max_clientes, "timeout": 30000}, timeout=40)

@@ -874,187 +874,52 @@ def llenar_modal_coleccion(pestana_detalle, tipo_canal="email"):
         print("    -> [4/6] Estado: Correo enviado")
     pestana_detalle.wait_for_timeout(600)
 
-    # 5. FECHA DE SEGUIMIENTO (Formato estricto YYYY-MM-DD, ej: 2026-11-20)
-    fecha_obj = datetime.now() + timedelta(days=1)
-    fecha_ymd = fecha_obj.strftime("%Y-%m-%d")
-    dia_num = str(fecha_obj.day)
-    # Detectar si el día siguiente cae en el mes siguiente
-    dia_en_mes_siguiente = (fecha_obj.month != datetime.now().month)
-
-    # A) UI Selector Ant Design: abrir el calendario
+    # 5. FECHA DE SEGUIMIENTO (Hoy)
     input_fecha = modal.locator(".ant-calendar-picker-input, #nextFollowTime input, input.ant-calendar-picker-input").first
-    icon_fecha = modal.locator("#nextFollowTime .ant-calendar-picker-icon, .ant-calendar-picker-icon").first
-    picker_wrap = modal.locator("#nextFollowTime, .ant-calendar-picker").first
-
-    fecha_ok_ui = False
+    val_actual = ""
     try:
+        val_actual = input_fecha.input_value()
+    except Exception:
+        pass
+
+    if not val_actual:
         if input_fecha.is_visible():
-            input_fecha.click(force=True)
-        elif icon_fecha.is_visible():
-            icon_fecha.click(force=True)
-        elif picker_wrap.is_visible():
-            picker_wrap.click(force=True)
+            input_fecha.click()
         pestana_detalle.wait_for_timeout(400)
 
-        cal_input = pestana_detalle.locator(".ant-calendar-picker-container:visible input.ant-calendar-input").first
+        # Detectar botón 'Hoy' del footer o celda de hoy en el calendario
+        btn_hoy = pestana_detalle.locator("a.ant-calendar-today-btn:visible, .ant-calendar-today-btn:visible, a:has-text('Hoy'), a:has-text('Hoje'), a:has-text('Today')").first
+        celda_hoy = pestana_detalle.locator(".ant-calendar-today, .ant-calendar-selected-day").first
 
-        if cal_input.is_visible():
-            # Estrategia 1: rellenar el input de texto del calendario directamente
-            cal_input.triple_click()
-            cal_input.fill(fecha_ymd)
-            cal_input.press("Enter")
-            pestana_detalle.wait_for_timeout(400)
-            fecha_ok_ui = True
+        if btn_hoy.is_visible():
+            btn_hoy.click()
+        elif celda_hoy.is_visible():
+            celda_hoy.click()
         else:
-            # Estrategia 2: hacer clic en la celda del día
-            # Si el día siguiente es del mes siguiente, navegar al mes siguiente primero
-            if dia_en_mes_siguiente:
-                btn_mes_sig = pestana_detalle.locator(".ant-calendar-picker-container:visible .ant-calendar-next-month-btn").first
-                if btn_mes_sig.is_visible():
-                    btn_mes_sig.click()
-                    pestana_detalle.wait_for_timeout(300)
-
-            dia_celda = pestana_detalle.locator(
-                ".ant-calendar-picker-container:visible td:not(.ant-calendar-disabled-cell)"
-                ":not(.ant-calendar-last-month-cell):not(.ant-calendar-next-month-btn-day)"
-                " .ant-calendar-date"
-            ).filter(has_text=re.compile(rf"^{dia_num}$")).first
-
-            if dia_celda.is_visible():
-                dia_celda.click(force=True)
-                pestana_detalle.wait_for_timeout(400)
-                fecha_ok_ui = True
-            else:
-                pestana_detalle.keyboard.press("Escape")
-                pestana_detalle.wait_for_timeout(200)
-    except Exception:
-        try:
             pestana_detalle.keyboard.press("Escape")
-        except Exception:
-            pass
+        pestana_detalle.wait_for_timeout(400)
 
-    # B) Inyección directa en el Main World (React Fiber + rc-form) — respaldo universal
+    # Asegurar que el popover del calendario no quede flotando sobre el campo de notas
     try:
-        pestana_detalle.evaluate("""(fechaStr) => {
-            try {
-                const el = document.querySelector("#nextFollowTime") || document.querySelector(".ant-calendar-picker") || document.querySelector(".ant-modal-body form");
-                if (!el) return;
-                const fiberKey = Object.keys(el).find(k => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
-                if (!fiberKey) return;
-                let cur = el[fiberKey];
+        popup_cal = pestana_detalle.locator(".ant-calendar-picker-container:visible, .ant-calendar:visible").first
+        if popup_cal.is_visible():
+            pestana_detalle.keyboard.press("Escape")
+            pestana_detalle.wait_for_timeout(200)
+    except Exception:
+        pass
 
-                let momentVal = null;
-                let mFn = window.moment;
-                if (!mFn) {
-                    for (const k of Object.keys(window)) {
-                        try {
-                            if (typeof window[k] === 'function' && window[k].isMoment) {
-                                mFn = window[k];
-                                break;
-                            }
-                        } catch (_) {}
-                    }
-                }
-                if (typeof mFn === 'function') {
-                    momentVal = mFn(fechaStr, 'YYYY-MM-DD');
-                }
-
-                let formFound = null;
-                let datePickerProps = null;
-                let depth = 0;
-                while (cur && depth < 40) {
-                    if (!datePickerProps && cur.memoizedProps && typeof cur.memoizedProps.onChange === 'function') {
-                        datePickerProps = cur.memoizedProps;
-                    }
-                    if (!formFound) {
-                        if (cur.stateNode && cur.stateNode.props && cur.stateNode.props.form && typeof cur.stateNode.props.form.setFieldsValue === 'function') {
-                            formFound = cur.stateNode.props.form;
-                        } else if (cur.memoizedProps && cur.memoizedProps.form && typeof cur.memoizedProps.form.setFieldsValue === 'function') {
-                            formFound = cur.memoizedProps.form;
-                        }
-                    }
-                    if (formFound && datePickerProps) break;
-                    cur = cur.return;
-                    depth++;
-                }
-
-                const valToSet = momentVal || fechaStr;
-                if (formFound) {
-                    try {
-                        formFound.setFieldsValue({ nextFollowTime: valToSet });
-                        if (typeof formFound.setFields === 'function') {
-                            formFound.setFields({
-                                nextFollowTime: { value: valToSet, errors: null }
-                            });
-                        }
-                    } catch (_) {}
-                }
-                if (datePickerProps && typeof datePickerProps.onChange === 'function') {
-                    try {
-                        datePickerProps.onChange(valToSet, fechaStr);
-                    } catch (_) {}
-                }
-
-                const inp = document.querySelector("#nextFollowTime input, .ant-calendar-picker-input");
-                if (inp) {
-                    inp.removeAttribute('readonly');
-                    inp.value = fechaStr;
-                    inp.setAttribute('value', fechaStr);
-                    inp.dispatchEvent(new Event('input', { bubbles: true }));
-                    inp.dispatchEvent(new Event('change', { bubbles: true }));
-                    inp.setAttribute('readonly', '');
-                }
-
-                const formItem = el.closest('.ant-form-item');
-                if (formItem) {
-                    formItem.classList.remove('has-error');
-                    const explain = formItem.querySelector('.ant-form-explain');
-                    if (explain) explain.remove();
-                }
-            } catch (e) {
-                console.warn("Playwright evaluate setter error:", e);
-            }
-        }""", fecha_ymd)
-    except Exception as e_react:
-        print(f"    -> [Aviso] No se pudo inyectar fecha en React: {e_react}")
-
-    pestana_detalle.wait_for_timeout(400)
-    print(f"    -> [5/6] Fecha de seguimiento fijada: {fecha_ymd}")
+    print("    -> [5/6] Fecha de seguimiento: Hoy")
 
     # 6. NOTAS DE OPERACIÓN
     texto_nota = "SMS enviado" if tipo_canal == "sms" else "Correo enviado"
-    modal.locator("#note.ant-input").fill(texto_nota)
+    modal.locator("#note.ant-input, #note").first.fill(texto_nota)
     pestana_detalle.wait_for_timeout(400)
     print(f"    -> [6/6] Nota asignada: '{texto_nota}'")
 
     # 7. CONFIRMAR
-    btn_aceptar = modal.locator("button:has-text('Aceptar'), button.ant-btn-primary").last
-    try:
-        pestana_detalle.evaluate("() => { const b = document.querySelector('.ant-modal-footer button.ant-btn-primary'); if (b) { b.removeAttribute('disabled'); b.disabled = false; } }")
-    except Exception:
-        pass
-
-    btn_aceptar.click(force=True)
-    try:
-        modal.wait_for(state="hidden", timeout=5000)
-    except Exception:
-        # Reintento si quedó retenido por validación de fecha
-        try:
-            pestana_detalle.evaluate("""(fechaStr) => {
-                const formItem = document.querySelector("#nextFollowTime, .ant-calendar-picker")?.closest('.ant-form-item');
-                if (formItem) {
-                    formItem.classList.remove('has-error');
-                    const exp = formItem.querySelector('.ant-form-explain');
-                    if (exp) exp.remove();
-                }
-                const b = document.querySelector('.ant-modal-footer button.ant-btn-primary');
-                if (b) { b.removeAttribute('disabled'); b.disabled = false; }
-            }""", fecha_ymd)
-            btn_aceptar.click(force=True)
-            modal.wait_for(state="hidden", timeout=8000)
-        except Exception:
-            pass
-
+    btn_aceptar = modal.locator("button:has-text('Aceptar')").last
+    btn_aceptar.click()
+    modal.wait_for(state="hidden", timeout=15000)
     pestana_detalle.wait_for_timeout(1000)
     print(f"    -> ✅ Registro de [{tipo_canal.upper()}] guardado con éxito.")
 

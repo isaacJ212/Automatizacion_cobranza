@@ -120,20 +120,33 @@ Guarda con `Ctrl+O`, `Enter`, `Ctrl+X`.
 
 ---
 
-## Paso 6 — Construir y lanzar con Docker
+## Paso 6 — Construir y lanzar con Docker (CobranzaFlow + WAHA + Limpieza 24h)
+
+Usa el script incluido `deploy_azure.sh` (prepara `local_db.json`, carpetas y valida el Compose automáticamente):
 
 ```bash
-# Construir la imagen (tarda ~5 min la primera vez)
-docker compose build
+chmod +x deploy_azure.sh
+./deploy_azure.sh
+```
 
-# Lanzar en segundo plano
-docker compose up -d
+O manualmente paso a paso:
 
-# Ver logs en tiempo real
+```bash
+mkdir -p sessions capturas capturas_costo waha_sessions
+[ -f local_db.json ] || cp local_db.json.example local_db.json
+docker compose up -d --build
 docker compose logs -f
 ```
 
-Cuando veas `Uvicorn running on http://0.0.0.0:8000`, el servidor está listo.
+> **Si usas Azure B1s (1 GB RAM):** como ahora corren juntos `cobranzaflow` y `waha` (motor ligero `NOWEB`), activa **2 GB de Swap** una sola vez en la VM para evitar cortes por memoria:
+> ```bash
+> sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+> echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+> ```
+
+Cuando veas `Uvicorn running on http://0.0.0.0:8000`, el servidor está listo:
+- El puerto **3000 (WAHA)** queda cerrado hacia internet (`127.0.0.1:3000`) por seguridad; gestionas sesiones como `Binance` (con **Código Sin QR** o **QR**) directamente desde `http://TU_IP_PUBLICA:8000/admin`.
+- El backend purga automáticamente cada **24 horas** las capturas acumuladas en `capturas/` y `capturas_costo/`.
 
 **Verificar:**
 

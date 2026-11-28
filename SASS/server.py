@@ -1,4 +1,5 @@
 import os
+import re
 import time
 import asyncio
 import json
@@ -20,7 +21,7 @@ from email.mime.text import MIMEText
 
 import config
 import db_client
-from saas_engine_v2 import SaaSAutomationEngine
+from saas_engine_v2 import SaaSAutomationEngine, StopAutomationError, generar_asunto_email, generar_mensaje_email
 from extension_bridge import bridge_hub
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -66,6 +67,7 @@ class CreateUserRequest(BaseModel):
     dias_validez: int = 30
     limite_dispositivos: int = 1
     notas: Optional[str] = ""
+    telefono_whatsapp: Optional[str] = ""
 
 class AdminActionRequest(BaseModel):
     secret: str
@@ -107,6 +109,10 @@ class UpdateCredentialsRequest(BaseModel):
     smtp_server: Optional[str] = None      # default: smtp.gmail.com
     smtp_port: Optional[int] = None        # default: 587
     imap_server: Optional[str] = None      # default: imap.gmail.com
+    waha_url: Optional[str] = None         # ej: http://localhost:3000
+    waha_api_key: Optional[str] = None     # opcional X-Api-Key de WAHA
+    waha_session: Optional[str] = None     # default: "default"
+    waha_phone: Optional[str] = None       # número WhatsApp del usuario
 
 class StartAutomationRequest(BaseModel):
     token: str
@@ -114,6 +120,7 @@ class StartAutomationRequest(BaseModel):
     max_clientes: int = 50
     browser_mode: str = "cdp"
     modo_visual: bool = False
+    target_site: str = "mobile"  # Solo brcs.dbaifin.com (Teléfono)
 
 class StopAutomationRequest(BaseModel):
     token: str
@@ -191,15 +198,66 @@ async def api_admin_create_user(req: CreateUserRequest, request: Request):
     if req.secret != config.ADMIN_SECRET:
         logger.warning(f"🛡️ [ADMIN] ❌ Creación no autorizada de usuario desde IP: {ip}")
         raise HTTPException(status_code=401, detail="No autorizado")
-    
+
     nuevo_user = db_client.crear_nuevo_acceso(
         email_cliente=req.email_cliente,
         dias_validez=req.dias_validez,
         limite_dispositivos=req.limite_dispositivos,
-        notas=req.notas or ""
+        notas=req.notas or "",
+        telefono_whatsapp=req.telefono_whatsapp or "",
     )
-    logger.info(f"👤 [ADMIN] ✅ Nuevo usuario creado: '{req.email_cliente}' | Token: {nuevo_user.get('token')} | Validez: {req.dias_validez} días | Límite disp: {req.limite_dispositivos}")
-    return {"success": True, "user": nuevo_user}
+    creds_u = nuevo_user.get("credenciales_smtp") or {}
+    waha_sess = creds_u.get("waha_session") or ""
+    pair_code = None
+
+    # Pre-crear sesión WAHA en la VM si WAHA está activo (y pedir código si se dio teléfono)
+    if config.WAHA_URL and waha_sess:
+        try:
+            _waha_admin_call("POST", "/api/sessions", {"name": waha_sess, "start": True}, timeout=6.0)
+            tel_clean = re.sub(r"\D", "", req.telefono_whatsapp or "")
+            if len(tel_clean) >= 10:
+                st_c, data_c = _waha_admin_call("POST", f"/api/{waha_sess}/auth/request-code", {"phoneNumber": tel_clean}, timeout=8.0)
+                if 200 <= st_c < 300 and isinstance(data_c, dict):
+                    pair_code = data_c.get("code")
+        except Exception:
+            pass
+
+    logger.info(f"👤 [ADMIN] ✅ Nuevo usuario creado: '{req.email_cliente}' | Token: {nuevo_user.get('token')} | Sesión WAHA: {waha_sess}")
+    return {"success": True, "user": nuevo_user, "waha_session": waha_sess, "pair_code": pair_code}
+
+
+class EnableWhatsAppRequest(BaseModel):
+    secret: str
+    telefono_whatsapp: Optional[str] = ""
+    waha_session: Optional[str] = ""
+
+
+@app.post("/api/admin/users/{user_id}/enable-whatsapp")
+async def api_admin_enable_whatsapp(user_id: str, req: EnableWhatsAppRequest):
+    """Habilita Modo 7 + sesión WAHA dedicada para usuarios creados anteriormente."""
+    if req.secret != config.ADMIN_SECRET:
+        raise HTTPException(status_code=401, detail="No autorizado")
+    user = db_client.habilitar_whatsapp_usuario(
+        user_id=user_id,
+        telefono_whatsapp=req.telefono_whatsapp or None,
+        waha_session=req.waha_session or None,
+    )
+    if not user:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    creds = user.get("credenciales_smtp") or {}
+    waha_sess = creds.get("waha_session") or ""
+    pair_code = None
+    if config.WAHA_URL and waha_sess:
+        try:
+            _waha_admin_call("POST", "/api/sessions", {"name": waha_sess, "start": True}, timeout=6.0)
+            tel_clean = re.sub(r"\D", "", req.telefono_whatsapp or "")
+            if len(tel_clean) >= 10:
+                st_c, data_c = _waha_admin_call("POST", f"/api/{waha_sess}/auth/request-code", {"phoneNumber": tel_clean}, timeout=8.0)
+                if 200 <= st_c < 300 and isinstance(data_c, dict):
+                    pair_code = data_c.get("code")
+        except Exception:
+            pass
+    return {"success": True, "user": user, "waha_session": waha_sess, "pair_code": pair_code}
 
 @app.post("/api/admin/users/{user_id}/toggle")
 async def api_admin_toggle_user(user_id: str, req: AdminActionRequest):
@@ -247,6 +305,13 @@ async def api_admin_update_credentials(user_id: str, req: UpdateCredentialsReque
     if req.smtp_server:   credenciales["smtp_server"]   = req.smtp_server.strip()
     if req.smtp_port:     credenciales["smtp_port"]     = int(req.smtp_port)
     if req.imap_server:   credenciales["imap_server"]   = req.imap_server.strip()
+    if req.waha_url is not None:     credenciales["waha_url"]     = req.waha_url.strip().rstrip("/")
+    if req.waha_api_key is not None: credenciales["waha_api_key"] = req.waha_api_key.strip()
+    if req.waha_session is not None: credenciales["waha_session"] = req.waha_session.strip()
+    if req.waha_phone is not None:
+        tel_clean = re.sub(r"\D", "", req.waha_phone or "")
+        if tel_clean:
+            credenciales["waha_phone"] = tel_clean
     ok = db_client.guardar_credenciales_smtp(user_id, credenciales)
     return {"success": ok}
 
@@ -257,6 +322,152 @@ async def api_admin_update_permissions(user_id: str, req: UpdatePermissionsReque
         raise HTTPException(status_code=401, detail="No autorizado")
     ok = db_client.actualizar_permisos_usuario(user_id, req.permisos)
     return {"success": ok}
+
+
+# =====================================================================
+# GESTOR CENTRAL DE SESIONES WAHA EN LA VM (ADMIN)
+# =====================================================================
+def _waha_admin_call(method: str, path: str, payload: Optional[Dict[str, Any]] = None, timeout: float = 10.0) -> tuple[int, Any]:
+    waha_url = (config.WAHA_URL or "").strip().rstrip("/")
+    if not waha_url:
+        raise HTTPException(status_code=400, detail="WAHA_URL no está configurado en el .env de la VM")
+    import urllib.request
+    import urllib.error
+    headers = {"Accept": "application/json"}
+    data_bytes = None
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+        data_bytes = json.dumps(payload).encode("utf-8")
+    if config.WAHA_API_KEY:
+        headers["X-Api-Key"] = config.WAHA_API_KEY
+    req = urllib.request.Request(f"{waha_url}{path}", data=data_bytes, headers=headers, method=method.upper())
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            ctype = resp.headers.get("Content-Type", "")
+            raw = resp.read()
+            if "image/" in ctype:
+                import base64 as _b64
+                return getattr(resp, "status", 200), {"mime": ctype, "base64": _b64.b64encode(raw).decode("ascii")}
+            txt = raw.decode("utf-8", errors="ignore")
+            try:
+                return getattr(resp, "status", 200), (json.loads(txt) if txt else {})
+            except Exception:
+                return getattr(resp, "status", 200), {"raw": txt}
+    except urllib.error.HTTPError as e:
+        raw_err = ""
+        try:
+            raw_err = e.read().decode("utf-8", errors="ignore")
+        except Exception:
+            pass
+        return e.code, {"error": raw_err or str(e.reason)}
+    except Exception as e:
+        return 503, {"error": str(e)}
+
+
+class CreateWahaSessionRequest(BaseModel):
+    secret: str
+    name: str = "Binance"
+
+
+class PairCodeWahaRequest(BaseModel):
+    secret: str
+    phone_number: str
+
+
+@app.get("/api/admin/waha/sessions")
+async def api_admin_waha_sessions(secret: str):
+    if secret != config.ADMIN_SECRET:
+        raise HTTPException(status_code=401, detail="No autorizado")
+    if not config.WAHA_URL:
+        return {"configured": False, "waha_url": "", "default_session": config.WAHA_SESSION, "sessions": []}
+    status, data = _waha_admin_call("GET", "/api/sessions?all=true", timeout=6.0)
+    sessions = data if (200 <= status < 300 and isinstance(data, list)) else []
+    return {
+        "configured": True,
+        "ok": 200 <= status < 300,
+        "waha_url": config.WAHA_URL,
+        "default_session": config.WAHA_SESSION,
+        "sessions": sessions,
+        "error": None if 200 <= status < 300 else data,
+    }
+
+
+@app.post("/api/admin/waha/sessions")
+async def api_admin_waha_create_session(req: CreateWahaSessionRequest):
+    if req.secret != config.ADMIN_SECRET:
+        raise HTTPException(status_code=401, detail="No autorizado")
+    name = re.sub(r"[^a-zA-Z0-9_-]", "", (req.name or "").strip()) or "Binance"
+    st, data = _waha_admin_call("POST", "/api/sessions", {"name": name, "start": True}, timeout=12.0)
+    if st in (409, 422):
+        st, data = _waha_admin_call("POST", f"/api/sessions/{name}/start", {}, timeout=12.0)
+    return {"ok": 200 <= st < 300, "status_code": st, "name": name, "data": data}
+
+
+def _waha_asegurar_sesion_lista(name: str, esperar_scan_seg: float = 6.0) -> tuple[str, Any]:
+    """Asegura que la sesión WAHA exista, no esté en FAILED/STOPPED y quede lista (SCAN_QR_CODE o WORKING)."""
+    import time as _time
+    st, data = _waha_admin_call("GET", f"/api/sessions/{name}", timeout=6.0)
+    if st == 404:
+        _waha_admin_call("POST", "/api/sessions", {"name": name, "start": True}, timeout=10.0)
+    elif 200 <= st < 300 and isinstance(data, dict):
+        estado = (data.get("status") or "").upper()
+        if estado in ("FAILED", "STOPPED"):
+            st_r, _ = _waha_admin_call("POST", f"/api/sessions/{name}/restart", {}, timeout=10.0)
+            if not (200 <= st_r < 300):
+                _waha_admin_call("DELETE", f"/api/sessions/{name}", timeout=8.0)
+                _waha_admin_call("POST", "/api/sessions", {"name": name, "start": True}, timeout=10.0)
+        elif estado == "STARTING":
+            pass
+    else:
+        _waha_admin_call("POST", "/api/sessions", {"name": name, "start": True}, timeout=10.0)
+
+    limite = _time.time() + esperar_scan_seg
+    ultimo_estado = ""
+    ultima_data = data
+    while _time.time() < limite:
+        st_chk, d_chk = _waha_admin_call("GET", f"/api/sessions/{name}", timeout=5.0)
+        if 200 <= st_chk < 300 and isinstance(d_chk, dict):
+            ultima_data = d_chk
+            ultimo_estado = (d_chk.get("status") or "").upper()
+            if ultimo_estado in ("SCAN_QR_CODE", "WORKING"):
+                return ultimo_estado, d_chk
+            if ultimo_estado in ("FAILED", "STOPPED"):
+                _waha_admin_call("DELETE", f"/api/sessions/{name}", timeout=6.0)
+                _waha_admin_call("POST", "/api/sessions", {"name": name, "start": True}, timeout=10.0)
+        _time.sleep(0.7)
+    return ultimo_estado, ultima_data
+
+
+@app.post("/api/admin/waha/sessions/{name}/pair-code")
+async def api_admin_waha_pair_code(name: str, req: PairCodeWahaRequest):
+    if req.secret != config.ADMIN_SECRET:
+        raise HTTPException(status_code=401, detail="No autorizado")
+    digits = re.sub(r"\D", "", req.phone_number or "")
+    if len(digits) < 10:
+        raise HTTPException(status_code=400, detail="Número de teléfono inválido (incluye código de país, ej: 50581594717)")
+    estado, _ = _waha_asegurar_sesion_lista(name, esperar_scan_seg=7.0)
+    if estado == "WORKING":
+        return {"ok": True, "status_code": 200, "code": None, "already_working": True, "phone_number": digits}
+    st, data = _waha_admin_call("POST", f"/api/{name}/auth/request-code", {"phoneNumber": digits}, timeout=12.0)
+    code = data.get("code") if isinstance(data, dict) else None
+    return {"ok": 200 <= st < 300 and bool(code), "status_code": st, "code": code, "phone_number": digits, "data": data}
+
+
+@app.get("/api/admin/waha/sessions/{name}/qr")
+async def api_admin_waha_qr(name: str, secret: str):
+    if secret != config.ADMIN_SECRET:
+        raise HTTPException(status_code=401, detail="No autorizado")
+    _waha_asegurar_sesion_lista(name, esperar_scan_seg=6.0)
+    st, data = _waha_admin_call("GET", f"/api/{name}/auth/qr", timeout=8.0)
+    return {"ok": 200 <= st < 300, "status_code": st, "data": data}
+
+
+@app.delete("/api/admin/waha/sessions/{name}")
+async def api_admin_waha_delete(name: str, secret: str):
+    if secret != config.ADMIN_SECRET:
+        raise HTTPException(status_code=401, detail="No autorizado")
+    st, data = _waha_admin_call("DELETE", f"/api/sessions/{name}", timeout=8.0)
+    return {"ok": 200 <= st < 300, "status_code": st, "data": data}
 
 # =====================================================================
 # RUTAS DE GESTIÓN DE PLANTILLAS Y ANTI-SPAM (SPINTAX & ROTACIÓN)
@@ -414,29 +625,16 @@ async def api_send_email_api(req: SendEmailApiRequest):
     smtp_port = int(creds.get("smtp_port") or config.SMTP_PORT)
 
     nombre = req.nombre_cliente or "Cliente"
+    p_info = db_client.obtener_plantillas(user.get("id"))
+    asuntos = p_info.get("asuntos_activos", [])
+    cuerpos = p_info.get("cuerpos_activos", [])
+    indices = p_info.get("indices_hoy", {})
+
     msg = MIMEMultipart()
     msg["From"] = smtp_email
     msg["To"] = req.destinatario
-    if nombre and nombre != "Cliente":
-        msg["Subject"] = f"NOTIFICACAO ADMINISTRATIVA - {nombre.upper()}: Bloqueio de cadastro e encargos"
-    else:
-        msg["Subject"] = "NOTIFICACAO ADMINISTRATIVA: Bloqueio de cadastro e cobranca de encargos"
-
-    saludo = f"Prezado(a) {nombre}," if (nombre and nombre != "Cliente") else "Prezado(a) cliente,"
-    cuerpo = (
-        f"{saludo}\n\n"
-        "Verificamos em nosso sistema que a pendencia financeira referente ao seu contrato permanece "
-        "sem regularizacao, gerando a incidencia diaria de juros moratorios e atualizacao continua do saldo devedor.\n\n"
-        "Informamos que, na ausencia de retorno formal no dia de hoje, o seu cadastro sera submetido a bloqueio "
-        "administrativo integral, com a suspensao de quaisquer novas solicitacoes de credito e o encaminhamento "
-        "do processo aos orgaos de protecao ao credito e protesto.\n\n"
-        "Ainda e possivel liquidar o debito sem a aplicacao de custas adicionais de cobranca externa, "
-        "desde que haja manifestacao tempestiva por resposta a este comunicado.\n\n"
-        "Solicitamos o envio imediato do comprovante de pagamento ou que responda a esta mensagem para obter "
-        "a chave Pix de quitacao ainda no expediente de hoje.\n\n"
-        "Atenciosamente,\n"
-        "Central de Regularizacao e Recuperacao de Credito"
-    )
+    msg["Subject"] = generar_asunto_email(nombre, asuntos, indices.get("asunto"))
+    cuerpo = generar_mensaje_email(nombre, cuerpos, indices.get("cuerpo"))
     msg.attach(MIMEText(cuerpo, "plain", "utf-8"))
 
     try:
@@ -451,11 +649,140 @@ async def api_send_email_api(req: SendEmailApiRequest):
         return {"success": False, "message": str(e)}
 
 # =====================================================================
+# SERVICIO DE LIMPIEZA AUTOMÁTICA DE CAPTURAS Y MULTIMEDIA (24H)
+# =====================================================================
+_media_cleanup_task: Optional[asyncio.Task] = None
+
+
+def _directorios_multimedia() -> List[str]:
+    return [config.DIR_CAPTURAS, config.DIR_COSTOS]
+
+
+def limpiar_archivos_multimedia(max_age_hours: Optional[float] = None) -> Dict[str, Any]:
+    """Elimina capturas e imágenes temporales más antiguas que max_age_hours (por defecto 24h)."""
+    edad_horas = config.MEDIA_MAX_AGE_HOURS if max_age_hours is None else float(max_age_hours)
+    limite_ts = time.time() - (max(0.0, edad_horas) * 3600.0)
+    borrados = 0
+    bytes_liberados = 0
+    errores = 0
+
+    for base_dir in _directorios_multimedia():
+        if not os.path.isdir(base_dir):
+            continue
+        for root, dirs, files in os.walk(base_dir, topdown=False):
+            for fname in files:
+                if fname in (".gitkeep", ".keep"):
+                    continue
+                fpath = os.path.join(root, fname)
+                try:
+                    st = os.stat(fpath)
+                    if edad_horas <= 0 or st.st_mtime <= limite_ts:
+                        os.remove(fpath)
+                        borrados += 1
+                        bytes_liberados += st.st_size
+                except Exception:
+                    errores += 1
+            for dname in dirs:
+                dpath = os.path.join(root, dname)
+                try:
+                    if not os.listdir(dpath):
+                        os.rmdir(dpath)
+                except Exception:
+                    pass
+
+    return {
+        "deleted_files": borrados,
+        "freed_bytes": bytes_liberados,
+        "freed_mb": round(bytes_liberados / (1024 * 1024), 3),
+        "max_age_hours": edad_horas,
+        "errors": errores,
+    }
+
+
+def obtener_estado_multimedia() -> Dict[str, Any]:
+    total_files = 0
+    total_bytes = 0
+    por_carpeta = {}
+    for base_dir in _directorios_multimedia():
+        c_files = 0
+        c_bytes = 0
+        if os.path.isdir(base_dir):
+            for root, _, files in os.walk(base_dir):
+                for fname in files:
+                    if fname in (".gitkeep", ".keep"):
+                        continue
+                    try:
+                        sz = os.path.getsize(os.path.join(root, fname))
+                        c_files += 1
+                        c_bytes += sz
+                    except Exception:
+                        pass
+        por_carpeta[os.path.basename(base_dir)] = {
+            "files": c_files,
+            "mb": round(c_bytes / (1024 * 1024), 3),
+        }
+        total_files += c_files
+        total_bytes += c_bytes
+    return {
+        "total_files": total_files,
+        "total_bytes": total_bytes,
+        "total_mb": round(total_bytes / (1024 * 1024), 3),
+        "interval_hours": config.MEDIA_CLEANUP_INTERVAL_HOURS,
+        "max_age_hours": config.MEDIA_MAX_AGE_HOURS,
+        "folders": por_carpeta,
+    }
+
+
+async def _bucle_limpieza_multimedia_24h():
+    intervalo = max(60.0, float(config.MEDIA_CLEANUP_INTERVAL_HOURS) * 3600.0)
+    try:
+        while True:
+            res = await asyncio.to_thread(limpiar_archivos_multimedia)
+            if res["deleted_files"] > 0:
+                logger.info(
+                    f"🧹 [LIMPIEZA 24H] Eliminados {res['deleted_files']} archivos multimedia "
+                    f"({res['freed_mb']} MB liberados)."
+                )
+            await asyncio.sleep(intervalo)
+    except asyncio.CancelledError:
+        pass
+
+
+@app.get("/api/admin/media/stats")
+async def api_admin_media_stats(secret: str):
+    if secret != config.ADMIN_SECRET:
+        raise HTTPException(status_code=401, detail="No autorizado")
+    return obtener_estado_multimedia()
+
+
+@app.post("/api/admin/media/cleanup")
+async def api_admin_media_cleanup(secret: str, force: bool = False):
+    if secret != config.ADMIN_SECRET:
+        raise HTTPException(status_code=401, detail="No autorizado")
+    res = await asyncio.to_thread(limpiar_archivos_multimedia, 0.0 if force else None)
+    return {"ok": True, **res, "after": obtener_estado_multimedia()}
+
+
+# =====================================================================
 # BRIDGE EXTENSIÓN (modo local SIN puerto 9222) + estado CDP opcional
 # =====================================================================
 @app.on_event("startup")
 async def _bind_bridge_loop():
+    global _media_cleanup_task
     bridge_hub.bind_loop(asyncio.get_running_loop())
+    if _media_cleanup_task is None or _media_cleanup_task.done():
+        _media_cleanup_task = asyncio.create_task(_bucle_limpieza_multimedia_24h())
+
+
+@app.on_event("shutdown")
+async def _stop_background_tasks():
+    global _media_cleanup_task
+    if _media_cleanup_task and not _media_cleanup_task.done():
+        _media_cleanup_task.cancel()
+        try:
+            await _media_cleanup_task
+        except asyncio.CancelledError:
+            pass
 
 
 @app.websocket("/ws/extension-bridge")
@@ -535,14 +862,169 @@ async def ws_extension_bridge(websocket: WebSocket):
             await bridge_hub.unregister(agent.agent_id)
 
 
+def _detectar_puerto_cdp() -> Optional[int]:
+    """Comprueba si hay un navegador CDP escuchando localmente en puertos 9222, 9223 o 9224."""
+    import socket
+    for p in (9222, 9223, 9224):
+        try:
+            with socket.create_connection(("127.0.0.1", p), timeout=0.25):
+                return p
+        except Exception:
+            continue
+    return None
+
+
+def _inspeccionar_tabs_cdp(puerto: Optional[int]) -> Dict[str, Any]:
+    """Consulta /json/list de CDP para detectar si brcs.dbaifin.com está abierto."""
+    res = {"mobile": False, "urls": []}
+    if not puerto:
+        return res
+    try:
+        import urllib.request
+        with urllib.request.urlopen(f"http://127.0.0.1:{puerto}/json/list", timeout=0.5) as resp:
+            items = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        for it in items:
+            u = it.get("url") or ""
+            if "brcs.dbaifin.com" in u:
+                res["mobile"] = True
+                res["urls"].append(u)
+    except Exception:
+        pass
+    return res
+
+
+def _estado_waha(waha_url: str = "", api_key: str = "", session: str = "") -> Dict[str, Any]:
+    url = (waha_url or config.WAHA_URL or "").strip().rstrip("/")
+    sess = (session if session is not None else "").strip() or (config.WAHA_SESSION or "").strip()
+    key = (api_key or config.WAHA_API_KEY or "").strip()
+    if not url:
+        return {"configured": False, "ok": False, "status": "NOT_CONFIGURED", "session": sess}
+    import urllib.request
+    try:
+        if sess:
+            req = urllib.request.Request(f"{url}/api/sessions/{sess}")
+            if key:
+                req.add_header("X-Api-Key", key)
+            with urllib.request.urlopen(req, timeout=1.0) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+            st = data.get("status") or "UNKNOWN"
+            return {"configured": True, "ok": st == "WORKING", "status": st, "session_status": st, "session": sess, "dynamic": False, "url": url}
+
+        # Resolución dinámica: consultar las sesiones creadas en WAHA y tomar la activa (WORKING)
+        req = urllib.request.Request(f"{url}/api/sessions?all=true")
+        if key:
+            req.add_header("X-Api-Key", key)
+        with urllib.request.urlopen(req, timeout=1.2) as resp:
+            items = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        if not isinstance(items, list) or not items:
+            return {"configured": True, "ok": False, "status": "NO_SESSIONS", "session": "", "dynamic": True, "url": url}
+        working = next((s for s in items if s.get("status") == "WORKING"), items[0])
+        st = working.get("status") or "UNKNOWN"
+        name = working.get("name") or ""
+        return {"configured": True, "ok": st == "WORKING", "status": st, "session_status": st, "session": name, "dynamic": True, "url": url}
+    except Exception as e:
+        return {"configured": True, "ok": False, "status": f"OFFLINE ({e})", "session": sess, "url": url}
+
+
+@app.get("/api/waha/status")
+async def api_waha_status(token: Optional[str] = None):
+    waha_url = config.WAHA_URL
+    waha_key = config.WAHA_API_KEY
+    waha_sess = config.WAHA_SESSION
+    waha_phone = ""
+    has_modo_7 = False
+    if token:
+        _, user, _ = db_client.validar_acceso_token(token, device_id="check_only")
+        if user:
+            perms = user.get("permisos") or {}
+            has_modo_7 = "7" in [str(m) for m in perms.get("modos_habilitados", [])]
+            creds = user.get("credenciales_smtp") or {}
+            waha_url = creds.get("waha_url") or waha_url
+            waha_key = creds.get("waha_api_key") or waha_key
+            waha_sess = creds.get("waha_session") or waha_sess or f"wa_{user.get('token', '')}"
+            waha_phone = creds.get("waha_phone") or ""
+    res = _estado_waha(waha_url, waha_key, waha_sess)
+    res["has_modo_7"] = has_modo_7
+    res["saved_phone"] = waha_phone
+    return res
+
+
+class ClientWahaConnectRequest(BaseModel):
+    token: str
+    phone_number: Optional[str] = ""
+    mode: str = "code"  # "code" | "qr"
+
+
+class ClientWahaDisconnectRequest(BaseModel):
+    token: str
+
+
+@app.post("/api/client/waha/connect")
+async def api_client_waha_connect(req: ClientWahaConnectRequest):
+    """Permite al propio cliente vincular su número de WhatsApp en la VM (sin que el Admin tenga su número antes)."""
+    valid, user, err = db_client.validar_acceso_token(req.token, device_id="check_only")
+    if not valid or not user:
+        raise HTTPException(status_code=403, detail=err or "Token no válido")
+
+    perms = user.get("permisos") or {}
+    if "7" not in [str(m) for m in perms.get("modos_habilitados", [])]:
+        raise HTTPException(status_code=403, detail="Tu plan actual no incluye WhatsApp Automático. Solicítalo al administrador.")
+
+    if not config.WAHA_URL:
+        raise HTTPException(status_code=400, detail="El servidor WAHA aún no está configurado en la VM")
+
+    creds = user.get("credenciales_smtp") or {}
+    sess = (creds.get("waha_session") or f"wa_{user.get('token', user['id'][:8])}").strip()
+    digits = re.sub(r"\D", "", req.phone_number or "")
+
+    # Guardar sesión dedicada y número en el perfil del usuario
+    save_payload: Dict[str, Any] = {"waha_session": sess}
+    if len(digits) >= 10:
+        save_payload["waha_phone"] = digits
+    db_client.guardar_credenciales_smtp(user["id"], save_payload)
+
+    # Crear/reiniciar sesión en WAHA VM hasta SCAN_QR_CODE (evita 422 si estaba en FAILED/STOPPED)
+    estado, _ = _waha_asegurar_sesion_lista(sess, esperar_scan_seg=7.0)
+    if estado == "WORKING":
+        return {"ok": True, "mode": req.mode, "waha_session": sess, "already_working": True, "phone_number": digits}
+
+    if req.mode == "qr":
+        st_q, data_q = _waha_admin_call("GET", f"/api/{sess}/auth/qr", timeout=8.0)
+        return {"ok": 200 <= st_q < 300, "mode": "qr", "waha_session": sess, "data": data_q}
+
+    if len(digits) < 10:
+        raise HTTPException(status_code=400, detail="Escribe tu número con código de país (ej. 50581594717 o 55119...)")
+    st_c, data_c = _waha_admin_call("POST", f"/api/{sess}/auth/request-code", {"phoneNumber": digits}, timeout=12.0)
+    code = data_c.get("code") if isinstance(data_c, dict) else None
+    return {
+        "ok": 200 <= st_c < 300 and bool(code),
+        "mode": "code",
+        "waha_session": sess,
+        "phone_number": digits,
+        "code": code,
+        "data": data_c,
+    }
+
+
+@app.post("/api/client/waha/disconnect")
+async def api_client_waha_disconnect(req: ClientWahaDisconnectRequest):
+    valid, user, err = db_client.validar_acceso_token(req.token, device_id="check_only")
+    if not valid or not user:
+        raise HTTPException(status_code=403, detail=err or "Token no válido")
+    creds = user.get("credenciales_smtp") or {}
+    sess = (creds.get("waha_session") or "").strip()
+    if config.WAHA_URL and sess:
+        _waha_admin_call("DELETE", f"/api/sessions/{sess}", timeout=8.0)
+    return {"ok": True, "waha_session": sess}
+
+
 @app.get("/api/local/status")
 @app.get("/api/cdp/status")
-async def api_local_status():
-    """Estado de sesión: perfil Brave en esta PC o archivo sessions/*.json (sin extensión ni debug)."""
+async def api_local_status(token: Optional[str] = None):
+    """Estado de sesión: extensión, Brave CDP (9222/9223) con pestañas PC/Móvil y estado WAHA."""
     import brave_session
     user_id = "default"
     session_file = os.path.join(config.BASE_DIR, "sessions", f"session_{user_id}.json")
-    # Usar cualquier session_*.json si existe
     dir_s = os.path.join(config.BASE_DIR, "sessions")
     if os.path.isdir(dir_s):
         for name in os.listdir(dir_s):
@@ -551,11 +1033,53 @@ async def api_local_status():
                 break
     st = brave_session.estado_sesion_local(session_file)
     ext = bridge_hub.status()
+    cdp_port = _detectar_puerto_cdp()
+    cdp_tabs = _inspeccionar_tabs_cdp(cdp_port)
+
+    # Detectar pestañas de brcs.dbaifin.com vía extensión si está conectada
+    ext_tabs = {"mobile": False}
+    if ext.get("ok"):
+        try:
+            res_tabs = await bridge_hub.rpc("list_tabs", {}, timeout=3.0)
+            for t in (res_tabs.get("tabs") or []):
+                u = t.get("url") or ""
+                if "brcs.dbaifin.com" in u:
+                    ext_tabs["mobile"] = True
+        except Exception:
+            pass
+
+    waha_url, waha_key, waha_sess = config.WAHA_URL, config.WAHA_API_KEY, config.WAHA_SESSION
+    has_modo_7 = False
+    saved_phone = ""
+    if token:
+        _, user, _ = db_client.validar_token_simple(token)
+        if user:
+            perms = user.get("permisos") or {}
+            has_modo_7 = "7" in [str(m) for m in perms.get("modos_habilitados", [])]
+            creds = user.get("credenciales_smtp") or {}
+            waha_url = creds.get("waha_url") or waha_url
+            waha_key = creds.get("waha_api_key") or waha_key
+            waha_sess = creds.get("waha_session") or waha_sess or f"wa_{user.get('token', '')}"
+            saved_phone = creds.get("waha_phone") or ""
+
     st["extension"] = ext
+    st["ext_tabs"] = ext_tabs
+    st["cdp_ok"] = cdp_port is not None
+    st["cdp_port"] = cdp_port
+    st["cdp_tabs"] = cdp_tabs
+    waha_st = _estado_waha(waha_url, waha_key, waha_sess)
+    waha_st["has_modo_7"] = has_modo_7
+    waha_st["saved_phone"] = saved_phone
+    st["waha"] = waha_st
+
     if ext.get("ok"):
         st["ok"] = True
         st["mode"] = "extension"
         st["mensaje"] = ext.get("mensaje")
+    elif cdp_port is not None:
+        st["ok"] = True
+        st["mode"] = "cdp"
+        st["mensaje"] = f"Navegador activo detectado en puerto {cdp_port} (CDP). Listo para ejecutar sobre tu ventana abierta."
     else:
         st["ok"] = True if st.get("perfiles_brave") or st.get("cookies") else st.get("ok")
         if not st.get("mensaje"):
@@ -566,7 +1090,7 @@ async def api_local_status():
 # =====================================================================
 # RUTAS DE AUTOMATIZACIÓN DE COBRANZA
 # =====================================================================
-def _correr_automatizacion_en_hilo(execution_id: str, queue: asyncio.Queue, engine: SaaSAutomationEngine, modo: str, max_clientes: int, browser_mode: str, modo_visual: bool, loop: asyncio.AbstractEventLoop):
+def _correr_automatizacion_en_hilo(execution_id: str, queue: asyncio.Queue, engine: SaaSAutomationEngine, modo: str, max_clientes: int, browser_mode: str, modo_visual: bool, target_site: str, loop: asyncio.AbstractEventLoop):
     def safe_put(item: dict):
         try:
             if not loop.is_closed():
@@ -580,13 +1104,21 @@ def _correr_automatizacion_en_hilo(execution_id: str, queue: asyncio.Queue, engi
             max_clientes=max_clientes,
             browser_mode=browser_mode,
             modo_visual=modo_visual,
+            target_site=target_site,
             event_loop=loop,
         )
         # Notificar estadísticas finales
         safe_put({"type": "stats", **stats})
+    except (StopAutomationError, InterruptedError):
+        logger.info(f"⏹️ [AUTOMATIZACIÓN] Detenida inmediatamente por el usuario | ID: {execution_id[:8]}")
+        safe_put({"type": "log", "nivel": "WARNING", "mensaje": "⏹️ Ejecución detenida por el usuario.", "cliente_id": None})
     except Exception as e:
-        logger.error(f"Error en ejecución {execution_id}: {e}")
-        safe_put({"type": "log", "nivel": "ERROR", "mensaje": str(e), "cliente_id": None})
+        if engine.stop_requested:
+            logger.info(f"⏹️ [AUTOMATIZACIÓN] Detenida por el usuario | ID: {execution_id[:8]}")
+            safe_put({"type": "log", "nivel": "WARNING", "mensaje": "⏹️ Ejecución detenida por el usuario.", "cliente_id": None})
+        else:
+            logger.error(f"Error en ejecución {execution_id}: {e}")
+            safe_put({"type": "log", "nivel": "ERROR", "mensaje": str(e), "cliente_id": None})
     finally:
         safe_put({"type": "done"})
         active_engines.pop(execution_id, None)
@@ -603,7 +1135,7 @@ async def api_start_automation(req: StartAutomationRequest, bg_tasks: Background
 
     # 2. Validar permisos configurados por el administrador
     permisos = user.get("permisos") or {}
-    modos_habilitados = permisos.get("modos_habilitados", ["1","2","3","4","5","6"])
+    modos_habilitados = permisos.get("modos_habilitados", ["1","2","3","4","5","6","7","8"])
     if str(req.modo) not in [str(m) for m in modos_habilitados]:
         logger.warning(f"▶️ [AUTOMATIZACIÓN] ❌ Modo {req.modo} no permitido para '{user.get('email_cliente')}'")
         return {"success": False, "message": f"El Modo {req.modo} no está habilitado para tu plan. Contacta al administrador."}
@@ -617,7 +1149,9 @@ async def api_start_automation(req: StartAutomationRequest, bg_tasks: Background
     queue = asyncio.Queue()
     execution_queues[execution_id] = queue
 
-    logger.info(f"▶️ [AUTOMATIZACIÓN] 🚀 Iniciada | Usuario: '{user.get('email_cliente')}' | Modo: {req.modo} | Entorno: {req.browser_mode} | Clientes: {req.max_clientes or 'Todos'} | ID: {execution_id[:8]} | IP: {ip}")
+    target_site = "mobile"
+
+    logger.info(f"▶️ [AUTOMATIZACIÓN] 🚀 Iniciada | Usuario: '{user.get('email_cliente')}' | Sitio: BRCS (Móvil) | Modo: {req.modo} | Entorno: {req.browser_mode} | Clientes: {req.max_clientes or 'Todos'} | ID: {execution_id[:8]} | IP: {ip}")
 
     loop = asyncio.get_running_loop()
 
@@ -657,7 +1191,7 @@ async def api_start_automation(req: StartAutomationRequest, bg_tasks: Background
     # El engine usa config_user.get("smtp_email") etc. — si está vacío, usa config.py
     config_user = dict(user)
     creds = user.get("credenciales_smtp") or {}
-    for campo in ("smtp_email", "smtp_password", "smtp_server", "smtp_port", "imap_server"):
+    for campo in ("smtp_email", "smtp_password", "smtp_server", "smtp_port", "imap_server", "waha_url", "waha_api_key", "waha_session"):
         if creds.get(campo):
             config_user[campo] = creds[campo]
     engine = SaaSAutomationEngine(logger_cb=logger_cb, visual_cb=visual_cb, config_user=config_user)
@@ -673,6 +1207,7 @@ async def api_start_automation(req: StartAutomationRequest, bg_tasks: Background
         req.max_clientes,
         req.browser_mode,
         req.modo_visual,
+        target_site,
         loop
     )
 

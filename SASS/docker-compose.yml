@@ -1,25 +1,56 @@
-version: "3.9"
+# =====================================================================
+# DOCKER COMPOSE — CobranzaFlow 360 + WAHA (WEBJS)
+# Incluye:
+#   1) cobranzaflow: FastAPI + Playwright + Limpieza automática 24h
+#   2) waha: WhatsApp HTTP API (motor WEBJS estable + multi-sesión)
+# =====================================================================
 
 services:
+  waha:
+    image: devlikeapro/waha:latest
+    container_name: cobranzaflow_waha
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      - WAHA_LOG_LEVEL=INFO
+      - WHATSAPP_DEFAULT_ENGINE=WEBJS
+      - WHATSAPP_RESTART_ALL_SESSIONS=True
+      - WAHA_DASHBOARD_ENABLED=true
+      - WAHA_DASHBOARD_USERNAME=${WAHA_DASHBOARD_USERNAME:-admin}
+      - WAHA_DASHBOARD_PASSWORD=${WAHA_DASHBOARD_PASSWORD:-admin123}
+      - WAHA_API_KEY=${WAHA_API_KEY:-cambia_por_tu_waha_api_key}
+    volumes:
+      - waha_data:/app/.sessions
+    shm_size: "256mb"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   cobranzaflow:
     build: .
     container_name: cobranzaflow360
     restart: unless-stopped
+    depends_on:
+      - waha
     ports:
       - "8000:8000"
     env_file:
       - .env
+    environment:
+      # Dentro de la red interna de Docker, apunta siempre al servicio waha
+      - WAHA_URL=http://waha:3000
     volumes:
-      # Persistir sesiones de Brave, capturas y la DB local (si no usas Supabase)
+      # Sesiones, capturas (purgadas cada 24h por el backend) y DB local
       - ./sessions:/app/sessions
       - ./capturas:/app/capturas
       - ./capturas_costo:/app/capturas_costo
       - ./local_db.json:/app/local_db.json
-    # Límites de memoria para Azure B1s (1 GB RAM)
-    # Deja ~300 MB libres para el SO
-    mem_limit: 700m
-    memswap_limit: 700m
-    # Chromium necesita espacio en /dev/shm o usa --disable-dev-shm-usage (ya está en el engine)
+    # Ajustado para convivir con WAHA en VMs Azure (1-2 GB RAM; usa swap si es B1s)
+    mem_limit: 650m
+    memswap_limit: 900m
     shm_size: "128mb"
     logging:
       driver: "json-file"
@@ -32,3 +63,6 @@ services:
       timeout: 10s
       retries: 3
       start_period: 40s
+
+volumes:
+  waha_data:
