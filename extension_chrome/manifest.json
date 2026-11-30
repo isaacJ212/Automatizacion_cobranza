@@ -18,6 +18,7 @@
     "alarms"
   ],
   "host_permissions": [
+    "<all_urls>",
     "*://*.dbaifin.com/*",
     "http://*/*",
     "https://*/*"

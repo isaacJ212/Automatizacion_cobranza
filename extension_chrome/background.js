@@ -489,9 +489,27 @@ async function ejecutarRpc(method, params) {
 
       case "screenshot": {
         const tabId = params.tab_id;
+        const tab = await chrome.tabs.get(tabId);
+        if (tab && tab.windowId) {
+          await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+        }
         await chrome.tabs.update(tabId, { active: true });
-        const dataUrl = await chrome.tabs.captureVisibleTab(null, { format: "jpeg", quality: 55 });
-        return { data_url: dataUrl };
+        await new Promise(r => setTimeout(r, 180));
+        try {
+          const dataUrl = await chrome.tabs.captureVisibleTab(tab ? tab.windowId : null, { format: "jpeg", quality: 55 });
+          return { data_url: dataUrl };
+        } catch (errCap) {
+          // Fallback: renderizar #costInfo en canvas dentro de la pestaña si captureVisibleTab falla
+          const fb = await enviarAPestana(tabId, {
+            action: "DOM",
+            method: "mobile_render_cost_image",
+            params: {}
+          }, 10000).catch(() => null);
+          if (fb && fb.data_url) {
+            return { data_url: fb.data_url, fallback: "canvas" };
+          }
+          throw errCap;
+        }
       }
 
       case "sync_cookies": {

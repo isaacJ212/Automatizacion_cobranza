@@ -1321,6 +1321,33 @@
     return { ok: true };
   }
 
+  function mobileRenderCostImage() {
+    const cost = document.querySelector("#costInfo");
+    if (!cost) return { ok: false, error: "No se encontró #costInfo" };
+    const lines = (cost.innerText || "").split(/\n+/).map(l => l.trim()).filter(Boolean);
+    const canvas = document.createElement("canvas");
+    const width = 640;
+    const lineH = 34;
+    const height = Math.max(220, 60 + lines.length * lineH);
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+    ctx.strokeStyle = "#e2e8f0";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(12, 12, width - 24, height - 24);
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "bold 22px sans-serif";
+    ctx.fillText(lines[0] || "Costos", 30, 50);
+    ctx.font = "18px sans-serif";
+    for (let i = 1; i < lines.length; i++) {
+      ctx.fillStyle = i % 2 === 1 ? "#475569" : "#0f172a";
+      ctx.fillText(lines[i], 30, 54 + i * lineH);
+    }
+    return { ok: true, data_url: canvas.toDataURL("image/jpeg", 0.85) };
+  }
+
   async function mobileScrapeSinContacto(maxClientes = 50) {
     if (!location.href.includes("#/compromise")) {
       const btnSin = Array.from(document.querySelectorAll(".quick-actions .action-item")).find((el) =>
@@ -1483,6 +1510,8 @@
         return await mobileNextClient(params || {});
       case "mobile_scroll_cost":
         return mobileScrollCost();
+      case "mobile_render_cost_image":
+        return mobileRenderCostImage();
       case "mobile_scrape_sin_contacto":
         abortRequested = false;
         return await mobileScrapeSinContacto(params.max || 50);
