@@ -93,6 +93,53 @@ PLANTILLAS_MENSAJES_CORTOS = PLANTILLAS_FASE1 + PLANTILLAS_FASE2 + PLANTILLAS_FA
 URL_COBRANZA_MOVIL = "https://brcs.dbaifin.com/#/home"
 
 # =====================================================================
+# PLANTILLAS VECS — En ESPAÑOL (vecs.dbaifin.com)
+# Sistema de cobranza de ventas con 3 fases de escalada
+# =====================================================================
+PLANTILLAS_VECS_FASE1 = [
+    "AVISO {nombre}: Tiene una venta pendiente de pago en su cuenta. Regularice hoy sin cargos adicionales. Responda este mensaje para recibir instrucciones de pago.",
+    "NOTIFICACIÓN {nombre}: Su venta registrada tiene un saldo pendiente. Evite cargos por mora regularizando hoy mismo. Contáctenos para coordinar su pago.",
+    "{nombre}, detectamos una venta con pago pendiente en su cuenta. Regularice hoy con condiciones especiales. Responda para recibir los datos de pago.",
+    "REGULARIZACIÓN DE VENTA {nombre}: Su cuenta tiene saldo pendiente. Responda este aviso para liquidar hoy sin costos adicionales y mantener su cuenta activa.",
+    "IMPORTANTE {nombre}: Su venta registrada no ha sido liquidada. Para evitar restricciones en su cuenta, responda solicitando instrucciones de pago inmediato.",
+    "{nombre}, oportunidad de regularizar su venta pendiente hoy con condiciones especiales. Responda este mensaje para recibir los datos y coordinar su pago.",
+    "COMUNICADO {nombre}: Venta pendiente de pago detectada en su cuenta. Liquide hoy sin intermediarios adicionales. Responda con urgencia para recibir los datos.",
+    "{nombre}, su venta está disponible para liquidación facilitada hoy. Evite cargos futuros regularizando su saldo pendiente. Responda para atención inmediata.",
+    "PROPUESTA DE ACUERDO {nombre}: Regularice su venta pendiente con condiciones exclusivas hoy mismo. Responda ahora para recibir los datos de pago y confirmar.",
+    "CENTRAL DE REGULARIZACIÓN: {nombre}, normalice su cuenta hoy. Condiciones facilitadas para liquidación inmediata sin cargos adicionales. Responda este comunicado."
+]
+
+PLANTILLAS_VECS_FASE2 = [
+    "URGENTE {nombre}: Su venta sigue con saldo pendiente generando cargos por mora diarios. Evite cobro externo liquidando hoy. Responda ahora para regularizar.",
+    "AVISO DE COBRANZA {nombre}: Segunda notificación por venta pendiente. Para detener los cargos diarios, liquide su venta hoy. Responda para recibir los datos.",
+    "COMUNICADO URGENTE {nombre}: Sin respuesta sobre su venta pendiente. Evite cargos adicionales y regularice hoy con condiciones especiales. Responda ahora.",
+    "{nombre}, su venta pendiente está acumulando cargos por mora diarios. No deje que su saldo aumente: liquide hoy sin comisiones. Responda de inmediato.",
+    "ALERTA FINANCIERA {nombre}: Saldo de venta con cobro activo y cargos por mora. Para negociar al contado con descuento y evitar medidas externas, responda.",
+    "{nombre}, le notificamos que el pago de su venta sigue sin confirmarse. Regularice hoy para evitar el agravamiento de la deuda. Responda con urgencia.",
+    "SEGUNDO AVISO {nombre}: Venta pendiente sin solución. Evite restricciones en su cuenta y costos de terceros liquidando hoy. Responda ahora para recibir datos.",
+    "ATENCIÓN {nombre}: Su venta está entrando en fase avanzada de cobranza con cargos. Efectúe el pago hoy. Responda para recibir los datos de liquidación.",
+    "{nombre}, su plazo amigable de regularización está terminando. Evite el cobro formal liquidando su venta pendiente hoy mismo. Responda para recibir los datos.",
+    "NOTIFICACIÓN DE DEUDA {nombre}: Venta sin respuesta en el sistema. Para suspender cargos diarios y regularizar su cuenta, responda este mensaje con urgencia."
+]
+
+PLANTILLAS_VECS_FASE3 = [
+    "ÚLTIMO AVISO {nombre}: Venta pendiente sujeta a bloqueo administrativo y envío a cobro externo. Regularice hoy para evitar restricciones. Responda urgente.",
+    "AVISO DE BLOQUEO {nombre}: Su cuenta será sometida a bloqueo total por falta de respuesta. Liquide su venta hoy con urgencia máxima. Responda para datos de pago.",
+    "AVISO FINAL {nombre}: Evite restricción inmediata en su cuenta y cobro judicial. Esta es la última oportunidad para liquidar sin costos adicionales. Responda ya.",
+    "NOTIFICACIÓN EXTRAJUDICIAL {nombre}: Proceso de envío a organismos de protección al crédito iniciado. Para suspenderlo, liquide su venta hoy. Responda ahora.",
+    "{nombre}, última llamada para liquidación amigable antes del envío a cobro externo. Aproveche la condición especial hoy. Responda con urgencia máxima.",
+    "ALERTA DE RESTRICCIÓN {nombre}: Bloqueo de cuenta inminente por venta pendiente. Evite cobro externo liquidando hoy. Responda ahora para regularizar.",
+    "COMUNICADO DE MOROSIDAD {nombre}: Su venta será enviada a cobro externo hoy. Regularice sin comisiones adicionales respondiendo este mensaje con urgencia.",
+    "{nombre}, el día de hoy es el límite para regularizar antes de medidas legales y bloqueo definitivo. Liquide su venta ahora. Responda para recibir los datos.",
+    "AVISO TERMINAL {nombre}: Notificación de bloqueo de cuenta y cobro de cargos. Aún puede liquidar sin costos adicionales hoy. Responda urgente para datos.",
+    "ÚLTIMA OPORTUNIDAD {nombre}: Cierre de negociación interna de su venta. Evite el cobro externo y restricción de cuenta pagando hoy. Responda de inmediato."
+]
+
+PLANTILLAS_VECS_CORTAS = PLANTILLAS_VECS_FASE1 + PLANTILLAS_VECS_FASE2 + PLANTILLAS_VECS_FASE3
+
+URL_COBRANZA_VECS = "https://vecs.dbaifin.com/#/home"
+
+# =====================================================================
 # AUXILIARES DE TEXTO, MOTOR ANTI-SPAM Y MENSAJERÍA
 # =====================================================================
 def procesar_spintax(texto: str) -> str:
@@ -145,31 +192,27 @@ def generar_mensaje_email(nombre_cliente: str = "Cliente", plantillas_cuerpos: O
     })
     return cuerpo_final
 
-def aplicar_mutacion_anti_patron(texto: str, nombre_compacto: str, intento: int, semilla: int) -> str:
+def aplicar_mutacion_anti_patron(texto: str, nombre_compacto: str, intento: int, semilla: int, idioma: str = "pt") -> str:
     """
     Transforma y muta dinámicamente un mensaje SMS para romper filtros estrictos de
     similitud e intercepción histórica de plataformas bancarias.
     Garantiza que cada reintento sea estructuralmente distinto sin perder el sentido de cobranza.
+    Soporta idioma 'pt' (portugués/BRCS) y 'es' (español/VECS).
     """
-    prefijos_variados = [
-        f"Aviso {nombre_compacto}:",
-        f"Notificacao formal {nombre_compacto}:",
-        f"Comunicado {nombre_compacto}:",
-        f"Atencao {nombre_compacto}:",
-        f"Prezado(a) {nombre_compacto},",
-        f"{nombre_compacto}, regularizacao:",
-        f"Central de Acordos ({nombre_compacto}):",
-        f"Segundo aviso {nombre_compacto}:",
-        f"Informacao importante {nombre_compacto}:",
-        f"Aviso urgente {nombre_compacto}:"
-    ]
-
-    sinonimos = [
-        ("hoje", ["nesta data", "no dia de hoje", "hoje"]),
-        ("regularize", ["normalize", "solucione", "regularize"]),
-        ("debito", ["pendencia", "saldo pendente", "debito"]),
-        ("chave Pix", ["chave para pagamento Pix", "dados Pix de liquidacao", "chave Pix"]),
-    ]
+    if idioma == "es":
+        sinonimos = [
+            ("hoy", ["el día de hoy", "en este momento", "hoy"]),
+            ("regularice", ["normalice", "solucione", "regularice"]),
+            ("deuda", ["saldo pendiente", "monto pendiente", "deuda"]),
+            ("datos de pago", ["instrucciones de pago", "información de pago", "datos de pago"]),
+        ]
+    else:
+        sinonimos = [
+            ("hoje", ["nesta data", "no dia de hoje", "hoje"]),
+            ("regularize", ["normalize", "solucione", "regularize"]),
+            ("debito", ["pendencia", "saldo pendente", "debito"]),
+            ("chave Pix", ["chave para pagamento Pix", "dados Pix de liquidacao", "chave Pix"]),
+        ]
 
     res = texto
     if intento > 1:
@@ -181,6 +224,73 @@ def aplicar_mutacion_anti_patron(texto: str, nombre_compacto: str, intento: int,
         if len(res) + len(ref_id) + 3 <= 285:
             res = f"{res.rstrip('.')} ({ref_id})."
     return res
+
+
+def obtener_mensaje_vecs(
+    indice_variante: int,
+    nombre_cliente: str = "Cliente",
+    cant_colecciones: int = 0,
+    plantillas_sms: Optional[List[str]] = None,
+    intento: int = 1
+):
+    """
+    Selecciona mensaje de cobranza para VECS en español.
+    Misma lógica de fases que BRCS pero con plantillas en español.
+    """
+    partes = [p for p in (nombre_cliente or "").split() if len(p) > 1]
+    if partes and partes[0].lower() != "cliente":
+        if len(partes) > 1:
+            nombre_compacto = f"{partes[0].title()} {partes[1][0].upper()}."
+        else:
+            nombre_compacto = partes[0].title()
+    else:
+        nombre_compacto = "Cliente"
+
+    fase_base = min(cant_colecciones, 2)
+    nombres_fases = {0: "Fase 1 (Inicial)", 1: "Fase 2 (Intermedia)", 2: "Fase 3 (Urgente)"}
+
+    if plantillas_sms and len(plantillas_sms) > 0:
+        num_personalizadas = len(plantillas_sms)
+        limite_custom = min(num_personalizadas, 2)
+        if intento <= limite_custom:
+            idx_actual = (indice_variante + (intento - 1)) % num_personalizadas
+            plantilla = plantillas_sms[idx_actual]
+            con_spintax = procesar_spintax(plantilla)
+            mensaje = formatear_variables(con_spintax, {
+                "nombre": nombre_compacto, "nome": nombre_compacto,
+                "fecha": datetime.now().strftime("%d/%m/%Y")
+            })
+            mensaje = aplicar_mutacion_anti_patron(mensaje, nombre_compacto, intento, indice_variante, idioma="es")
+            if len(mensaje) > 285:
+                mensaje = mensaje[:282] + "..."
+            nom = f"Plantilla Personalizada #{idx_actual + 1}" if intento == 1 else f"Plantilla Personalizada (Rotación #{intento})"
+            return mensaje, idx_actual + 1, nom
+
+        salto = (intento - limite_custom - 1) * 3
+        idx_actual = (fase_base * 10) + ((indice_variante + salto) % 10)
+        plantilla = PLANTILLAS_VECS_CORTAS[idx_actual % len(PLANTILLAS_VECS_CORTAS)]
+        con_spintax = procesar_spintax(plantilla)
+        mensaje = formatear_variables(con_spintax, {
+            "nombre": nombre_compacto, "nome": nombre_compacto,
+            "fecha": datetime.now().strftime("%d/%m/%Y")
+        })
+        if len(mensaje) > 285:
+            mensaje = mensaje[:282] + "..."
+        return mensaje, idx_actual + 1, f"Biblioteca {nombres_fases.get(fase_base, 'Fase 1')} (Anti-Interceptación)"
+
+    # Modo estándar con biblioteca VECS
+    salto = (intento - 1) * 3
+    idx_actual = (fase_base * 10) + ((indice_variante + salto) % 10)
+    idx_actual = idx_actual % len(PLANTILLAS_VECS_CORTAS)
+    plantilla = PLANTILLAS_VECS_CORTAS[idx_actual]
+    con_spintax = procesar_spintax(plantilla)
+    mensaje = formatear_variables(con_spintax, {
+        "nombre": nombre_compacto, "nome": nombre_compacto,
+        "fecha": datetime.now().strftime("%d/%m/%Y")
+    })
+    if len(mensaje) > 285:
+        mensaje = mensaje[:282] + "..."
+    return mensaje, idx_actual + 1, nombres_fases.get(fase_base, "Fase 1")
 
 def obtener_mensaje_segun_historial(
     indice_variante: int,
@@ -295,11 +405,12 @@ class StopAutomationError(Exception):
 # MOTOR PRINCIPAL DE AUTOMATIZACIÓN SAAS
 # =====================================================================
 class SaaSAutomationEngine:
-    def __init__(self, logger_cb: Optional[Callable[[str, str, Optional[str]], None]] = None, visual_cb: Optional[Callable[[str, str, Optional[str]], None]] = None, config_user: Optional[Dict[str, Any]] = None):
+    def __init__(self, logger_cb: Optional[Callable[[str, str, Optional[str]], None]] = None, visual_cb: Optional[Callable[[str, str, Optional[str]], None]] = None, config_user: Optional[Dict[str, Any]] = None, plataforma: str = "brcs"):
         """
         logger_cb: Función callback (nivel, mensaje, cliente_id=None)
         visual_cb: Función callback (etapa, img_base64, cliente_id=None) para streaming visual
         config_user: Configuración de credenciales de usuario o SMTP
+        plataforma: 'brcs' (brcs.dbaifin.com - mensajes en portugués) o 'vecs' (vecs.dbaifin.com - mensajes en español)
         """
         self.logger_cb = logger_cb or self._default_logger
         self.visual_cb = visual_cb
@@ -310,13 +421,19 @@ class SaaSAutomationEngine:
         self._active_headless_browser = None
         self._active_headless_context = None
         
+        # Plataforma activa: 'brcs' o 'vecs'
+        self.plataforma = plataforma.lower().strip() if plataforma else "brcs"
+        self.es_vecs = (self.plataforma == "vecs")
+        self.url_home = URL_COBRANZA_VECS if self.es_vecs else URL_COBRANZA_MOVIL
+        self.idioma = "es" if self.es_vecs else "pt"
+        
         # SMTP info
         self.smtp_server = self.config_user.get("smtp_server") or config.SMTP_SERVER
         self.smtp_port = int(self.config_user.get("smtp_port") or config.SMTP_PORT)
         self.smtp_user = self.config_user.get("smtp_email") or config.EMAIL_REMITENTE
         self.smtp_pass = self.config_user.get("smtp_password") or config.PASSWORD_APP
 
-        # WAHA (WhatsApp HTTP API) info + parámetros Anti-Baneo
+        # WAHA (WhatsApp HTTP API) info + parámetros Anti-Baneo mejorados
         self.waha_url = (self.config_user.get("waha_url") or config.WAHA_URL or "").strip().rstrip("/")
         self.waha_api_key = (self.config_user.get("waha_api_key") or config.WAHA_API_KEY or "").strip()
         self.waha_session = (self.config_user.get("waha_session") or config.WAHA_SESSION or "").strip()
@@ -327,13 +444,29 @@ class SaaSAutomationEngine:
         self.waha_check_exists = bool(getattr(config, "WAHA_CHECK_EXISTS", True))
         self.waha_typing_sim = bool(getattr(config, "WAHA_TYPING_SIM", True))
         self._waha_sent_count = 0
+        # Anti-baneo avanzado: rastreo de horario, cuota diaria y circuit-breaker
+        self._waha_jornada_inicio = time.time()
+        self._waha_pausa_larga_cada = 50   # Pausa larga cada N envíos en la jornada
+        self._waha_pausa_larga_seg = 180.0 # 3 minutos de pausa larga cada 50 envíos
+        self._waha_daily_limit = int(self.config_user.get("waha_daily_limit") or getattr(config, "WAHA_DAILY_LIMIT", 120))
+        self._waha_consecutive_errors = 0
+        self._waha_circuit_open = False
+
+        # Iteradores inteligentes (rotan en cada envío para no repetir mensajes seguidos)
+        self._email_iter_idx = 0
+        self._wa_iter_idx = 0
+        self._sms_iter_idx = 0
 
         # Repositorio de plantillas activas y rotación diaria
-        p_info = db_client.obtener_plantillas(self.config_user.get("id"))
+        p_info = db_client.obtener_plantillas(self.config_user.get("id"), plataforma=self.plataforma)
         self.asuntos_email = p_info.get("asuntos_activos", [])
         self.cuerpos_email = p_info.get("cuerpos_activos", [])
         self.mensajes_sms = p_info.get("sms_activos", [])
-        self.mensajes_whatsapp = p_info.get("globales", {}).get("mensajes_whatsapp", []) or db_client.DEFAULT_PLANTILLAS_GLOBALES.get("mensajes_whatsapp", [])
+        self.mensajes_whatsapp = p_info.get("globales", {}).get(
+            "mensajes_whatsapp_es" if self.es_vecs else "mensajes_whatsapp", []
+        ) or db_client.DEFAULT_PLANTILLAS_GLOBALES.get(
+            "mensajes_whatsapp_es" if self.es_vecs else "mensajes_whatsapp", []
+        )
         self.indices_hoy = p_info.get("indices_hoy", {})
 
     def _waha_request(self, method: str, path: str, payload: Optional[Dict[str, Any]] = None, timeout: float = 12.0) -> tuple[int, Any]:
@@ -385,9 +518,13 @@ class SaaSAutomationEngine:
         return "default"
 
     def enviar_whatsapp_waha(self, telefono_limpio: str, mensaje: str) -> tuple[bool, str]:
-        """Envía WhatsApp automático vía WAHA con validación check-exists, typing y ritmo anti-baneo."""
+        """Envía WhatsApp automático vía WAHA con validación check-exists, typing y sistema anti-baneo multicapa."""
         if not self.waha_url:
             return False, "WAHA_NO_CONFIGURADO"
+        if self._waha_circuit_open:
+            return False, "CIRCUIT_BREAKER_ACTIVO (protección anti-baneo activada por errores consecutivos)"
+        if self._waha_daily_limit > 0 and self._waha_sent_count >= self._waha_daily_limit:
+            return False, f"LIMITE_DIARIO_WAHA ({self._waha_sent_count}/{self._waha_daily_limit} mensajes hoy)"
         import urllib.parse
 
         digits = re.sub(r"\D", "", str(telefono_limpio or ""))
@@ -397,17 +534,34 @@ class SaaSAutomationEngine:
         sess = self._resolver_sesion_waha()
         chat_id = f"{digits}@c.us"
 
+        # 0. Micro-variación anti-hash (agrega variación sutil invisible o de puntuación para evitar detección de mensaje idéntico masivo)
+        variantes_cierre = ["", ".", " ", "!", ""]
+        mensaje_unico = mensaje.rstrip() + random.choice(variantes_cierre)
+
         # 1. Anti-baneo: esperar pausa humana entre envíos consecutivos y descanso de lote
         if self._waha_sent_count > 0:
+            # Pausa larga cada 50 envíos en la jornada (simula descanso humano)
+            if hasattr(self, '_waha_pausa_larga_cada') and self._waha_pausa_larga_cada > 0:
+                if self._waha_sent_count % self._waha_pausa_larga_cada == 0:
+                    pausa_larga = max(0.0, getattr(self, '_waha_pausa_larga_seg', 180.0))
+                    # Jitter extra ±20% para no ser predecible
+                    pausa_larga = pausa_larga * random.uniform(0.8, 1.2)
+                    if pausa_larga > 0:
+                        self.log("WARNING", f"🛡️ Anti-Baneo WAHA: pausa larga ({pausa_larga:.0f}s) tras {self._waha_sent_count} envíos en jornada (simula descanso humano)...")
+                        self._sleep_interruptible(pausa_larga)
             if self.waha_batch_every > 0 and (self._waha_sent_count % self.waha_batch_every == 0):
                 pausa_lote = max(0.0, self.waha_batch_pause)
+                # Jitter humano: variar ±25% el tiempo de pausa para evitar patrones detectables
+                pausa_lote = pausa_lote * random.uniform(0.75, 1.25)
                 if pausa_lote > 0:
                     self.log("INFO", f"🛡️ Anti-Baneo WAHA: pausa de lote ({pausa_lote:.0f}s) tras {self._waha_sent_count} envíos en sesión '{sess}'...")
                     self._sleep_interruptible(pausa_lote)
             else:
                 lo = max(0.0, min(self.waha_delay_min, self.waha_delay_max))
                 hi = max(lo, self.waha_delay_max)
-                espera = random.uniform(lo, hi) if hi > 0 else 0.0
+                # Jitter no-uniforme: más tiempo cerca del máximo (distribución beta-like)
+                r = random.betavariate(2, 1.5) if hi > lo else 0.0
+                espera = lo + r * (hi - lo) if hi > 0 else 0.0
                 if espera > 0:
                     self._sleep_interruptible(espera)
 
@@ -439,11 +593,12 @@ class SaaSAutomationEngine:
                     # Si check-exists tarda o falla en NOWEB, continuar directo con sendText
                     pass
 
-            # 3. Simulación humana "escribiendo..." para evitar patrón de bot
+            # 3. Simulación humana "escribiendo..." proporcional al largo del mensaje para evitar patrón de bot
             if self.waha_typing_sim:
                 try:
                     self._waha_request("POST", "/api/startTyping", {"chatId": chat_id, "session": sess}, timeout=5.0)
-                    self._sleep_interruptible(random.uniform(1.2, 2.4))
+                    typing_dur = min(4.5, max(1.4, len(mensaje_unico) * 0.018)) * random.uniform(0.85, 1.2)
+                    self._sleep_interruptible(typing_dur)
                     self._waha_request("POST", "/api/stopTyping", {"chatId": chat_id, "session": sess}, timeout=5.0)
                 except StopAutomationError:
                     raise
@@ -454,25 +609,35 @@ class SaaSAutomationEngine:
             st_send, data_send = self._waha_request(
                 "POST",
                 "/api/sendText",
-                {"chatId": chat_id, "text": mensaje, "session": sess},
+                {"chatId": chat_id, "text": mensaje_unico, "session": sess},
                 timeout=20.0,
             )
             if 200 <= st_send < 300:
                 self._waha_sent_count += 1
+                self._waha_consecutive_errors = 0
                 return True, f"WAHA[{sess}] -> {chat_id}"
+
+            self._waha_consecutive_errors += 1
+            if st_send in (403, 429) or self._waha_consecutive_errors >= 3:
+                self._waha_circuit_open = True
+                self.log("ERROR", f"🛡️ Anti-Baneo WAHA: Circuit Breaker activado (HTTP {st_send}, errores seguidos: {self._waha_consecutive_errors}). Pausando envíos automáticos para proteger tu cuenta.")
             return False, f"WAHA HTTP {st_send}: {str(data_send)[:180]}"
         except StopAutomationError:
             raise
         except Exception as e:
+            self._waha_consecutive_errors += 1
+            if self._waha_consecutive_errors >= 3:
+                self._waha_circuit_open = True
             return False, f"WAHA desconectado: {e}"
 
     def _procesar_whatsapp_cliente(self, telefono: str, nombre_cliente: str, id_app: str, stats: Dict[str, Any]):
-        """Valida teléfono, genera ChatID y envía vía WAHA con anti-baneo (o respaldo 1-Clic)."""
-        wa_plantilla = (
-            self.mensajes_whatsapp[self.indices_hoy.get("whatsapp", 0) % len(self.mensajes_whatsapp)]
-            if self.mensajes_whatsapp else None
-        )
-        info_wa = db_client.validar_y_formatear_whatsapp(telefono, nombre_cliente, wa_plantilla)
+        """Valida teléfono, itera plantilla según idioma (ES/PT), genera ChatID y envía vía WAHA con anti-baneo (o respaldo 1-Clic)."""
+        wa_plantilla = None
+        if self.mensajes_whatsapp:
+            idx_wa = (self.indices_hoy.get("whatsapp", 0) + self._wa_iter_idx) % len(self.mensajes_whatsapp)
+            wa_plantilla = self.mensajes_whatsapp[idx_wa]
+            self._wa_iter_idx += 1
+        info_wa = db_client.validar_y_formatear_whatsapp(telefono, nombre_cliente, wa_plantilla, idioma=self.idioma)
         if not info_wa.get("es_valido"):
             self.log("WARNING", f"Teléfono inválido o enmascarado para WhatsApp ({telefono or 'N/A'})", id_app)
             stats["fallidos"] += 1
@@ -588,10 +753,15 @@ class SaaSAutomationEngine:
                     return False
                 cerrar_despues = True
 
+            idx_asunto = (self.indices_hoy.get("asunto", 0) + self._email_iter_idx)
+            idx_cuerpo = (self.indices_hoy.get("cuerpo", 0) + self._email_iter_idx)
+            self._email_iter_idx += 1
+
             msg = MIMEMultipart("alternative")
-            msg["From"] = f"Central de Cobranza <{self.smtp_user}>"
+            remitente_nombre = "Central de Regularización" if self.es_vecs else "Central de Cobrança"
+            msg["From"] = f"{remitente_nombre} <{self.smtp_user}>"
             msg["To"] = destinatario
-            msg["Subject"] = generar_asunto_email(nombre_cliente, self.asuntos_email, self.indices_hoy.get("asunto"))
+            msg["Subject"] = generar_asunto_email(nombre_cliente, self.asuntos_email, idx_asunto)
 
             if gestor_imap:
                 try:
@@ -602,7 +772,7 @@ class SaaSAutomationEngine:
                 except Exception:
                     pass
 
-            cuerpo = generar_mensaje_email(nombre_cliente, self.cuerpos_email, self.indices_hoy.get("cuerpo"))
+            cuerpo = generar_mensaje_email(nombre_cliente, self.cuerpos_email, idx_cuerpo)
             msg.attach(MIMEText(cuerpo, "plain", "utf-8"))
             servidor.sendmail(self.smtp_user, destinatario, msg.as_string())
             
@@ -630,9 +800,28 @@ class SaaSAutomationEngine:
                 cerrar_despues = True
 
             msg = MIMEMultipart("related")
-            msg["From"] = f"Central de Regularização <{self.smtp_user}>"
-            msg["To"] = destinatario
-            msg["Subject"] = f"DEMONSTRATIVO DE DÉBITO E ATUALIZAÇÃO - {nombre_cliente.upper()}"
+            if self.es_vecs:
+                asuntos_costo_es = [
+                    f"ESTADO DE CUENTA Y ADEUDO PENDIENTE - {nombre_cliente.upper()}",
+                    f"NOTIFICACIÓN DE SALDO DE VENTA - {nombre_cliente.upper()}",
+                    f"ACTUALIZACIÓN DE ADEUDO Y CARGOS - {nombre_cliente.upper()}",
+                ]
+                asunto_costo = asuntos_costo_es[self._email_iter_idx % len(asuntos_costo_es)]
+                self._email_iter_idx += 1
+                msg["From"] = f"Central de Regularización <{self.smtp_user}>"
+                msg["To"] = destinatario
+                msg["Subject"] = asunto_costo
+            else:
+                asuntos_costo_pt = [
+                    f"DEMONSTRATIVO DE DÉBITO E ATUALIZAÇÃO - {nombre_cliente.upper()}",
+                    f"NOTIFICAÇÃO DE SALDO PENDENTE - {nombre_cliente.upper()}",
+                    f"EXTRATO DE COBRANÇA E ENCARGOS - {nombre_cliente.upper()}",
+                ]
+                asunto_costo = asuntos_costo_pt[self._email_iter_idx % len(asuntos_costo_pt)]
+                self._email_iter_idx += 1
+                msg["From"] = f"Central de Regularização <{self.smtp_user}>"
+                msg["To"] = destinatario
+                msg["Subject"] = asunto_costo
 
             if gestor_imap:
                 try:
@@ -643,7 +832,26 @@ class SaaSAutomationEngine:
                 except Exception:
                     pass
 
-            html = f"""<!DOCTYPE html>
+            if self.es_vecs:
+                html = f"""<!DOCTYPE html>
+<html>
+<body style="font-family: Arial, sans-serif; color: #222; margin: 0; padding: 20px;">
+    <div style="max-width: 600px; margin: auto; border: 1px solid #ddd; border-radius: 8px; padding: 20px;">
+        <h2 style="color: #c82333; margin-top: 0;">NOTIFICACIÓN FORMAL DE ADEUDO</h2>
+        <p>Estimado(a) <strong>{nombre_cliente}</strong>,</p>
+        <p>Le informamos que existe un saldo pendiente activo vinculado a su venta. A continuación se muestra el desglose oficial de los montos y cargos acumulados hasta la fecha:</p>
+        <div style="text-align: center; margin: 25px 0;">
+            <img src="cid:imagen_costo" style="max-width: 100%; height: auto; border: 1px solid #ccc; border-radius: 6px;" alt="Estado de Costos" />
+        </div>
+        <p>Evite el envío definitivo de su expediente a cobranza externa y buró de crédito regularizando su situación hoy mismo.</p>
+        <p><strong>Responda directamente a este correo para solicitar sus datos de pago e instrucciones de liquidación inmediata.</strong></p>
+        <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
+        <p style="font-size: 12px; color: #777;">Atentamente,<br>Central de Regularización y Recuperación de Crédito</p>
+    </div>
+</body>
+</html>"""
+            else:
+                html = f"""<!DOCTYPE html>
 <html>
 <body style="font-family: Arial, sans-serif; color: #222; margin: 0; padding: 20px;">
     <div style="max-width: 600px; margin: auto; border: 1px solid #ddd; border-radius: 8px; padding: 20px;">
@@ -717,11 +925,14 @@ class SaaSAutomationEngine:
                     continue
         return None, None
 
-    def _encontrar_pestana_cobranza(self, browser, dominio_objetivo: str = "brcs.dbaifin.com"):
+    def _encontrar_pestana_cobranza(self, browser, dominio_objetivo: str = None):
         """
         Busca en los contextos y páginas del navegador ya abierto la pestaña
-        de brcs.dbaifin.com (Teléfono). Devuelve (context, page) o (None, None).
+        de la plataforma activa (brcs o vecs). Devuelve (context, page) o (None, None).
         """
+        if dominio_objetivo is None:
+            dominio_objetivo = "vecs.dbaifin.com" if self.es_vecs else "brcs.dbaifin.com"
+        
         if not browser or not browser.contexts:
             return None, None
 
@@ -729,7 +940,7 @@ class SaaSAutomationEngine:
             for pg in ctx.pages:
                 try:
                     url = pg.url or ""
-                    if "brcs.dbaifin.com" in url and "detail" not in url:
+                    if dominio_objetivo in url and "detail" not in url:
                         return ctx, pg
                 except Exception:
                     continue
@@ -737,7 +948,7 @@ class SaaSAutomationEngine:
             for pg in ctx.pages:
                 try:
                     url = pg.url or ""
-                    if "brcs.dbaifin.com" in url:
+                    if dominio_objetivo in url:
                         return ctx, pg
                 except Exception:
                     continue
@@ -856,6 +1067,116 @@ class SaaSAutomationEngine:
             "correo": correo,
         }
 
+    def _extraer_datos_panel_vecs(self, page, solo_correo: bool = False) -> Dict[str, str]:
+        """
+        Extrae ID de venta, nombre, teléfono y correo de la ficha de detalle en vecs.dbaifin.com.
+        VECS usa una estructura diferente a BRCS — detecta ventas (sale/applicationId en la URL)
+        y extrae datos del panel de detalle del vendedor/cliente.
+        """
+        url = page.url or ""
+        # VECS puede usar 'saleId', 'applicationId', 'id' o 'orderId' en la URL
+        m_id = re.search(r"(?:saleId|applicationId|orderId|id)=(\d+)", url)
+        if not m_id:
+            # Fallback: buscar cualquier número en el hash
+            m_id = re.search(r"/(\d+)(?:\?|$|#)", url)
+        id_app = m_id.group(1) if m_id else ""
+
+        # Desenmascarar teléfono si es necesario
+        if not solo_correo:
+            try:
+                tel_btns = page.locator("button[data-field='phone'], .phone-reveal-btn, .info-item button, [class*='phone'] button").all()
+                for btn in tel_btns[:2]:
+                    if btn.is_visible():
+                        self._click_movil(btn)
+                        page.wait_for_timeout(500)
+                        break
+            except Exception:
+                pass
+
+        # Desenmascarar correo
+        try:
+            mail_btns = page.locator("button[data-field='email'], .email-reveal-btn, .info-item:has-text('Correo') button, .info-item:has-text('Email') button").all()
+            for btn in mail_btns[:1]:
+                if btn.is_visible():
+                    self._click_movil(btn)
+                    page.wait_for_timeout(600)
+                    break
+        except Exception:
+            pass
+
+        # Extracción generalizada compatible con la estructura de VECS
+        datos = page.evaluate("""() => {
+            let nombre = 'Cliente', telefono = '', correo = '', id_venta = '';
+
+            // Intentar desde #personalInfo (estructura similar a BRCS)
+            const box = document.querySelector('#personalInfo, .personal-info, .customer-info, .detail-info, .van-cell-group');
+            if (box) {
+                const items = Array.from(box.querySelectorAll('.info-item, .van-cell, .detail-row, [class*="info-item"]'));
+                for (const it of items) {
+                    const lbl = (it.querySelector('.label, .van-cell__title, .field-label')?.innerText || '').toLowerCase();
+                    const val = (it.querySelector('.value, .van-cell__value, .field-value')?.innerText || it.innerText || '').trim();
+                    if (lbl.includes('nombre') || lbl.includes('cliente') || lbl.includes('name')) nombre = val || nombre;
+                    else if (lbl.includes('teléfono') || lbl.includes('telefono') || lbl.includes('phone') || lbl.includes('celular')) telefono = val;
+                    else if (lbl.includes('correo') || lbl.includes('email') || lbl.includes('mail')) correo = val;
+                    else if (lbl.includes('venta') || lbl.includes('pedido') || lbl.includes('orden') || lbl.includes('sale')) id_venta = val;
+                }
+            }
+
+            // Fallback: buscar campos sueltos en el DOM si el box no fue encontrado
+            if (!nombre || nombre === 'Cliente') {
+                const h = document.querySelector('.customer-name, .client-name, .van-nav-bar__title, h2, h3');
+                if (h) nombre = (h.innerText || '').trim() || nombre;
+            }
+
+            // Buscar teléfono en campos de texto visibles
+            if (!telefono) {
+                const phonePat = /\\+?[\\d\\s\\-\\(\\)]{7,}/;
+                const allText = Array.from(document.querySelectorAll('span, p, .value, .van-cell__value'));
+                for (const el of allText) {
+                    const txt = (el.innerText || '').trim();
+                    if (phonePat.test(txt) && txt.length < 20 && txt.length > 6) {
+                        telefono = txt.replace(/\\s/g, '');
+                        break;
+                    }
+                }
+            }
+
+            return { nombre, telefono, correo, id_venta };
+        }""")
+
+        tel_digits = re.sub(r"\D", "", datos.get("telefono") or "")
+        correo_raw = (datos.get("correo") or "").strip()
+        m_mail = re.search(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+", correo_raw)
+        correo = m_mail.group(0) if (m_mail and "*" not in m_mail.group(0)) else ""
+        nombre_raw = (datos.get("nombre") or "Cliente").strip()
+        nombre = nombre_raw.title() if nombre_raw and nombre_raw != "-" else "Cliente"
+
+        return {
+            "id": id_app or datos.get("id_venta", ""),
+            "nombre": nombre,
+            "telefono": tel_digits,
+            "correo": correo,
+        }
+
+    def _obtener_sms_segun_plataforma(self, indice: int, nombre_cliente: str, cant_col: int, intento: int = 1):
+        """
+        Devuelve el mensaje SMS correcto según la plataforma activa.
+        BRCS → portugués (obtener_mensaje_segun_historial)
+        VECS → español (obtener_mensaje_vecs)
+        """
+        if self.es_vecs:
+            return obtener_mensaje_vecs(indice, nombre_cliente, cant_col, self.mensajes_sms, intento=intento)
+        return obtener_mensaje_segun_historial(indice, nombre_cliente, cant_col, self.mensajes_sms, intento=intento)
+
+    def _generar_asunto_email_plataforma(self, nombre_cliente: str) -> str:
+        """Genera asunto de email según la plataforma activa."""
+        return generar_asunto_email(nombre_cliente, self.asuntos_email, self.indices_hoy.get("asunto"))
+
+    def _generar_cuerpo_email_plataforma(self, nombre_cliente: str) -> str:
+        """Genera cuerpo de email según la plataforma activa."""
+        return generar_mensaje_email(nombre_cliente, self.cuerpos_email, self.indices_hoy.get("cuerpo"))
+
+
     def _abrir_menu_accion_movil(self, page, opcion_texto: str) -> None:
         """Pulsa 'Acción de Cobranza' (+) en la barra inferior de brcs y selecciona la opción dada."""
         self._check_stop()
@@ -928,10 +1249,11 @@ class SaaSAutomationEngine:
 
             for intento in range(1, max_intentos + 1):
                 self._check_stop()
-                texto_msg, var_num, nom_fase = obtener_mensaje_segun_historial(
-                    idx_actual, nombre_cliente, cant_hist, self.mensajes_sms, intento=intento
+                texto_msg, var_num, nom_fase = self._obtener_sms_segun_plataforma(
+                    idx_actual, nombre_cliente, cant_hist, intento=intento
                 )
-                self.log("INFO", f"SMS Móvil: Intento {intento}/{max_intentos} ({nom_fase} - Var #{var_num})", cliente_id)
+                plat_tag = "VECS" if self.es_vecs else "brcs"
+                self.log("INFO", f"SMS Móvil [{plat_tag}]: Intento {intento}/{max_intentos} ({nom_fase} - Var #{var_num})", cliente_id)
 
                 textarea.fill("")
                 page.wait_for_timeout(250)
@@ -958,7 +1280,7 @@ class SaaSAutomationEngine:
 
                 try:
                     modal.wait_for(state="hidden", timeout=3500)
-                    self.log("SUCCESS", f"SMS enviado en brcs ({nom_fase} - Var #{var_num})", cliente_id)
+                    self.log("SUCCESS", f"SMS enviado en {plat_tag} ({nom_fase} - Var #{var_num})", cliente_id)
                     if modo_visual:
                         self.emitir_captura_visual(page, "SMS enviado con éxito", cliente_id)
                     return True, f"{nom_fase} #{var_num}"
@@ -1171,14 +1493,15 @@ class SaaSAutomationEngine:
             pass
 
         url_actual = page.url or ""
-        if "brcs.dbaifin.com" not in url_actual:
-            self.log("INFO", f"Navegando al panel móvil {URL_COBRANZA_MOVIL}...")
-            page.goto(URL_COBRANZA_MOVIL, wait_until="domcontentloaded", timeout=20000)
+        dominio_activo = "vecs.dbaifin.com" if self.es_vecs else "brcs.dbaifin.com"
+        if dominio_activo not in url_actual:
+            self.log("INFO", f"Navegando al panel {'VECS' if self.es_vecs else 'móvil'} {self.url_home}...")
+            page.goto(self.url_home, wait_until="domcontentloaded", timeout=20000)
             page.wait_for_timeout(3000)
             url_actual = page.url or ""
 
         if "login" in url_actual.lower():
-            self.log("ERROR", "❌ No hay sesión iniciada en brcs.dbaifin.com. Inicia sesión primero.")
+            self.log("ERROR", f"❌ No hay sesión iniciada en {dominio_activo}. Inicia sesión primero.")
             return stats
 
         # ── Inicio: detectar estado de la pantalla ────────────────────────────
@@ -1189,7 +1512,7 @@ class SaaSAutomationEngine:
         #     pulsar "Sin Contacto" en .quick-actions -> abre #/compromise?status=1
         #     (lista de tarjetas .record-card; cada tarjeta abre #/detail?...&from=list).
         modo_navegacion_movil = "queue"  # "queue" (Iniciar Cobranza + Siguiente) | "list" (Sin Contacto -> #/compromise)
-        url_sin_contacto = "https://brcs.dbaifin.com/#/compromise?status=1"
+        url_sin_contacto = f"https://{dominio_activo}/#/compromise?status=1"
 
         def _leer_contadores_home() -> tuple[int, int]:
             try:
@@ -1355,7 +1678,7 @@ class SaaSAutomationEngine:
                     break
 
                 solo_correo = (modo == "4")
-                datos = self._extraer_datos_panel_movil(page, solo_correo=solo_correo)
+                datos = self._extraer_datos_panel_vecs(page, solo_correo=solo_correo) if self.es_vecs else self._extraer_datos_panel_movil(page, solo_correo=solo_correo)
                 id_app = datos["id"] or f"mov_{total_procesados + 1}"
                 if id_app in ids_vistos:
                     self.log("SUCCESS", f"🏁 Cliente {id_app} repetido — se completó la cola pendiente.")
@@ -1627,8 +1950,9 @@ class SaaSAutomationEngine:
             "via": "cdp",
         }
 
-        # Localizar o recuperar la pestaña de brcs.dbaifin.com ya abierta
-        _, pagina_movil = self._encontrar_pestana_cobranza(browser, dominio_objetivo="brcs.dbaifin.com")
+        # Localizar o recuperar la pestaña de la plataforma activa ya abierta
+        dominio_activo = "vecs.dbaifin.com" if self.es_vecs else "brcs.dbaifin.com"
+        _, pagina_movil = self._encontrar_pestana_cobranza(browser, dominio_objetivo=dominio_activo)
         if pagina_movil is None:
             pagina_movil = context.new_page()
         return self._ejecutar_panel_movil(
@@ -1659,19 +1983,21 @@ class SaaSAutomationEngine:
             "via": "extension",
         }
 
-        tab = bridge.ensure_cobranza_tab(target_site="mobile", open_if_missing=True)
-        self.log("INFO", f"Pestaña móvil activa: {tab.get('url')}")
+        dominio_activo = "vecs.dbaifin.com" if self.es_vecs else "brcs.dbaifin.com"
+        target_ext_site = "vecs" if self.es_vecs else "mobile"
+        tab = bridge.ensure_cobranza_tab(target_site=target_ext_site, open_if_missing=True)
+        self.log("INFO", f"Pestaña móvil activa ({dominio_activo}): {tab.get('url')}")
         bridge.activate()
 
         url = bridge.get_url() or ""
-        if "brcs.dbaifin.com" not in url:
-            self.log("INFO", f"Navegando al panel móvil ({URL_COBRANZA_MOVIL})...")
-            bridge.goto(URL_COBRANZA_MOVIL, timeout=25)
+        if dominio_activo not in url:
+            self.log("INFO", f"Navegando al panel ({self.url_home})...")
+            bridge.goto(self.url_home, timeout=25)
             time.sleep(2.5)
             url = bridge.get_url() or ""
 
         if "login" in url.lower():
-            self.log("ERROR", "❌ No hay sesión iniciada en brcs.dbaifin.com. Inicia sesión primero.")
+            self.log("ERROR", f"❌ No hay sesión iniciada en {dominio_activo}. Inicia sesión primero.")
             return stats
 
         if modo == "7":
@@ -1856,7 +2182,7 @@ class SaaSAutomationEngine:
                     ok_sms = False
                     det_sms = ""
                     for intento in range(1, 5):
-                        texto_msg, var_num, nom_fase = obtener_mensaje_segun_historial(idx_actual, nombre_cliente, cant_col, self.mensajes_sms, intento=intento)
+                        texto_msg, var_num, nom_fase = self._obtener_sms_segun_plataforma(idx_actual, nombre_cliente, cant_col, intento=intento)
                         res_sms = _call_ext(bridge.mobile_send_sms, texto_msg, modo_visual=modo_visual)
                         if res_sms.get("ok"):
                             ok_sms = True
@@ -1891,7 +2217,7 @@ class SaaSAutomationEngine:
                     ok_sms = False
                     det_sms = ""
                     for intento in range(1, 5):
-                        texto_msg, var_num, nom_fase = obtener_mensaje_segun_historial(idx_actual, nombre_cliente, cant_col, self.mensajes_sms, intento=intento)
+                        texto_msg, var_num, nom_fase = self._obtener_sms_segun_plataforma(idx_actual, nombre_cliente, cant_col, intento=intento)
                         res_sms = _call_ext(bridge.mobile_send_sms, texto_msg, modo_visual=modo_visual)
                         if res_sms.get("ok"):
                             ok_sms = True
@@ -2029,13 +2355,14 @@ class SaaSAutomationEngine:
 
     def ejecutar(self, modo: str = "2", max_clientes: int = 50, browser_mode: str = "cdp", modo_visual: bool = False, target_site: str = "mobile", event_loop=None) -> Dict[str, Any]:
         """
-        Ejecuta el scraper y automatización de cobranza para el modo seleccionado:
-        Ejecuta la automatización exclusivamente sobre brcs.dbaifin.com.
+        Ejecuta el scraper y automatización de cobranza para el modo seleccionado.
+        Soporta brcs.dbaifin.com (portugués) y vecs.dbaifin.com (español).
         """
         self.stop_requested = False
         self.modo_visual = bool(modo_visual)
         target_site = "mobile"
 
+        plat_label = "VECS (Ventas)" if self.es_vecs else "BRCS (Cobranza)"
         descripciones = {
             "1": "Email Completo (Normal - Sin límite)",
             "2": "Control de Límite (Máx 3 gestiones)",
@@ -2044,14 +2371,15 @@ class SaaSAutomationEngine:
             "5": "Solo SMS Directo (Sin límites ni colección)",
             "6": "Personalizado Premium (Captura de Costo + HTML)",
             "7": "WhatsApp Multicanal + Validación 1-Clic",
-            "8": "Panel Móvil / Teléfonos (brcs.dbaifin.com)"
+            "8": f"Panel Móvil / {'Ventas' if self.es_vecs else 'Teléfonos'} ({self.plataforma}.dbaifin.com)"
         }
         
         nombre_modo = descripciones.get(modo, "Modo Desconocido")
-        site_tag = " [PANEL MÓVIL: brcs]"
+        site_tag = f" [{plat_label}]"
         vis_tag = " [MODO VISUAL EN VIVO]" if modo_visual else ""
-        self.log("INFO", f"🚀 Iniciando Automatización de Cobranza en [{modo}] {nombre_modo}{site_tag}{vis_tag}")
+        self.log("INFO", f"🚀 Iniciando Automatización de Cobranza [{modo}] {nombre_modo}{site_tag}{vis_tag}")
 
+        plat_url = "vecs.dbaifin.com" if self.es_vecs else "brcs.dbaifin.com"
         # PC/Teléfono local: usar extensión sobre tu pestaña ya logueada si está conectada.
         # NUNCA cae al fallback CDP — si la extensión falla, se muestra el error y se detiene.
         if browser_mode != "headless" and event_loop is not None:
@@ -2063,7 +2391,7 @@ class SaaSAutomationEngine:
                     )
                 # No hay agente → terminar limpio
                 self.log("ERROR", "❌ Extensión CobranzaFlow Connect no conectada.")
-                self.log("INFO", "👉 Abre chrome://extensions, recarga 'CobranzaFlow Connect', vuelve a la pestaña de brcs.dbaifin.com y pulsa Iniciar.")
+                self.log("INFO", f"👉 Abre chrome://extensions, recarga 'CobranzaFlow Connect', vuelve a la pestaña de {plat_url} y pulsa Iniciar.")
                 return {
                     "modo": modo, "nombre_modo": nombre_modo,
                     "total_leidos": 0, "exitosos": 0, "omitidos": 0, "fallidos": 0,
@@ -2131,7 +2459,7 @@ class SaaSAutomationEngine:
             # ------------------------------------------------------------------
             browser_cdp, puerto_usado = self._conectar_cdp(p)
             if browser_cdp:
-                dom_obj = "brcs.dbaifin.com"
+                dom_obj = "vecs.dbaifin.com" if self.es_vecs else "brcs.dbaifin.com"
                 context_cdp, _ = self._encontrar_pestana_cobranza(browser_cdp, dominio_objetivo=dom_obj)
                 if context_cdp is not None:
                     self.log("SUCCESS", f"✅ Navegador activo detectado en puerto {puerto_usado} — operando sobre tu ventana abierta sin abrir ventanas nuevas")
@@ -2162,7 +2490,7 @@ class SaaSAutomationEngine:
                                 time.sleep(3)
                                 browser_cdp, puerto_usado = self._conectar_cdp(p)
                                 if browser_cdp:
-                                    dom_obj = "brcs.dbaifin.com"
+                                    dom_obj = "vecs.dbaifin.com" if self.es_vecs else "brcs.dbaifin.com"
                                     context_cdp, _ = self._encontrar_pestana_cobranza(browser_cdp, dominio_objetivo=dom_obj)
                                     if context_cdp is not None:
                                         self.log("SUCCESS", f"✅ Navegador activo conectado en puerto {puerto_usado} — operando sobre tu ventana abierta")

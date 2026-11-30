@@ -42,6 +42,29 @@ DEFAULT_PLANTILLAS_GLOBALES = {
         "Olá {nome}! {Identificamos|Constatamos} uma pendência financeira em seu contrato. Para liquidar hoje via Pix com {desconto especial|condições facilitadas} e suspender bloqueios, responda esta mensagem para receber a chave Pix.",
         "{Prezado(a)|Olá} {nome}, aviso importante referente ao seu contrato pendente. Regularize hoje com taxa zero e quitação imediata via Pix. Aguardo sua confirmação por aqui!",
         "AVISO DE REGULARIZAÇÃO {nome}: Evite encargos adicionais e protesto em cartório efetuando a quitação do seu contrato hoje via Pix. Responda para emitir sua chave de desconto."
+    ],
+    # --- PLANTILLAS EN ESPAÑOL PARA VECS (vecs.dbaifin.com) ---
+    "asuntos_email_es": [
+        "{NOTIFICACIÓN ADMINISTRATIVA|AVISO IMPORTANTE|COMUNICADO FORMAL} - {nombre}: {Bloqueo de cuenta y cargos|Actualización de venta pendiente|Regularización inmediata}",
+        "{NOTIFICACIÓN EXTRAJUDICIAL|AVISO DE PENDENCIA}: Regularización de saldo de venta - {nombre}",
+        "Aviso de liquidación amigable: Venta pendiente de {nombre}",
+        "PROPUESTA DE ACUERDO FINANCIERO - {nombre}: Evite cargos adicionales",
+        "Última oportunidad de liquidación con descuento especial - {nombre}"
+    ],
+    "cuerpos_email_es": [
+        "{Estimado(a)|Apreciado(a)|Hola} {nombre},\n\n{Verificamos|Constatamos|Identificamos} en nuestro sistema que el saldo pendiente correspondiente a su venta permanece {sin regularización|abierto|pendiente de pago}, generando cargos moratorios diarios y actualización continua del adeudo.\n\n{Informamos|Resaltamos|Alertamos} que, ante la falta de respuesta formal el día de hoy, su cuenta podrá ser sometida a bloqueo administrativo integral y el caso podrá ser turnado a cobranza externa y buró de crédito.\n\nAún es posible liquidar el adeudo sin cargos adicionales de cobranza externa, siempre que responda oportunamente a este comunicado.\n\nSolicitamos el envío inmediato del comprobante o que responda a este correo para obtener las instrucciones de pago hoy mismo.\n\nAtentamente,\nCentral de Regularización y Recuperación de Crédito",
+        "{Hola|Estimado(a)} {nombre},\n\nNos comunicamos para {presentarle una oportunidad exclusiva|ofrecerle condiciones facilitadas} de regularización de su venta pendiente.\n\nEvite medidas administrativas y reportes negativos. Responda de inmediato a este correo para recibir sus datos de pago con descuento especial y condonación de intereses acumulados.\n\nEsperamos su respuesta para registrar su liquidación hoy mismo.\n\nDepartamento Financiero",
+        "NOTIFICACIÓN DE REGULARIZACIÓN - REF: VENTA DE {nombre}\n\n{Estimado(a) cliente|Sr./Sra. {nombre}},\n\nConstatamos la falta de pago registrado en su venta hasta la fecha. Solicitamos regularizar en un plazo máximo de 24 horas para evitar la transferencia de su expediente a cobranza externa.\n\nPara liquidar sin recargos adicionales, responda a esta notificación solicitando los datos de pago inmediato.\n\nAtentamente,\nAsesoría de Cobranza y Gestión de Cartera"
+    ],
+    "mensajes_sms_es": [
+        "{AVISO|NOTIFICACIÓN} {nombre}: Tiene una venta pendiente de pago. Regularice hoy sin cargos extra. Responda para recibir instrucciones de pago.",
+        "{URGENTE|ATENCIÓN} {nombre}: Evite restricciones y bloqueo de cuenta liquidando su venta pendiente hoy mismo. Responda para solicitar datos de pago.",
+        "PROPUESTA {nombre}: Condiciones especiales para liquidar su venta hoy. Responda este mensaje para atención inmediata."
+    ],
+    "mensajes_whatsapp_es": [
+        "¡Hola {nombre}! {Identificamos|Constatamos} un saldo pendiente en su venta. Para liquidar hoy con {descuento especial|condiciones facilitadas} y evitar bloqueos, responda este mensaje para recibir sus datos de pago.",
+        "{Estimado(a)|Hola} {nombre}, aviso importante sobre su venta pendiente. Regularice hoy sin recargos adicionales y con liquidación inmediata. ¡Quedo atento a su confirmación por aquí!",
+        "AVISO DE REGULARIZACIÓN {nombre}: Evite cargos por mora y envío a cobranza externa liquidando su venta hoy. Responda para emitir su opción de descuento."
     ]
 }
 
@@ -695,15 +718,16 @@ def obtener_plantilla_diaria(lista_plantillas: list, offset: int = 0) -> Tuple[s
     return lista_plantillas[indice], indice
 
 
-def obtener_plantillas(user_id: Optional[str] = None) -> dict:
+def obtener_plantillas(user_id: Optional[str] = None, plataforma: str = "brcs") -> dict:
     """
     Retorna el repositorio de plantillas:
-    - Plantillas globales del administrador
+    - Plantillas globales del administrador (en portugués para BRCS o español para VECS)
     - Plantillas personalizadas del usuario (si existen)
     - Plantillas activas combinadas listas para usar hoy
     """
     data = _cargar_db_local()
     globales = data.get("plantillas_globales") or dict(DEFAULT_PLANTILLAS_GLOBALES)
+    es_vecs = (plataforma or "brcs").lower().strip() == "vecs"
     
     usuario_plantillas = {"asuntos_email": [], "cuerpos_email": [], "mensajes_sms": []}
     permisos = dict(DEFAULT_PERMISOS)
@@ -717,10 +741,15 @@ def obtener_plantillas(user_id: Optional[str] = None) -> dict:
     # Calcular índices activos del día
     dia_del_año = datetime.now(timezone.utc).timetuple().tm_yday
     
-    # Determinar cuáles se usarán en ejecución: Si el usuario tiene personalizadas y permiso, se usan esas o se combinan
-    asuntos_activos = usuario_plantillas.get("asuntos_email") or globales.get("asuntos_email", [])
-    cuerpos_activos = usuario_plantillas.get("cuerpos_email") or globales.get("cuerpos_email", [])
-    sms_activos = usuario_plantillas.get("mensajes_sms") or globales.get("mensajes_sms", [])
+    if es_vecs:
+        asuntos_activos = globales.get("asuntos_email_es") or DEFAULT_PLANTILLAS_GLOBALES["asuntos_email_es"]
+        cuerpos_activos = globales.get("cuerpos_email_es") or DEFAULT_PLANTILLAS_GLOBALES["cuerpos_email_es"]
+        sms_activos = globales.get("mensajes_sms_es") or DEFAULT_PLANTILLAS_GLOBALES["mensajes_sms_es"]
+    else:
+        # Determinar cuáles se usarán en ejecución: Si el usuario tiene personalizadas y permiso, se usan esas o se combinan
+        asuntos_activos = usuario_plantillas.get("asuntos_email") or globales.get("asuntos_email", [])
+        cuerpos_activos = usuario_plantillas.get("cuerpos_email") or globales.get("cuerpos_email", [])
+        sms_activos = usuario_plantillas.get("mensajes_sms") or globales.get("mensajes_sms", [])
 
     idx_asunto = (dia_del_año % len(asuntos_activos)) if asuntos_activos else 0
     idx_cuerpo = (dia_del_año % len(cuerpos_activos)) if cuerpos_activos else 0
@@ -904,7 +933,7 @@ def obtener_permisos_usuario(user_id: str) -> dict:
 # INTEGRACIÓN Y VALIDACIÓN DE WHATSAPP
 # =====================================================================
 
-def validar_y_formatear_whatsapp(telefono_raw: str, nome: str = "Cliente", texto_plantilla: Optional[str] = None) -> dict:
+def validar_y_formatear_whatsapp(telefono_raw: str, nome: str = "Cliente", texto_plantilla: Optional[str] = None, idioma: str = "pt") -> dict:
     """
     Limpia y valida un número de teléfono para WhatsApp.
     Genera el enlace universal de 1 clic con el mensaje personalizado y Spintax activo.
@@ -929,7 +958,10 @@ def validar_y_formatear_whatsapp(telefono_raw: str, nome: str = "Cliente", texto
     es_valido = len(digitos) >= 10 and len(digitos) <= 15
 
     if not texto_plantilla:
-        texto_plantilla = "Olá {nome}, identificamos uma pendência em seu contrato. Responda para regularizar via Pix com desconto hoje."
+        if idioma == "es":
+            texto_plantilla = "¡Hola {nombre}! Identificamos un saldo pendiente en su venta. Responda este mensaje para regularizar con descuento hoy."
+        else:
+            texto_plantilla = "Olá {nome}, identificamos uma pendência em seu contrato. Responda para regularizar via Pix com desconto hoje."
 
     con_spintax = procesar_spintax(texto_plantilla)
     texto_final = con_spintax.replace("{nome}", nome).replace("{nombre}", nome)

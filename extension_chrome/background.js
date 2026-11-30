@@ -220,8 +220,9 @@ async function encontrarPestanaCobranza(targetSite = "pc") {
   const tabs = await chrome.tabs.query({ url: "*://*.dbaifin.com/*" });
   if (!tabs.length) return null;
 
-  if (targetSite === "mobile") {
-    const mobileTabs = tabs.filter(t => t.url && t.url.includes("brcs.dbaifin.com"));
+  if (targetSite === "mobile" || targetSite === "vecs") {
+    const domain = targetSite === "vecs" ? "vecs.dbaifin.com" : "brcs.dbaifin.com";
+    const mobileTabs = tabs.filter(t => t.url && t.url.includes(domain));
     if (!mobileTabs.length) return null;
     return (
       mobileTabs.find(t => t.active && t.url.includes("detail")) ||
@@ -327,23 +328,24 @@ async function ejecutarRpc(method, params) {
             url: t.url,
             title: t.title,
             active: t.active,
-            site: (t.url || "").includes("brcs.dbaifin.com") ? "mobile" : ((t.url || "").includes("brmgr.dbaifin.com") ? "pc" : "other")
+            site: (t.url || "").includes("brcs.dbaifin.com") ? "mobile" : ((t.url || "").includes("vecs.dbaifin.com") ? "vecs" : ((t.url || "").includes("brmgr.dbaifin.com") ? "pc" : "other"))
           }))
         };
       }
 
       case "get_cobranza_tab": {
-        const site = "mobile";
+        const site = params.target_site === "vecs" ? "vecs" : "mobile";
+        const domain = site === "vecs" ? "vecs.dbaifin.com" : "brcs.dbaifin.com";
         let tab = await encontrarPestanaCobranza(site);
         if (!tab && params.open_if_missing) {
-          const targetUrl = "https://brcs.dbaifin.com/#/home";
+          const targetUrl = `https://${domain}/#/home`;
           tab = await chrome.tabs.create({ url: targetUrl, active: true });
           await esperarTabCompleta(tab.id, 20000).catch(() => null);
           await new Promise(r => setTimeout(r, 800));
           await asegurarContentScript(tab.id);
         }
         if (!tab) {
-          return { error: "No hay pestaña de brcs.dbaifin.com abierta. Ábrela e inicia sesión." };
+          return { error: `No hay pestaña de ${domain} abierta. Ábrela e inicia sesión.` };
         }
         return { tab_id: tab.id, url: tab.url, title: tab.title, site };
       }

@@ -50,6 +50,7 @@ WAHA_BATCH_PAUSE_EVERY = int(os.getenv("WAHA_BATCH_PAUSE_EVERY", "15"))
 WAHA_BATCH_PAUSE_SECONDS = float(os.getenv("WAHA_BATCH_PAUSE_SECONDS", "30"))
 WAHA_CHECK_EXISTS = os.getenv("WAHA_CHECK_EXISTS", "true").lower() == "true"
 WAHA_TYPING_SIM = os.getenv("WAHA_TYPING_SIM", "true").lower() == "true"
+WAHA_DAILY_LIMIT = int(os.getenv("WAHA_DAILY_LIMIT", "120"))
 
 # Directorios de trabajo
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))

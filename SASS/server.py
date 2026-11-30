@@ -120,7 +120,8 @@ class StartAutomationRequest(BaseModel):
     max_clientes: int = 50
     browser_mode: str = "cdp"
     modo_visual: bool = False
-    target_site: str = "mobile"  # Solo brcs.dbaifin.com (Teléfono)
+    target_site: str = "mobile"
+    plataforma: str = "brcs"  # "brcs" (portugués) o "vecs" (español)
 
 class StopAutomationRequest(BaseModel):
     token: str
@@ -875,8 +876,8 @@ def _detectar_puerto_cdp() -> Optional[int]:
 
 
 def _inspeccionar_tabs_cdp(puerto: Optional[int]) -> Dict[str, Any]:
-    """Consulta /json/list de CDP para detectar si brcs.dbaifin.com está abierto."""
-    res = {"mobile": False, "urls": []}
+    """Consulta /json/list de CDP para detectar si brcs.dbaifin.com o vecs.dbaifin.com están abiertos."""
+    res = {"mobile": False, "brcs": False, "vecs": False, "urls": []}
     if not puerto:
         return res
     try:
@@ -887,6 +888,10 @@ def _inspeccionar_tabs_cdp(puerto: Optional[int]) -> Dict[str, Any]:
             u = it.get("url") or ""
             if "brcs.dbaifin.com" in u:
                 res["mobile"] = True
+                res["brcs"] = True
+                res["urls"].append(u)
+            elif "vecs.dbaifin.com" in u:
+                res["vecs"] = True
                 res["urls"].append(u)
     except Exception:
         pass
@@ -1036,8 +1041,8 @@ async def api_local_status(token: Optional[str] = None):
     cdp_port = _detectar_puerto_cdp()
     cdp_tabs = _inspeccionar_tabs_cdp(cdp_port)
 
-    # Detectar pestañas de brcs.dbaifin.com vía extensión si está conectada
-    ext_tabs = {"mobile": False}
+    # Detectar pestañas de brcs.dbaifin.com y vecs.dbaifin.com vía extensión si está conectada
+    ext_tabs = {"mobile": False, "brcs": False, "vecs": False}
     if ext.get("ok"):
         try:
             res_tabs = await bridge_hub.rpc("list_tabs", {}, timeout=3.0)
@@ -1045,6 +1050,9 @@ async def api_local_status(token: Optional[str] = None):
                 u = t.get("url") or ""
                 if "brcs.dbaifin.com" in u:
                     ext_tabs["mobile"] = True
+                    ext_tabs["brcs"] = True
+                elif "vecs.dbaifin.com" in u:
+                    ext_tabs["vecs"] = True
         except Exception:
             pass
 
@@ -1150,8 +1158,11 @@ async def api_start_automation(req: StartAutomationRequest, bg_tasks: Background
     execution_queues[execution_id] = queue
 
     target_site = "mobile"
+    plataforma = (req.plataforma or "brcs").lower().strip()
+    if plataforma not in ("brcs", "vecs"):
+        plataforma = "brcs"
 
-    logger.info(f"▶️ [AUTOMATIZACIÓN] 🚀 Iniciada | Usuario: '{user.get('email_cliente')}' | Sitio: BRCS (Móvil) | Modo: {req.modo} | Entorno: {req.browser_mode} | Clientes: {req.max_clientes or 'Todos'} | ID: {execution_id[:8]} | IP: {ip}")
+    logger.info(f"▶️ [AUTOMATIZACIÓN] 🚀 Iniciada | Usuario: '{user.get('email_cliente')}' | Plataforma: {plataforma.upper()} | Modo: {req.modo} | Entorno: {req.browser_mode} | Clientes: {req.max_clientes or 'Todos'} | ID: {execution_id[:8]} | IP: {ip}")
 
     loop = asyncio.get_running_loop()
 
@@ -1194,7 +1205,7 @@ async def api_start_automation(req: StartAutomationRequest, bg_tasks: Background
     for campo in ("smtp_email", "smtp_password", "smtp_server", "smtp_port", "imap_server", "waha_url", "waha_api_key", "waha_session"):
         if creds.get(campo):
             config_user[campo] = creds[campo]
-    engine = SaaSAutomationEngine(logger_cb=logger_cb, visual_cb=visual_cb, config_user=config_user)
+    engine = SaaSAutomationEngine(logger_cb=logger_cb, visual_cb=visual_cb, config_user=config_user, plataforma=plataforma)
     active_engines[execution_id] = engine
 
     # Ejecutar en segundo plano con referencia directa al objeto queue
