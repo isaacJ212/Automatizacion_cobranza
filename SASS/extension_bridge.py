@@ -5,6 +5,7 @@ Permite controlar la pestaña YA ABIERTA sin --remote-debugging-port.
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import threading
 import time
 import uuid
@@ -156,16 +157,30 @@ class SyncExtensionBridge:
     def available(self) -> bool:
         return self.hub.get_any_agent() is not None
 
+    def wait_for_agent(self, retries: int = 5, delay: float = 2.0) -> bool:
+        """Espera hasta `retries` veces a que haya un agente conectado.
+        Útil cuando el WS se reconecta brevemente tras un scroll o navegación."""
+        for _ in range(retries):
+            if self.hub.get_any_agent() is not None:
+                return True
+            time.sleep(delay)
+        return False
+
     def call(self, method: str, params: Optional[Dict[str, Any]] = None, timeout: Optional[float] = None) -> Dict[str, Any]:
         if self.aborted:
             raise InterruptedError("Ejecución detenida por el usuario")
         if not self.loop or not self.loop.is_running():
             raise RuntimeError("Loop del servidor no disponible para el bridge")
+        wait_t = (timeout or self.timeout) + 5
         fut = asyncio.run_coroutine_threadsafe(
             self.hub.rpc(method, params or {}, timeout=timeout or self.timeout),
             self.loop
         )
-        result = fut.result(timeout=(timeout or self.timeout) + 5)
+        try:
+            result = fut.result(timeout=wait_t)
+        except (TimeoutError, concurrent.futures.TimeoutError) as e_to:
+            fut.cancel()
+            raise TimeoutError(f"Timeout esperando respuesta de la extensión en '{method}' ({wait_t:.0f}s)") from e_to
         if self.aborted:
             raise InterruptedError("Ejecución detenida por el usuario")
         if isinstance(result, dict) and result.get("error"):
@@ -283,27 +298,34 @@ class SyncExtensionBridge:
         return self.call(
             "mobile_start_collection",
             {"tab_id": self.tab_id, "prefer_sin_contacto": prefer_sin_contacto, "timeout": 15000},
-            timeout=25,
+            timeout=45,
         )
 
     def mobile_wait_ready(self, timeout: int = 12) -> Dict[str, Any]:
         return self.call("mobile_wait_ready", {"tab_id": self.tab_id, "timeout": int(timeout * 1000)}, timeout=max(18, int(timeout) + 6))
 
-    def mobile_extract_data(self) -> Dict[str, Any]:
-        return self.call("mobile_extract_data", {"tab_id": self.tab_id}, timeout=15)
+    def mobile_extract_data(self, solo_correo: bool = False) -> Dict[str, Any]:
+        return self.call(
+            "mobile_extract_data",
+            {"tab_id": self.tab_id, "solo_correo": solo_correo},
+            timeout=15,
+        )
 
     def mobile_count_collections(self) -> int:
         return int(self.call("mobile_count_collections", {"tab_id": self.tab_id}, timeout=10).get("count") or 0)
 
     def mobile_send_sms(self, texto: str, modo_visual: bool = False) -> Dict[str, Any]:
-        return self.call("mobile_send_sms", {"tab_id": self.tab_id, "text": texto, "modo_visual": modo_visual, "timeout": 18000}, timeout=30)
+        return self.call("mobile_send_sms", {"tab_id": self.tab_id, "text": texto, "modo_visual": modo_visual, "timeout": 18000}, timeout=40)
 
     def mobile_add_status(self, telefono: str, channel: str = "email", tipo_canal: Optional[str] = None, modo_visual: bool = False) -> Dict[str, Any]:
         canal_final = tipo_canal or channel
-        return self.call("mobile_add_status", {"tab_id": self.tab_id, "telefono": telefono, "channel": canal_final, "modo_visual": modo_visual, "timeout": 35000}, timeout=45)
+        return self.call("mobile_add_status", {"tab_id": self.tab_id, "telefono": telefono, "channel": canal_final, "modo_visual": modo_visual, "timeout": 35000}, timeout=55)
 
-    def mobile_next_client(self) -> Dict[str, Any]:
-        return self.call("mobile_next_client", {"tab_id": self.tab_id}, timeout=25)
+    def mobile_next_client(self, visited_ids: Optional[List[str]] = None) -> Dict[str, Any]:
+        params: Dict[str, Any] = {"tab_id": self.tab_id}
+        if visited_ids:
+            params["visited_ids"] = visited_ids
+        return self.call("mobile_next_client", params, timeout=55)
 
     def mobile_scroll_cost(self) -> bool:
         return bool(self.call("mobile_scroll_cost", {"tab_id": self.tab_id}, timeout=10).get("ok"))

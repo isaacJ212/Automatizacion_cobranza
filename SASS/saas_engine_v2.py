@@ -802,20 +802,21 @@ class SaaSAutomationEngine:
             pass
         locator.evaluate("el => el.click()")
 
-    def _extraer_datos_panel_movil(self, page) -> Dict[str, str]:
+    def _extraer_datos_panel_movil(self, page, solo_correo: bool = False) -> Dict[str, str]:
         """Extrae ID, nombre, teléfono completo y correo completo de #personalInfo en brcs.dbaifin.com."""
         url = page.url or ""
         m_id = re.search(r"applicationId=(\d+)", url)
         id_app = m_id.group(1) if m_id else ""
 
-        # Desenmascarar Teléfono
-        try:
-            tel_btn = page.locator("#personalInfo .info-item:has-text('Teléfono') button span, #personalInfo .info-item:has-text('Teléfono') button").first
-            if tel_btn.count() > 0 and tel_btn.is_visible():
-                self._click_movil(tel_btn)
-                page.wait_for_timeout(600)
-        except Exception:
-            pass
+        # Desenmascarar Teléfono (omitido en Modo 4 solo correo para evitar copiar el número)
+        if not solo_correo:
+            try:
+                tel_btn = page.locator("#personalInfo .info-item:has-text('Teléfono') button span, #personalInfo .info-item:has-text('Teléfono') button").first
+                if tel_btn.count() > 0 and tel_btn.is_visible():
+                    self._click_movil(tel_btn)
+                    page.wait_for_timeout(600)
+            except Exception:
+                pass
 
         # Desenmascarar Correo Electrónico
         try:
@@ -1274,24 +1275,36 @@ class SaaSAutomationEngine:
         ids_vistos = set()
 
         def _abrir_siguiente_tarjeta_sin_contacto() -> bool:
-            """En #/compromise?status=1, busca y abre la siguiente .record-card no visitada."""
-            for _scroll_try in range(6):
+            """En #/compromise?status=1, pagina de 10 en 10 hasta abrir la siguiente .record-card no visitada."""
+            try:
+                page.locator(".record-card").first.wait_for(state="visible", timeout=6000)
+            except Exception:
+                return False
+
+            total_esperado = page.evaluate("""() => {
+                const el = document.querySelector('.van-nav-bar__title.van-ellipsis') || document.querySelector('.van-nav-bar__title');
+                const txt = el ? (el.innerText || '') : '';
+                const m = txt.match(/\\((\\d+)\\)/);
+                return m ? parseInt(m[1], 10) : 0;
+            }""") or 0
+
+            prev_count = -1
+            sin_cambios = 0
+            for _scroll_try in range(40):
                 self._check_stop()
-                try:
-                    page.locator(".record-card").first.wait_for(state="visible", timeout=6000)
-                except Exception:
-                    return False
-                idx_objetivo = page.evaluate("""(vistos) => {
+                res_scan = page.evaluate("""(vistos) => {
                     const cards = Array.from(document.querySelectorAll('.record-card'));
                     for (let i = 0; i < cards.length; i++) {
                         const txt = cards[i].innerText || '';
                         const m = txt.match(/N[uú]mero de Solicitud\\s*(\\d+)/i);
-                        const cid = m ? m[1] : '';
-                        if (cid && !vistos.includes(cid)) return i;
-                        if (!cid && !vistos.includes('idx_' + i)) return i;
+                        const cid = m ? m[1] : ('idx_' + i);
+                        if (!vistos.includes(cid)) return { idx: i, count: cards.length };
                     }
-                    return -1;
+                    return { idx: -1, count: cards.length };
                 }""", list(ids_vistos))
+                idx_objetivo = res_scan["idx"]
+                cur_count = res_scan["count"]
+
                 if idx_objetivo >= 0:
                     card = page.locator(".record-card").nth(idx_objetivo)
                     target_click = card.locator(".user-info").first
@@ -1301,8 +1314,31 @@ class SaaSAutomationEngine:
                     page.wait_for_timeout(2800)
                     self._esperar_carga_panel_movil(page, timeout_ms=12000)
                     return "#/detail" in (page.url or "")
-                # Hacer scroll abajo para cargar más tarjetas si existen
-                page.evaluate("() => window.scrollBy(0, 700)")
+
+                if total_esperado > 0 and cur_count >= total_esperado:
+                    break
+                if cur_count == prev_count:
+                    sin_cambios += 1
+                    if sin_cambios >= 3:
+                        break
+                else:
+                    sin_cambios = 0
+                    prev_count = cur_count
+
+                # Hacer scroll en el contenedor de la lista (.van-list / overflow) para cargar la siguiente página de 10
+                page.evaluate("""() => {
+                    const cards = document.querySelectorAll('.record-card');
+                    const lastCard = cards[cards.length - 1];
+                    if (lastCard) lastCard.scrollIntoView({ behavior: 'instant', block: 'end' });
+                    window.scrollTo(0, document.documentElement.scrollHeight || document.body.scrollHeight);
+                    if (lastCard) {
+                        let p = lastCard.parentElement;
+                        while (p) {
+                            if (p.scrollHeight > p.clientHeight + 10) p.scrollTop = p.scrollHeight;
+                            p = p.parentElement;
+                        }
+                    }
+                }""")
                 page.wait_for_timeout(1200)
             return False
 
@@ -1318,7 +1354,8 @@ class SaaSAutomationEngine:
                     self.log("SUCCESS", "🏁 Se regresó al inicio; no hay más clientes pendientes.")
                     break
 
-                datos = self._extraer_datos_panel_movil(page)
+                solo_correo = (modo == "4")
+                datos = self._extraer_datos_panel_movil(page, solo_correo=solo_correo)
                 id_app = datos["id"] or f"mov_{total_procesados + 1}"
                 if id_app in ids_vistos:
                     self.log("SUCCESS", f"🏁 Cliente {id_app} repetido — se completó la cola pendiente.")
@@ -1326,27 +1363,33 @@ class SaaSAutomationEngine:
                 ids_vistos.add(id_app)
 
                 nombre_cliente = datos["nombre"]
-                telefono = datos["telefono"]
+                telefono = "" if solo_correo else datos["telefono"]
                 correo = datos["correo"]
                 total_procesados += 1
 
-                self.log(
-                    "INFO",
-                    f"[{total_procesados}/{max_clientes}] Móvil: {nombre_cliente} | Tel: {telefono or 'N/A'} | Email: {correo or 'N/A'}",
-                    id_app,
-                )
+                if solo_correo:
+                    self.log(
+                        "INFO",
+                        f"[{total_procesados}/{max_clientes}] Móvil (Solo Correo): {nombre_cliente} | Email: {correo or 'N/A'}",
+                        id_app,
+                    )
+                else:
+                    self.log(
+                        "INFO",
+                        f"[{total_procesados}/{max_clientes}] Móvil: {nombre_cliente} | Tel: {telefono or 'N/A'} | Email: {correo or 'N/A'}",
+                        id_app,
+                    )
                 if modo_visual:
                     self.emitir_captura_visual(page, f"Ficha móvil: {nombre_cliente}", id_app)
 
                 exito_cliente = True
-                solo_correo = (modo == "4")
                 modo_solo_sms = (modo == "5")
                 modo_costo = (modo == "6")
                 modo_whatsapp = (modo == "7")
-                modo_limite = (modo in ("2", "3"))
+                modo_limite = (modo == "2")
 
                 cant_col = 0
-                if modo_limite:
+                if modo in ("2", "3"):
                     try:
                         rec_box = page.locator("#collectionRecord").first
                         if rec_box.count() > 0:
@@ -1682,7 +1725,7 @@ class SaaSAutomationEngine:
         modo_solo_sms = (modo == "5")
         modo_costo = (modo == "6")
         modo_whatsapp = (modo == "7")
-        modo_limite = (modo in ("2", "3"))
+        modo_limite = (modo == "2")
 
         server_persistente = self.crear_conexion_smtp() if (solo_correo or modo in ("1", "2", "6", "8")) else None
         gestor_imap = GestorHilosIMAP(email_user=self.smtp_user, email_pass=self.smtp_pass) if modo in ("1", "2", "4", "6", "8") else None
@@ -1693,14 +1736,34 @@ class SaaSAutomationEngine:
         total_procesados = 0
         ids_vistos = set()
 
+        def _call_ext(fn, *args, **kwargs):
+            """Ejecuta una llamada al bridge reintentando si la extensión se reconecta brevemente."""
+            for intento_ext in range(2):
+                try:
+                    return fn(*args, **kwargs)
+                except (ConnectionError, TimeoutError, RuntimeError) as e_rpc:
+                    err_low = str(e_rpc).lower()
+                    es_transitorio = isinstance(e_rpc, (ConnectionError, TimeoutError)) or any(
+                        k in err_low for k in ("desconectada", "agent", "loop", "timeout", "message channel", "could not establish")
+                    ) or not err_low
+                    if intento_ext == 0 and es_transitorio and not self.stop_requested:
+                        self.log("WARNING", f"⚠️ Reconectando extensión tras pausa/timeout ({e_rpc or 'timeout'})...")
+                        if bridge.wait_for_agent(retries=6, delay=2.0):
+                            try:
+                                bridge.ensure_cobranza_tab(target_site="mobile", open_if_missing=False)
+                            except Exception:
+                                pass
+                            continue
+                    raise
+
         try:
             while total_procesados < max_clientes and not self.stop_requested:
-                bridge.mobile_wait_ready(timeout=14)
-                if "#/detail" not in (bridge.get_url() or ""):
+                _call_ext(bridge.mobile_wait_ready, timeout=14)
+                if "#/detail" not in (_call_ext(bridge.get_url) or ""):
                     self.log("SUCCESS", "🏁 Se regresó al inicio; no hay más clientes pendientes.")
                     break
 
-                datos = bridge.mobile_extract_data()
+                datos = _call_ext(bridge.mobile_extract_data, solo_correo=solo_correo)
                 id_app = str(datos.get("id") or f"mov_{total_procesados + 1}")
                 if id_app in ids_vistos:
                     self.log("SUCCESS", f"🏁 Cliente {id_app} repetido — cola móvil completada.")
@@ -1708,11 +1771,14 @@ class SaaSAutomationEngine:
                 ids_vistos.add(id_app)
 
                 nombre_cliente = (datos.get("nombre") or "Cliente").title()
-                telefono = datos.get("telefono") or ""
-                correo = datos.get("email") or ""
+                telefono = "" if solo_correo else (datos.get("telefono") or "")
+                correo = datos.get("correo") or datos.get("email") or ""
                 total_procesados += 1
 
-                self.log("INFO", f"[{total_procesados}/{max_clientes}] Móvil (Ext): {nombre_cliente} | Tel: {telefono or 'N/A'} | Email: {correo or 'N/A'}", id_app)
+                if solo_correo:
+                    self.log("INFO", f"[{total_procesados}/{max_clientes}] Móvil (Ext - Solo Correo): {nombre_cliente} | Email: {correo or 'N/A'}", id_app)
+                else:
+                    self.log("INFO", f"[{total_procesados}/{max_clientes}] Móvil (Ext): {nombre_cliente} | Tel: {telefono or 'N/A'} | Email: {correo or 'N/A'}", id_app)
                 if modo_visual:
                     try:
                         data_url = bridge.screenshot_data_url()
@@ -1722,7 +1788,7 @@ class SaaSAutomationEngine:
                         pass
 
                 cant_col = 0
-                if modo_limite:
+                if modo in ("2", "3"):
                     try:
                         cant_col = bridge.mobile_count_collections()
                     except Exception:
@@ -1781,6 +1847,7 @@ class SaaSAutomationEngine:
                             stats["fallidos"] += 1
                             stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Error SMTP"})
                     else:
+                        self.log("WARNING", "Sin correo electrónico en ficha móvil.", id_app)
                         stats["fallidos"] += 1
                         stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Sin correo"})
                 elif modo_solo_sms:
@@ -1790,7 +1857,7 @@ class SaaSAutomationEngine:
                     det_sms = ""
                     for intento in range(1, 5):
                         texto_msg, var_num, nom_fase = obtener_mensaje_segun_historial(idx_actual, nombre_cliente, cant_col, self.mensajes_sms, intento=intento)
-                        res_sms = bridge.mobile_send_sms(texto_msg, modo_visual=modo_visual)
+                        res_sms = _call_ext(bridge.mobile_send_sms, texto_msg, modo_visual=modo_visual)
                         if res_sms.get("ok"):
                             ok_sms = True
                             det_sms = f"{nom_fase} #{var_num}"
@@ -1825,7 +1892,7 @@ class SaaSAutomationEngine:
                     det_sms = ""
                     for intento in range(1, 5):
                         texto_msg, var_num, nom_fase = obtener_mensaje_segun_historial(idx_actual, nombre_cliente, cant_col, self.mensajes_sms, intento=intento)
-                        res_sms = bridge.mobile_send_sms(texto_msg, modo_visual=modo_visual)
+                        res_sms = _call_ext(bridge.mobile_send_sms, texto_msg, modo_visual=modo_visual)
                         if res_sms.get("ok"):
                             ok_sms = True
                             det_sms = f"{nom_fase} #{var_num}"
@@ -1846,10 +1913,15 @@ class SaaSAutomationEngine:
 
                     if not (modo == "3" and "límite" in (det_sms or "").lower()):
                         canal = "sms" if modo == "3" else "email"
-                        res_est = bridge.mobile_add_status(telefono=telefono, tipo_canal=canal, modo_visual=modo_visual)
-                        if res_est.get("ok"):
-                            self.log("SUCCESS", f"Estado móvil registrado ({canal.upper()})", id_app)
-                        else:
+                        try:
+                            res_est = _call_ext(bridge.mobile_add_status, telefono=telefono, tipo_canal=canal, modo_visual=modo_visual)
+                            if res_est.get("ok"):
+                                self.log("SUCCESS", f"Estado móvil registrado ({canal.upper()})", id_app)
+                            else:
+                                self.log("WARNING", f"No se pudo registrar estado móvil ({res_est.get('reason') or 'sin confirmación'})", id_app)
+                                exito_cliente = False
+                        except Exception as e_est:
+                            self.log("WARNING", f"No se pudo registrar estado móvil ({e_est})", id_app)
                             exito_cliente = False
 
                     if exito_cliente:
@@ -1862,24 +1934,24 @@ class SaaSAutomationEngine:
                 if total_procesados >= max_clientes or self.stop_requested:
                     break
 
-                prev_url = bridge.get_url() or ""
+                prev_url = _call_ext(bridge.get_url) or ""
                 self.log("INFO", "➡️ Pulsando 'Siguiente' en panel móvil...")
-                res_sig = bridge.mobile_next_client()
+                res_sig = _call_ext(bridge.mobile_next_client, visited_ids=list(ids_vistos))
                 if not res_sig.get("ok"):
-                    self.log("INFO", "No se encontró el botón 'Siguiente'. Finalizando.")
+                    self.log("INFO", res_sig.get("reason") or "No se encontró el botón 'Siguiente'. Finalizando.")
                     break
-                time.sleep(3.0)
+                time.sleep(0.8)
                 cambio = False
                 for _ in range(10):
                     self._check_stop()
-                    cur_u = bridge.get_url() or ""
+                    cur_u = _call_ext(bridge.get_url) or ""
                     if "#/home" in cur_u:
                         break
                     if cur_u != prev_url:
                         cambio = True
                         break
                     time.sleep(0.4)
-                if "#/home" in (bridge.get_url() or "") or not cambio:
+                if "#/home" in (_call_ext(bridge.get_url) or "") or not cambio:
                     self.log("SUCCESS", "🏁 Cola móvil finalizada.")
                     break
         finally:
@@ -1931,9 +2003,29 @@ class SaaSAutomationEngine:
             raise ConnectionError("Extensión CobranzaFlow Connect no conectada")
         self._active_bridge = bridge
 
-        return self._ejecutar_panel_movil_via_extension(
-            bridge, modo=modo, max_clientes=max_clientes, modo_visual=modo_visual, nombre_modo=nombre_modo
-        )
+        try:
+            return self._ejecutar_panel_movil_via_extension(
+                bridge, modo=modo, max_clientes=max_clientes, modo_visual=modo_visual, nombre_modo=nombre_modo
+            )
+        except (ConnectionError, RuntimeError, TimeoutError) as e_bridge:
+            err_txt = str(e_bridge)
+            # Si la extensión se desconectó o expiró un RPC mid-run, esperar reconexión y reintentar
+            if any(k in err_txt.lower() for k in ("desconectada", "agent", "loop", "extensión", "timeout")) or not err_txt:
+                self.log("WARNING", f"⚠️ La extensión se desconectó durante la ejecución ({err_txt or 'sin detalles'}). Esperando reconexión...")
+                if bridge.wait_for_agent(retries=6, delay=2.0):
+                    self.log("INFO", "✅ Extensión reconectada. Continuando...")
+                    return self._ejecutar_panel_movil_via_extension(
+                        bridge, modo=modo, max_clientes=max_clientes, modo_visual=modo_visual, nombre_modo=nombre_modo
+                    )
+                self.log("ERROR", "❌ La extensión no volvió a conectarse. Recarga la extensión en chrome://extensions y vuelve a pulsar Iniciar.")
+                return {
+                    "modo": modo, "nombre_modo": nombre_modo,
+                    "total_leidos": 0, "exitosos": 0, "omitidos": 0, "fallidos": 0,
+                    "detalles": [], "completado": False,
+                    "error": "Extensión desconectada mid-run",
+                    "via": "extension",
+                }
+            raise
 
     def ejecutar(self, modo: str = "2", max_clientes: int = 50, browser_mode: str = "cdp", modo_visual: bool = False, target_site: str = "mobile", event_loop=None) -> Dict[str, Any]:
         """
@@ -1960,7 +2052,8 @@ class SaaSAutomationEngine:
         vis_tag = " [MODO VISUAL EN VIVO]" if modo_visual else ""
         self.log("INFO", f"🚀 Iniciando Automatización de Cobranza en [{modo}] {nombre_modo}{site_tag}{vis_tag}")
 
-        # PC/Teléfono local: usar extensión sobre tu pestaña ya logueada si está conectada
+        # PC/Teléfono local: usar extensión sobre tu pestaña ya logueada si está conectada.
+        # NUNCA cae al fallback CDP — si la extensión falla, se muestra el error y se detiene.
         if browser_mode != "headless" and event_loop is not None:
             try:
                 from extension_bridge import bridge_hub
@@ -1968,23 +2061,36 @@ class SaaSAutomationEngine:
                     return self._ejecutar_via_extension(
                         modo, max_clientes, modo_visual, event_loop, nombre_modo, target_site=target_site
                     )
-                self.log(
-                    "WARNING",
-                    "Extensión CobranzaFlow Connect no conectada. Intentando navegador CDP (puerto 9222/9223) o Chromium..."
-                )
+                # No hay agente → terminar limpio
+                self.log("ERROR", "❌ Extensión CobranzaFlow Connect no conectada.")
+                self.log("INFO", "👉 Abre chrome://extensions, recarga 'CobranzaFlow Connect', vuelve a la pestaña de brcs.dbaifin.com y pulsa Iniciar.")
+                return {
+                    "modo": modo, "nombre_modo": nombre_modo,
+                    "total_leidos": 0, "exitosos": 0, "omitidos": 0, "fallidos": 0,
+                    "detalles": [], "completado": False,
+                    "error": "Extensión no conectada",
+                }
             except (StopAutomationError, InterruptedError):
                 self.log("WARNING", "⏹️ Ejecución detenida por el usuario.")
                 return {"modo": modo, "nombre_modo": nombre_modo, "total_leidos": 0, "exitosos": 0, "omitidos": 0, "fallidos": 0, "detalles": [], "completado": False}
             except Exception as e:
                 if self.stop_requested:
                     return {"modo": modo, "nombre_modo": nombre_modo, "total_leidos": 0, "exitosos": 0, "omitidos": 0, "fallidos": 0, "detalles": [], "completado": False}
-                self.log("INFO", f"Bridge de extensión no disponible ({e}).")
+                # Cualquier excepción inesperada del bridge: NO caer al fallback CDP
+                self.log("ERROR", f"❌ Error inesperado en la extensión: {e}")
+                self.log("INFO", "👉 Recarga la extensión en chrome://extensions y vuelve a pulsar Iniciar.")
+                return {
+                    "modo": modo, "nombre_modo": nombre_modo,
+                    "total_leidos": 0, "exitosos": 0, "omitidos": 0, "fallidos": 0,
+                    "detalles": [], "completado": False,
+                    "error": str(e),
+                }
         
         solo_correo = (modo == "4")
         modo_solo_sms = (modo == "5")
         modo_personalizado_costo = (modo == "6")
         modo_whatsapp = (modo == "7")
-        modo_limite = (modo in ("2", "3"))
+        modo_limite = (modo == "2")
 
         stats = {
             "modo": modo,

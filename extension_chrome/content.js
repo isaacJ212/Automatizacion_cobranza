@@ -881,8 +881,40 @@
     return { ok: true, url: location.href };
   }
 
-  async function mobileOpenNextFromList(timeout = 12000) {
+  function scrollListaSinContacto() {
+    const cards = document.querySelectorAll(".record-card");
+    const lastCard = cards[cards.length - 1];
+    if (lastCard) {
+      lastCard.scrollIntoView({ behavior: "instant", block: "end" });
+    }
+    window.scrollTo(0, document.documentElement.scrollHeight || document.body.scrollHeight);
+    if (lastCard) {
+      let p = lastCard.parentElement;
+      while (p) {
+        if (p.scrollHeight > p.clientHeight + 10) {
+          p.scrollTop = p.scrollHeight;
+        }
+        p = p.parentElement;
+      }
+    }
+  }
+
+  function leerTotalSinContacto() {
+    const titleEl = document.querySelector(".van-nav-bar__title.van-ellipsis") || document.querySelector(".van-nav-bar__title");
+    const titleTxt = titleEl ? textoVisible(titleEl) : "";
+    const mTotal = titleTxt.match(/\((\d+)\)/);
+    return mTotal ? parseInt(mTotal[1], 10) : 0;
+  }
+
+  async function mobileOpenNextFromList(timeoutOrParams = 12000) {
+    const opts = (typeof timeoutOrParams === "object" && timeoutOrParams !== null) ? timeoutOrParams : { timeout: timeoutOrParams };
+    const timeout = opts.timeout || 12000;
     window.__cfBrcsVisited = window.__cfBrcsVisited || new Set();
+    if (Array.isArray(opts.visited_ids)) {
+      for (const vid of opts.visited_ids) {
+        if (vid) window.__cfBrcsVisited.add(String(vid));
+      }
+    }
     if (!location.href.includes("#/compromise")) {
       const btnSin = Array.from(document.querySelectorAll(".quick-actions .action-item")).find((el) =>
         incluyeAlguno(textoVisible(el), ["sin contacto"])
@@ -898,27 +930,70 @@
         await sleep(2200);
       }
     }
-    for (let s = 0; s < 5; s++) {
+
+    // Esperar a que carguen las primeras tarjetas de la lista paginada (10 en 10)
+    for (let w = 0; w < 22; w++) {
+      if (document.querySelectorAll(".record-card").length > 0) break;
+      await sleep(300);
+    }
+
+    // Si la lista quedó vacía tras location.hash directo, recargar vía Inicio -> Sin Contacto
+    if (document.querySelectorAll(".record-card").length === 0 && leerTotalSinContacto() === 0) {
+      location.hash = "#/home";
+      await sleep(2000);
+      const btnSin = Array.from(document.querySelectorAll(".quick-actions .action-item")).find((el) =>
+        incluyeAlguno(textoVisible(el), ["sin contacto"])
+      ) || Array.from(document.querySelectorAll("div, span, button")).filter((el) =>
+        esVisible(el) && incluyeAlguno(textoVisible(el), ["sin contacto"])
+      ).pop();
+      if (btnSin) {
+        realClick(btnSin);
+        await sleep(2400);
+        for (let w = 0; w < 15; w++) {
+          if (document.querySelectorAll(".record-card").length > 0) break;
+          await sleep(300);
+        }
+      }
+    }
+
+    const totalEsperado = leerTotalSinContacto();
+    let prevCount = -1;
+    let sinCambios = 0;
+
+    for (let s = 0; s < 40; s++) {
       checkAbort();
       const cards = Array.from(document.querySelectorAll(".record-card"));
-      for (const card of cards) {
+      for (let idx = 0; idx < cards.length; idx++) {
+        const card = cards[idx];
         const m = textoVisible(card).match(/N[uú]mero de Solicitud\s*(\d+)/i);
-        const cid = m ? m[1] : "";
-        if (cid && !window.__cfBrcsVisited.has(cid)) {
+        const cid = m ? m[1] : `idx_${idx}`;
+        if (!window.__cfBrcsVisited.has(cid)) {
           window.__cfBrcsVisited.add(cid);
           const target = card.querySelector(".user-info") || card;
           realClick(target);
           await sleep(2600);
           await mobileWaitReady(timeout);
           if (location.href.includes("#/detail")) {
-            return { ok: true, url: location.href, via: "sin_contacto" };
+            return { ok: true, url: location.href, via: "sin_contacto", total_esperado: totalEsperado };
           }
         }
       }
-      window.scrollBy(0, 700);
+
+      if (totalEsperado > 0 && cards.length >= totalEsperado) {
+        break;
+      }
+      if (cards.length === prevCount) {
+        sinCambios++;
+        if (sinCambios >= 3) break;
+      } else {
+        sinCambios = 0;
+        prevCount = cards.length;
+      }
+
+      scrollListaSinContacto();
       await sleep(1100);
     }
-    return { ok: false, done: true, reason: "No quedan más clientes en Sin Contacto" };
+    return { ok: false, done: true, reason: `No quedan más clientes en Sin Contacto (total=${totalEsperado || prevCount})` };
   }
 
   async function mobileStartCollection(paramsOrTimeout = 12000) {
@@ -956,7 +1031,8 @@
     return await mobileOpenNextFromList(timeout);
   }
 
-  async function mobileExtractData() {
+  async function mobileExtractData(params = {}) {
+    const skipPhone = Boolean(params.solo_correo || params.skip_phone);
     const mId = location.href.match(/applicationId=(\d+)/);
     const id = mId ? mId[1] : "";
 
@@ -965,12 +1041,21 @@
       const items = Array.from(box.querySelectorAll(".info-item"));
       for (const it of items) {
         const lbl = textoVisible(it.querySelector(".label")).toLowerCase();
-        if (lbl.includes("teléfono") || lbl.includes("telefono")) {
+        if (!skipPhone && (lbl.includes("teléfono") || lbl.includes("telefono"))) {
           const btnTel = it.querySelector("button span") || it.querySelector("button");
           if (btnTel) { realClick(btnTel); await sleep(550); }
-        } else if (lbl.includes("correo")) {
-          const btnMail = it.querySelector("button");
-          if (btnMail) { realClick(btnMail); await sleep(650); }
+        } else if (lbl.includes("correo") || lbl.includes("email") || lbl.includes("e-mail")) {
+          const btnMail = it.querySelector("button span") || it.querySelector("button, .van-icon, [role='button']");
+          if (btnMail) {
+            realClick(btnMail);
+            // Esperar hasta 2s a que la API desenmascare el correo
+            for (let w = 0; w < 10; w++) {
+              await sleep(200);
+              const v = textoVisible(it.querySelector(".value") || it);
+              const m = v.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
+              if (m && !m[0].includes("*")) break;
+            }
+          }
         }
       }
     }
@@ -983,9 +1068,9 @@
       for (const it of items) {
         const lbl = textoVisible(it.querySelector(".label")).toLowerCase();
         const val = textoVisible(it.querySelector(".value") || it);
-        if (lbl.includes("teléfono") || lbl.includes("telefono")) {
+        if (!skipPhone && (lbl.includes("teléfono") || lbl.includes("telefono"))) {
           telefono = val.replace(/\D/g, "");
-        } else if (lbl.includes("correo")) {
+        } else if (lbl.includes("correo") || lbl.includes("email") || lbl.includes("e-mail")) {
           const m = val.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
           if (m && !m[0].includes("*")) correo = m[0];
         } else if (lbl.includes("nombre")) {
@@ -1112,7 +1197,7 @@
       incluyeAlguno(textoVisible(li), [canalTxt])
     );
     if (itemCanal) realClick(itemCanal);
-    await sleep(300);
+    await sleep(450);
     const okCanal = pickerCanal.querySelector(".van-picker__confirm");
     if (okCanal) realClick(okCanal);
     await sleep(500);
@@ -1136,7 +1221,7 @@
       incluyeAlguno(textoVisible(li), [estadoTxt])
     );
     if (itemEst) realClick(itemEst);
-    await sleep(300);
+    await sleep(450);
     const okEst = pickerEst.querySelector(".van-picker__confirm");
     if (okEst) realClick(okEst);
     await sleep(500);
@@ -1176,19 +1261,29 @@
       await sleep(250);
     }
     const errToast = leerToastMovil();
-    throw new Error("El modal Agregar Estado no cerró" + (errToast ? ": " + errToast : ""));
+    const btnCanc = modal.querySelector("button.agregar-btn.cancel") ||
+      Array.from(modal.querySelectorAll("button")).find((b) => incluyeAlguno(textoVisible(b), ["cancelar", "cerrar"]));
+    if (btnCanc) {
+      realClick(btnCanc);
+      await sleep(400);
+    }
+    return { ok: false, reason: "El modal Agregar Estado no cerró" + (errToast ? ": " + errToast : "") };
   }
 
-  async function mobileNextClient() {
+  async function mobileNextClient(params = {}) {
     const prevUrl = location.href;
+    const visitedIds = Array.isArray(params.visited_ids) ? params.visited_ids : [];
     if (prevUrl.includes("from=list")) {
       history.back();
-      await sleep(1800);
+      for (let w = 0; w < 15; w++) {
+        await sleep(300);
+        if (location.href.includes("#/compromise") && document.querySelectorAll(".record-card").length > 0) break;
+      }
       if (!location.href.includes("#/compromise")) {
         location.hash = "#/compromise?status=1";
         await sleep(2000);
       }
-      return await mobileOpenNextFromList(12000);
+      return await mobileOpenNextFromList({ timeout: 12000, visited_ids: visitedIds });
     }
     const btnSig = Array.from(document.querySelectorAll(".bottom-actions .action-btn")).find((b) =>
       incluyeAlguno(textoVisible(b), ["siguiente"])
@@ -1196,7 +1291,7 @@
     if (!btnSig) {
       location.hash = "#/compromise?status=1";
       await sleep(2200);
-      return await mobileOpenNextFromList(12000);
+      return await mobileOpenNextFromList({ timeout: 12000, visited_ids: visitedIds });
     }
     realClick(btnSig);
     await sleep(2800);
@@ -1204,7 +1299,7 @@
     for (let i = 0; i < 14; i++) {
       checkAbort();
       if (location.href.includes("#/home")) {
-        return await mobileOpenNextFromList(12000);
+        return await mobileOpenNextFromList({ timeout: 12000, visited_ids: visitedIds });
       }
       if (location.href !== prevUrl) {
         await mobileWaitReady(10000);
@@ -1376,7 +1471,7 @@
       case "mobile_wait_ready":
         return await mobileWaitReady(params.timeout || 12000);
       case "mobile_extract_data":
-        return await mobileExtractData();
+        return await mobileExtractData(params || {});
       case "mobile_count_collections":
         return mobileCountCollections();
       case "mobile_send_sms":
@@ -1385,7 +1480,7 @@
         abortRequested = false;
         return await mobileAddStatus(params || {});
       case "mobile_next_client":
-        return await mobileNextClient();
+        return await mobileNextClient(params || {});
       case "mobile_scroll_cost":
         return mobileScrollCost();
       case "mobile_scrape_sin_contacto":

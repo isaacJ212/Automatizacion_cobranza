@@ -151,6 +151,13 @@ async function conectarBridge() {
       if (msg.type === "pong") return;
       if (msg.type === "rpc") {
         const result = await ejecutarRpc(msg.method, msg.params || {});
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+          conectarBridge();
+          for (let w = 0; w < 15; w++) {
+            if (ws && ws.readyState === WebSocket.OPEN) break;
+            await new Promise(r => setTimeout(r, 200));
+          }
+        }
         safeSend({
           type: "rpc_result",
           id: msg.id,
@@ -397,7 +404,8 @@ async function ejecutarRpc(method, params) {
       case "mobile_next_client":
       case "mobile_scroll_cost":
       case "mobile_scrape_sin_contacto": {
-        const timeoutMs = Math.max(params.timeout || 0, (method === "add_collection" || method === "mobile_add_status") ? 45000 : 35000);
+        const longMethods = ["add_collection", "mobile_add_status", "mobile_next_client", "mobile_start_collection"];
+        const timeoutMs = Math.max(params.timeout || 0, longMethods.includes(method) ? 45000 : 35000);
         return await enviarAPestana(params.tab_id, {
           action: "DOM",
           method,
