@@ -227,6 +227,8 @@ async function encontrarPestanaCobranza(targetSite = "pc") {
     return (
       mobileTabs.find(t => t.active && t.url.includes("detail")) ||
       mobileTabs.find(t => t.url.includes("detail")) ||
+      mobileTabs.find(t => t.active && !t.url.includes("login")) ||
+      mobileTabs.find(t => !t.url.includes("login")) ||
       mobileTabs.find(t => t.active) ||
       mobileTabs[0]
     );
@@ -370,6 +372,12 @@ async function ejecutarRpc(method, params) {
 
       case "get_url": {
         const tab = await chrome.tabs.get(params.tab_id);
+        try {
+          const evalRes = await enviarAPestana(params.tab_id, { action: "EVAL", expression: "window.location.href", args: [] }, 3000, 1);
+          if (evalRes && typeof evalRes.result === "string" && evalRes.result.startsWith("http")) {
+            return { url: evalRes.result };
+          }
+        } catch (_) {}
         return { url: tab.url };
       }
 

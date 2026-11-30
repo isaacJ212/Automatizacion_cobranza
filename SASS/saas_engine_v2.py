@@ -1988,16 +1988,24 @@ class SaaSAutomationEngine:
         tab = bridge.ensure_cobranza_tab(target_site=target_ext_site, open_if_missing=True)
         self.log("INFO", f"Pestaña móvil activa ({dominio_activo}): {tab.get('url')}")
         bridge.activate()
+        time.sleep(0.5)
 
-        url = bridge.get_url() or ""
-        if dominio_activo not in url:
+        try:
+            url = bridge.evaluate("window.location.href") or bridge.get_url() or ""
+        except Exception:
+            url = bridge.get_url() or ""
+
+        if dominio_activo not in url or "login" in url.lower():
             self.log("INFO", f"Navegando al panel ({self.url_home})...")
             bridge.goto(self.url_home, timeout=25)
             time.sleep(2.5)
-            url = bridge.get_url() or ""
+            try:
+                url = bridge.evaluate("window.location.href") or bridge.get_url() or ""
+            except Exception:
+                url = bridge.get_url() or ""
 
         if "login" in url.lower():
-            self.log("ERROR", f"❌ No hay sesión iniciada en {dominio_activo}. Inicia sesión primero.")
+            self.log("ERROR", f"❌ No hay sesión iniciada en {dominio_activo} dentro de este navegador. Abre {dominio_activo} en esta misma app e inicia sesión primero.")
             return stats
 
         if modo == "7":
