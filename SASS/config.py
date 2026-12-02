@@ -44,11 +44,11 @@ if WAHA_URL == "http://waha:3000":
         WAHA_URL = "http://127.0.0.1:3000"
 WAHA_API_KEY = os.getenv("WAHA_API_KEY", "")
 WAHA_SESSION = os.getenv("WAHA_SESSION", "").strip()
-WAHA_DELAY_MIN = float(os.getenv("WAHA_DELAY_MIN", "5"))
-WAHA_DELAY_MAX = float(os.getenv("WAHA_DELAY_MAX", "12"))
-WAHA_BATCH_PAUSE_EVERY = int(os.getenv("WAHA_BATCH_PAUSE_EVERY", "15"))
-WAHA_BATCH_PAUSE_SECONDS = float(os.getenv("WAHA_BATCH_PAUSE_SECONDS", "30"))
-WAHA_CHECK_EXISTS = os.getenv("WAHA_CHECK_EXISTS", "true").lower() == "true"
+WAHA_DELAY_MIN = float(os.getenv("WAHA_DELAY_MIN", "25"))
+WAHA_DELAY_MAX = float(os.getenv("WAHA_DELAY_MAX", "55"))
+WAHA_BATCH_PAUSE_EVERY = int(os.getenv("WAHA_BATCH_PAUSE_EVERY", "5"))
+WAHA_BATCH_PAUSE_SECONDS = float(os.getenv("WAHA_BATCH_PAUSE_SECONDS", "120"))
+WAHA_CHECK_EXISTS = os.getenv("WAHA_CHECK_EXISTS", "false").lower() == "true"
 WAHA_TYPING_SIM = os.getenv("WAHA_TYPING_SIM", "true").lower() == "true"
 WAHA_DAILY_LIMIT = int(os.getenv("WAHA_DAILY_LIMIT", "120"))
 

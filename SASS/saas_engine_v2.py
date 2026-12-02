@@ -534,11 +534,14 @@ class SaaSAutomationEngine:
         sess = self._resolver_sesion_waha()
         chat_id = f"{digits}@c.us"
 
-        # 0. Micro-variación anti-hash (agrega variación sutil invisible o de puntuación para evitar detección de mensaje idéntico masivo)
-        variantes_cierre = ["", ".", " ", "!", ""]
-        mensaje_unico = mensaje.rstrip() + random.choice(variantes_cierre)
+        # 0. Micro-variación anti-hash (variación sutil de saludo/cierre + espacios invisibles para evitar detección de mensaje idéntico masivo)
+        variantes_cierre = ["", ".", " ", "!", " 👍", " 🙏"]
+        zw_pad = random.choice(["", "\u200b", "\u200c"])
+        mensaje_unico = mensaje.rstrip() + random.choice(variantes_cierre) + zw_pad
 
         # 1. Anti-baneo: esperar pausa humana entre envíos consecutivos y descanso de lote
+        if self._waha_sent_count == 0 and self.waha_delay_min < 15:
+            self.log("WARNING", f"⚠️ Anti-Baneo WAHA: delay mínimo actual ({self.waha_delay_min:.0f}s) es bajo para WhatsApp personal. Se recomienda ≥25s o usar WhatsApp Business.")
         if self._waha_sent_count > 0:
             # Pausa larga cada 50 envíos en la jornada (simula descanso humano)
             if hasattr(self, '_waha_pausa_larga_cada') and self._waha_pausa_larga_cada > 0:
@@ -563,6 +566,7 @@ class SaaSAutomationEngine:
                 r = random.betavariate(2, 1.5) if hi > lo else 0.0
                 espera = lo + r * (hi - lo) if hi > 0 else 0.0
                 if espera > 0:
+                    self.log("INFO", f"⏳ Anti-Baneo WAHA: esperando {espera:.0f}s antes del siguiente envío...")
                     self._sleep_interruptible(espera)
 
         try:
@@ -2078,7 +2082,12 @@ class SaaSAutomationEngine:
                 except (ConnectionError, TimeoutError, RuntimeError) as e_rpc:
                     err_low = str(e_rpc).lower()
                     es_transitorio = isinstance(e_rpc, (ConnectionError, TimeoutError)) or any(
-                        k in err_low for k in ("desconectada", "agent", "loop", "timeout", "message channel", "could not establish")
+                        k in err_low for k in (
+                            "desconectada", "agent", "loop", "timeout",
+                            "message channel", "could not establish",
+                            "no tab with id", "tab not found",
+                            "no se pudo inyectar", "receiving end does not exist"
+                        )
                     ) or not err_low
                     if intento_ext == 0 and es_transitorio and not self.stop_requested:
                         self.log("WARNING", f"⚠️ Reconectando extensión tras pausa/timeout ({e_rpc or 'timeout'})...")

@@ -86,7 +86,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         const token = inputUserToken.value.trim();
         await chrome.storage.local.set({ backendUrl, userToken: token });
         statusLog.textContent = "Reconectando bridge...";
-        // El service worker reacciona a storage.onChanged
+        try {
+            await chrome.runtime.sendMessage({ action: "RECONNECT_BRIDGE" });
+        } catch (_) {}
         setTimeout(refrescarBridge, 1500);
     });
 

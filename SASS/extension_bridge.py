@@ -185,12 +185,14 @@ class SyncExtensionBridge:
             raise InterruptedError("Ejecución detenida por el usuario")
         if isinstance(result, dict) and result.get("error"):
             raise RuntimeError(result["error"])
+        if isinstance(result, dict) and result.get("resolved_tab_id"):
+            self.tab_id = result["resolved_tab_id"]
         return result
 
     def ensure_cobranza_tab(self, target_site: str = "mobile", open_if_missing: bool = False) -> Dict[str, Any]:
         info = self.call(
             "get_cobranza_tab",
-            {"target_site": "mobile", "open_if_missing": open_if_missing},
+            {"target_site": target_site, "open_if_missing": open_if_missing},
             timeout=25 if open_if_missing else 10,
         )
         self.tab_id = info.get("tab_id")

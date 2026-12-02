@@ -15,6 +15,7 @@ let ws = null;
 let backendUrl = null;
 let reconnectTimer = null;
 let agentId = null;
+let connectingPromise = null;
 
 chrome.runtime.onInstalled.addListener(() => {
   conectarBridge();
@@ -25,6 +26,11 @@ chrome.runtime.onStartup.addListener(() => {
 
 // Listener para ejecución en Main World (bypassea CSP y da acceso a React Fiber / rc-form)
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.action === "RECONNECT_BRIDGE") {
+    desconectar();
+    conectarBridge().then(() => sendResponse({ ok: true })).catch(e => sendResponse({ ok: false, error: e.message }));
+    return true;
+  }
   if (request.action === "EXECUTE_MAIN_SCRIPT" && sender && sender.tab) {
     if (chrome.scripting && chrome.scripting.executeScript) {
       chrome.scripting.executeScript({
@@ -73,13 +79,22 @@ function detenerKeepAlive() {
   }
 }
 
-chrome.alarms.create("cf_bridge_keepalive", { periodInMinutes: 1 });
+chrome.alarms.get("cf_bridge_keepalive", (existing) => {
+  if (!existing) {
+    try {
+      chrome.alarms.create("cf_bridge_keepalive", { periodInMinutes: 0.5 });
+    } catch (_) {
+      chrome.alarms.create("cf_bridge_keepalive", { periodInMinutes: 1 });
+    }
+  }
+});
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "cf_bridge_keepalive") {
     if (!ws || ws.readyState !== WebSocket.OPEN) {
       conectarBridge();
     } else {
       safeSend({ type: "ping", ts: Date.now() });
+      try { chrome.runtime.getPlatformInfo(() => {}); } catch (_) {}
       iniciarKeepAlive();
     }
   }
@@ -116,73 +131,94 @@ async function resolverBackend() {
 }
 
 async function conectarBridge() {
-  try {
-    backendUrl = await resolverBackend();
-    const wsUrl = backendUrl.replace(/^http/, "ws") + "/ws/extension-bridge";
-    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
-      return;
-    }
-
-    ws = new WebSocket(wsUrl);
-
-    ws.onopen = () => {
-      console.log("[CobranzaFlow] Bridge conectado a", wsUrl);
-      safeSend({
-        type: "hello",
-        name: "CobranzaFlow Connect",
-        version: chrome.runtime.getManifest().version,
-        userAgent: navigator.userAgent
-      });
-      actualizarBadge(true);
-      iniciarKeepAlive();
-    };
-
-    ws.onmessage = async (ev) => {
-      let msg;
-      try { msg = JSON.parse(ev.data); } catch { return; }
-      if (msg.type === "welcome") {
-        agentId = msg.agent_id;
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+    return;
+  }
+  if (connectingPromise) {
+    return connectingPromise;
+  }
+  connectingPromise = (async () => {
+    try {
+      backendUrl = await resolverBackend();
+      const wsUrl = backendUrl.replace(/^http/, "ws") + "/ws/extension-bridge";
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
         return;
       }
-      if (msg.type === "ping") {
-        safeSend({ type: "pong", ts: msg.ts });
-        return;
-      }
-      if (msg.type === "pong") return;
-      if (msg.type === "rpc") {
-        const result = await ejecutarRpc(msg.method, msg.params || {});
-        if (!ws || ws.readyState !== WebSocket.OPEN) {
-          conectarBridge();
-          for (let w = 0; w < 15; w++) {
-            if (ws && ws.readyState === WebSocket.OPEN) break;
-            await new Promise(r => setTimeout(r, 200));
-          }
-        }
+
+      ws = new WebSocket(wsUrl);
+
+      ws.onopen = () => {
+        console.log("[CobranzaFlow] Bridge conectado a", wsUrl);
         safeSend({
-          type: "rpc_result",
-          id: msg.id,
-          ok: !result.error,
-          result: result.error ? undefined : result,
-          error: result.error || undefined
+          type: "hello",
+          name: "CobranzaFlow Connect",
+          version: chrome.runtime.getManifest().version,
+          userAgent: navigator.userAgent
         });
-      }
-    };
+        actualizarBadge(true);
+        iniciarKeepAlive();
+      };
 
-    ws.onclose = (ev) => {
-      console.log(`[CobranzaFlow] Bridge desconectado (código: ${ev.code}, razón: ${ev.reason || 'sin detalle'})`);
-      actualizarBadge(false);
+      ws.onmessage = async (ev) => {
+        let msg;
+        try { msg = JSON.parse(ev.data); } catch { return; }
+        if (msg.type === "welcome") {
+          agentId = msg.agent_id;
+          return;
+        }
+        if (msg.type === "ping") {
+          safeSend({ type: "pong", ts: msg.ts });
+          try { chrome.runtime.getPlatformInfo(() => {}); } catch (_) {}
+          return;
+        }
+        if (msg.type === "pong") return;
+        if (msg.type === "rpc") {
+          const rpcPulse = setInterval(() => {
+            try { chrome.runtime.getPlatformInfo(() => {}); } catch (_) {}
+          }, 10000);
+          let result;
+          try {
+            result = await ejecutarRpc(msg.method, msg.params || {});
+          } finally {
+            clearInterval(rpcPulse);
+          }
+          if (!ws || ws.readyState !== WebSocket.OPEN) {
+            await conectarBridge();
+            for (let w = 0; w < 15; w++) {
+              if (ws && ws.readyState === WebSocket.OPEN) break;
+              await new Promise(r => setTimeout(r, 200));
+            }
+          }
+          safeSend({
+            type: "rpc_result",
+            id: msg.id,
+            ok: !result.error,
+            result: result.error ? undefined : result,
+            error: result.error || undefined
+          });
+        }
+      };
+
+      ws.onclose = (ev) => {
+        console.log(`[CobranzaFlow] Bridge desconectado (código: ${ev.code}, razón: ${ev.reason || 'sin detalle'})`);
+        ws = null;
+        actualizarBadge(false);
+        detenerKeepAlive();
+        programarReintento();
+      };
+      ws.onerror = (err) => {
+        console.warn("[CobranzaFlow] Bridge WS error:", err);
+        try { if (ws) ws.close(); } catch (_) {}
+      };
+    } catch (e) {
+      console.warn("[CobranzaFlow] Bridge error:", e);
       detenerKeepAlive();
       programarReintento();
-    };
-    ws.onerror = (err) => {
-      console.warn("[CobranzaFlow] Bridge WS error:", err);
-      try { ws.close(); } catch (_) {}
-    };
-  } catch (e) {
-    console.warn("[CobranzaFlow] Bridge error:", e);
-    detenerKeepAlive();
-    programarReintento();
-  }
+    } finally {
+      connectingPromise = null;
+    }
+  })();
+  return connectingPromise;
 }
 
 function desconectar() {
@@ -253,6 +289,25 @@ async function encontrarPestanaCobranza(targetSite = "pc") {
   return pcTabs[0];
 }
 
+async function resolverTabValida(tabId, preferredSite = "mobile") {
+  if (tabId) {
+    try {
+      const existing = await chrome.tabs.get(tabId);
+      if (existing && existing.id) return existing.id;
+    } catch (_) {
+      // La pestaña anterior fue cerrada o reemplazada; re-resolver dinámicamente
+    }
+  }
+  const order = preferredSite === "pc" ? ["pc", "mobile", "vecs"] : (preferredSite === "vecs" ? ["vecs", "mobile", "pc"] : ["mobile", "vecs", "pc"]);
+  for (const site of order) {
+    const found = await encontrarPestanaCobranza(site);
+    if (found && found.id) return found.id;
+  }
+  const anyTabs = await chrome.tabs.query({ url: "*://*.dbaifin.com/*" });
+  if (anyTabs && anyTabs.length) return anyTabs[0].id;
+  throw new Error("No hay pestaña de dbaifin.com abierta. Ábrela e inicia sesión.");
+}
+
 async function asegurarContentScript(tabId) {
   try {
     await chrome.tabs.sendMessage(tabId, { action: "PING_AGENT" });
@@ -271,15 +326,23 @@ async function asegurarContentScript(tabId) {
   }
 }
 
-async function enviarAPestana(tabId, payload, timeoutMs = 20000, maxIntentos = 2) {
+async function enviarAPestana(tabId, payload, timeoutMs = 20000, maxIntentos = 2, preferredSite = "mobile") {
+  let activeTabId = await resolverTabValida(tabId, preferredSite);
   for (let intento = 1; intento <= maxIntentos; intento++) {
-    const ok = await asegurarContentScript(tabId);
-    if (!ok && intento === maxIntentos) throw new Error("No se pudo inyectar el agente en la pestaña de cobranza");
+    const ok = await asegurarContentScript(activeTabId);
+    if (!ok) {
+      // Reintentar resolviendo pestaña por si la pestaña murió entre llamadas
+      activeTabId = await resolverTabValida(null, preferredSite);
+      const ok2 = await asegurarContentScript(activeTabId);
+      if (!ok2 && intento === maxIntentos) {
+        throw new Error("No se pudo inyectar el agente en la pestaña de cobranza");
+      }
+    }
 
     try {
       const resp = await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error("Timeout esperando respuesta de la pestaña")), timeoutMs);
-        chrome.tabs.sendMessage(tabId, payload, (response) => {
+        chrome.tabs.sendMessage(activeTabId, payload, (response) => {
           clearTimeout(timer);
           if (chrome.runtime.lastError) {
             reject(new Error(chrome.runtime.lastError.message));
@@ -288,15 +351,20 @@ async function enviarAPestana(tabId, payload, timeoutMs = 20000, maxIntentos = 2
           resolve(response);
         });
       });
+      if (resp && typeof resp === "object" && activeTabId !== tabId) {
+        resp.resolved_tab_id = activeTabId;
+      }
       return resp;
     } catch (err) {
       const msg = err.message || "";
-      // Si el canal se cerró por navegación SPA en curso o cambio de pestaña, reintentar tras breve pausa
-      if (
-        (msg.includes("message channel closed") || msg.includes("Could not establish connection")) &&
-        intento < maxIntentos
-      ) {
-        await new Promise(r => setTimeout(r, 1200));
+      const esRecuperable =
+        msg.includes("message channel closed") ||
+        msg.includes("Could not establish connection") ||
+        msg.includes("No tab with id") ||
+        msg.includes("Receiving end does not exist");
+      if (esRecuperable && intento < maxIntentos) {
+        await new Promise(r => setTimeout(r, 1000));
+        activeTabId = await resolverTabValida(null, preferredSite);
         continue;
       }
       throw err;
@@ -353,32 +421,33 @@ async function ejecutarRpc(method, params) {
       }
 
       case "activate_tab": {
-        const tabId = params.tab_id;
+        const tabId = await resolverTabValida(params.tab_id, params.target_site || "mobile");
         await chrome.tabs.update(tabId, { active: true });
         const tab = await chrome.tabs.get(tabId);
         if (tab.windowId) await chrome.windows.update(tab.windowId, { focused: true });
-        return { ok: true };
+        return { ok: true, resolved_tab_id: tabId !== params.tab_id ? tabId : undefined };
       }
 
       case "goto": {
-        const tabId = params.tab_id;
+        const tabId = await resolverTabValida(params.tab_id, params.target_site || "mobile");
         await chrome.tabs.update(tabId, { url: params.url });
         // Esperar carga
         await esperarTabCompleta(tabId, params.timeout || 20000);
         await asegurarContentScript(tabId);
         const tab = await chrome.tabs.get(tabId);
-        return { ok: true, url: tab.url };
+        return { ok: true, url: tab.url, resolved_tab_id: tabId !== params.tab_id ? tabId : undefined };
       }
 
       case "get_url": {
-        const tab = await chrome.tabs.get(params.tab_id);
+        const tabId = await resolverTabValida(params.tab_id, params.target_site || "mobile");
+        const tab = await chrome.tabs.get(tabId);
         try {
-          const evalRes = await enviarAPestana(params.tab_id, { action: "EVAL", expression: "window.location.href", args: [] }, 3000, 1);
+          const evalRes = await enviarAPestana(tabId, { action: "EVAL", expression: "window.location.href", args: [] }, 3000, 1);
           if (evalRes && typeof evalRes.result === "string" && evalRes.result.startsWith("http")) {
-            return { url: evalRes.result };
+            return { url: evalRes.result, resolved_tab_id: tabId !== params.tab_id ? tabId : undefined };
           }
         } catch (_) {}
-        return { url: tab.url };
+        return { url: tab.url, resolved_tab_id: tabId !== params.tab_id ? tabId : undefined };
       }
 
       case "evaluate": {
@@ -498,7 +567,7 @@ async function ejecutarRpc(method, params) {
       }
 
       case "screenshot": {
-        const tabId = params.tab_id;
+        const tabId = await resolverTabValida(params.tab_id, params.target_site || "mobile");
         const tab = await chrome.tabs.get(tabId);
         if (tab && tab.windowId) {
           await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
