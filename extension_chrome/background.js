@@ -17,6 +17,7 @@ let reconnectTimer = null;
 let agentId = null;
 let connectingPromise = null;
 let wsOpenTs = 0;
+let lastServerActivityTs = 0;
 let wsQuickCloseCount = 0;
 let httpPollingActive = false;
 let httpPollLoopRunning = false;
@@ -33,6 +34,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === "RECONNECT_BRIDGE") {
     wsQuickCloseCount = 0;
     httpPollingActive = false;
+    chrome.storage.local.remove("preferHttpPoll").catch(() => {});
     desconectar();
     conectarBridge().then(() => sendResponse({ ok: true })).catch(e => sendResponse({ ok: false, error: e.message }));
     return true;
@@ -67,6 +69,12 @@ function iniciarKeepAlive() {
   // Enviar ping cada 15 segundos para evitar que Chrome mate el Service Worker por inactividad (límite de 30s)
   keepAliveTimer = setInterval(() => {
     if (ws && ws.readyState === WebSocket.OPEN) {
+      // Si pasaron >35s sin respuesta del servidor (típico al cambiar de WiFi a Datos Móviles), forzar reconexión
+      if (lastServerActivityTs && (Date.now() - lastServerActivityTs) > 35000) {
+        console.warn("[CobranzaFlow] Socket sin respuesta tras cambio de red; reconectando...");
+        try { ws.close(); } catch (_) {}
+        return;
+      }
       safeSend({ type: "ping", ts: Date.now() });
       try {
         // Refrescar el ciclo de vida de Chrome MV3
@@ -112,12 +120,26 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 chrome.storage.onChanged.addListener((changes) => {
-  if (changes.backendUrl) {
-    backendUrl = (changes.backendUrl.newValue || "").replace(/\/$/, "");
+  if (changes.backendUrl || changes.userToken) {
+    if (changes.backendUrl) {
+      backendUrl = (changes.backendUrl.newValue || "").replace(/\/$/, "");
+    }
     desconectar();
     conectarBridge();
   }
 });
+
+// Reconectar inmediatamente si el teléfono cambia de WiFi a Datos Móviles o recupera señal
+if (typeof self !== "undefined" && self.addEventListener) {
+  self.addEventListener("online", () => {
+    console.log("[CobranzaFlow] Red restaurada (online); reconectando bridge...");
+    if (httpPollingActive) {
+      if (!httpPollLoopRunning) iniciarHttpBridge();
+    } else if (!ws || ws.readyState !== WebSocket.OPEN) {
+      conectarBridge();
+    }
+  });
+}
 
 async function fetchConTimeout(url, timeoutMs = 2500) {
   const ctrl = new AbortController();
@@ -172,13 +194,15 @@ async function iniciarHttpBridge() {
       try {
         if (!backendUrl) backendUrl = await resolverBackend();
         if (!agentId) {
+          const stTok = await chrome.storage.local.get(["userToken"]).catch(() => ({}));
           const rHello = await fetch(`${backendUrl}/api/extension-bridge/hello`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               name: "CobranzaFlow Connect",
               version: chrome.runtime.getManifest().version,
-              userAgent: navigator.userAgent
+              userAgent: navigator.userAgent,
+              token: stTok.userToken || ""
             })
           });
           const dHello = await rHello.json();
@@ -247,6 +271,14 @@ async function conectarBridge() {
     if (!httpPollLoopRunning) iniciarHttpBridge();
     return;
   }
+  try {
+    const pref = await chrome.storage.local.get(["preferHttpPoll"]);
+    if (pref && pref.preferHttpPoll && (Date.now() - pref.preferHttpPoll) < 6 * 3600 * 1000) {
+      backendUrl = await resolverBackend();
+      iniciarHttpBridge();
+      return;
+    }
+  } catch (_) {}
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
     return;
   }
@@ -263,20 +295,24 @@ async function conectarBridge() {
 
       ws = new WebSocket(wsUrl);
 
-      ws.onopen = () => {
+      ws.onopen = async () => {
         wsOpenTs = Date.now();
+        lastServerActivityTs = Date.now();
         console.log("[CobranzaFlow] Bridge conectado a", wsUrl);
+        const stTok = await chrome.storage.local.get(["userToken"]).catch(() => ({}));
         safeSend({
           type: "hello",
           name: "CobranzaFlow Connect",
           version: chrome.runtime.getManifest().version,
-          userAgent: navigator.userAgent
+          userAgent: navigator.userAgent,
+          token: stTok.userToken || ""
         });
         actualizarBadge(true);
         iniciarKeepAlive();
       };
 
       ws.onmessage = async (ev) => {
+        lastServerActivityTs = Date.now();
         let msg;
         try { msg = JSON.parse(ev.data); } catch { return; }
         if (msg.type === "welcome") {
@@ -328,8 +364,10 @@ async function conectarBridge() {
         } else {
           wsQuickCloseCount = 0;
         }
-        if (wsQuickCloseCount >= 2) {
+        const isAndroid = /Android/i.test(navigator.userAgent || "");
+        if (wsQuickCloseCount >= (isAndroid ? 1 : 2)) {
           agentId = null;
+          chrome.storage.local.set({ preferHttpPoll: Date.now() }).catch(() => {});
           iniciarHttpBridge();
           return;
         }
@@ -553,8 +591,12 @@ async function ejecutarRpc(method, params) {
       case "activate_tab": {
         const tabId = await resolverTabValida(params.tab_id, params.target_site || "mobile");
         await chrome.tabs.update(tabId, { active: true });
-        const tab = await chrome.tabs.get(tabId);
-        if (tab.windowId) await chrome.windows.update(tab.windowId, { focused: true });
+        try {
+          const tab = await chrome.tabs.get(tabId);
+          if (tab && tab.windowId && chrome.windows && chrome.windows.update) {
+            await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+          }
+        } catch (_) {}
         return { ok: true, resolved_tab_id: tabId !== params.tab_id ? tabId : undefined };
       }
 
@@ -653,7 +695,7 @@ async function ejecutarRpc(method, params) {
         }
 
         // Enfocar la ventana del navegador para Modo Visual (ver SMS y colección en tiempo real)
-        if (detailTab && detailTab.windowId) {
+        if (detailTab && detailTab.windowId && chrome.windows && chrome.windows.update) {
           try {
             await chrome.windows.update(detailTab.windowId, { focused: true });
           } catch (_) {}
@@ -690,7 +732,9 @@ async function ejecutarRpc(method, params) {
           try {
             await chrome.tabs.update(listId, { active: true });
             const t = await chrome.tabs.get(listId);
-            if (t.windowId) await chrome.windows.update(t.windowId, { focused: true });
+            if (t && t.windowId && chrome.windows && chrome.windows.update) {
+              await chrome.windows.update(t.windowId, { focused: true }).catch(() => {});
+            }
           } catch (_) {}
         }
         return { ok: true, tab_id: listId };
@@ -698,17 +742,20 @@ async function ejecutarRpc(method, params) {
 
       case "screenshot": {
         const tabId = await resolverTabValida(params.tab_id, params.target_site || "mobile");
-        const tab = await chrome.tabs.get(tabId);
-        if (tab && tab.windowId) {
+        const tab = await chrome.tabs.get(tabId).catch(() => null);
+        if (tab && tab.windowId && chrome.windows && chrome.windows.update) {
           await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
         }
-        await chrome.tabs.update(tabId, { active: true });
+        await chrome.tabs.update(tabId, { active: true }).catch(() => {});
         await new Promise(r => setTimeout(r, 180));
         try {
-          const dataUrl = await chrome.tabs.captureVisibleTab(tab ? tab.windowId : null, { format: "jpeg", quality: 55 });
+          if (typeof chrome.tabs.captureVisibleTab !== "function") {
+            throw new Error("captureVisibleTab no disponible");
+          }
+          const dataUrl = await chrome.tabs.captureVisibleTab(tab && tab.windowId ? tab.windowId : undefined, { format: "jpeg", quality: 55 });
           return { data_url: dataUrl };
         } catch (errCap) {
-          // Fallback: renderizar #costInfo en canvas dentro de la pestaña si captureVisibleTab falla
+          // Fallback: renderizar #costInfo en canvas dentro de la pestaña si captureVisibleTab falla (común en Android)
           const fb = await enviarAPestana(tabId, {
             action: "DOM",
             method: "mobile_render_cost_image",

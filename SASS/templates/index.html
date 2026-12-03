@@ -475,8 +475,8 @@
                             <div>
                                 <label class="block text-[11px] font-semibold text-slate-400 mb-1">Ejecución</label>
                                 <select id="selectBrowserMode" onchange="actualizarHelperBrowserMode()" class="w-full px-3 py-2.5 rounded-xl bg-slate-800/90 border border-slate-700 text-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                                    <option value="cdp" selected>Esta PC / Navegador Activo (Brave / Chrome / Edge)</option>
-                                    <option value="headless">Nube / Autónomo (Móvil Android / Segundo plano)</option>
+                                    <option value="cdp" selected>Este Navegador / Extensión (PC o Android Quetta)</option>
+                                    <option value="headless">Nube / Autónomo (Segundo plano en servidor)</option>
                                 </select>
                             </div>
                         </div>
@@ -1071,9 +1071,11 @@
         function conectarStreamLogs(executionId) {
             if (activeEventSource) activeEventSource.close();
 
+            let sseErrors = 0;
             activeEventSource = new EventSource(`/api/automation/stream/${executionId}`);
             
             activeEventSource.onmessage = (event) => {
+                sseErrors = 0;
                 const item = JSON.parse(event.data);
                 if (item.type === 'log') {
                     agregarLog(item.nivel, item.mensaje, item.cliente_id);
@@ -1092,8 +1094,12 @@
             };
 
             activeEventSource.onerror = () => {
-                activeEventSource.close();
-                setBotonesEstado(false);
+                sseErrors++;
+                // En móvil (WiFi <-> Datos o al cambiar de pestaña) EventSource reintenta solo; no cerrar en el primer micro-corte
+                if (activeEventSource && (activeEventSource.readyState === EventSource.CLOSED || sseErrors >= 6)) {
+                    activeEventSource.close();
+                    setBotonesEstado(false);
+                }
             };
         }
 
@@ -1306,7 +1312,7 @@
                     el.innerHTML = `✅ <strong>Brave / Edge CDP detectado (puerto ${st.cdp_port}).</strong> Operará sobre <strong>${siteLabel}</strong>${siteOpen ? ' (pestaña detectada en tu ventana)' : ' (se abrirá sin tocar el otro sitio)'}.`;
                     el.className = 'text-[11px] text-emerald-300 bg-emerald-950/30 p-2.5 rounded-xl border border-emerald-500/30 leading-snug';
                 } else {
-                    el.innerHTML = `💻 <strong>Esta PC / Navegador Activo:</strong> Conecta a Brave/Edge (puerto 9222/9223) o a la extensión CobranzaFlow Connect para <strong>${siteLabel}</strong>.`;
+                    el.innerHTML = `📱💻 <strong>Este Navegador / Extensión:</strong> Conecta la extensión CobranzaFlow Connect en Quetta (Android) o PC para operar sobre <strong>${siteLabel}</strong>.`;
                     el.className = 'text-[11px] text-indigo-300 bg-indigo-950/30 p-2.5 rounded-xl border border-indigo-500/30 leading-snug';
                 }
             }).catch(() => {});

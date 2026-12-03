@@ -2093,7 +2093,7 @@ class SaaSAutomationEngine:
                         self.log("WARNING", f"⚠️ Reconectando extensión tras pausa/timeout ({e_rpc or 'timeout'})...")
                         if bridge.wait_for_agent(retries=6, delay=2.0):
                             try:
-                                bridge.ensure_cobranza_tab(target_site="mobile", open_if_missing=False)
+                                bridge.ensure_cobranza_tab(target_site=target_ext_site, open_if_missing=False)
                             except Exception:
                                 pass
                             continue
@@ -2343,7 +2343,11 @@ class SaaSAutomationEngine:
             "via": "extension",
         }
 
-        bridge = SyncExtensionBridge(bridge_hub, event_loop, client_ip=client_ip, client_is_mobile=client_is_mobile)
+        user_tok = (self.config_user or {}).get("token")
+        bridge = SyncExtensionBridge(
+            bridge_hub, event_loop,
+            client_ip=client_ip, client_is_mobile=client_is_mobile, user_token=user_tok,
+        )
         if not bridge.available():
             raise ConnectionError("Extensión CobranzaFlow Connect no conectada en este dispositivo")
         self._active_bridge = bridge
@@ -2404,7 +2408,10 @@ class SaaSAutomationEngine:
         if browser_mode != "headless" and event_loop is not None:
             try:
                 from extension_bridge import bridge_hub
-                agente_disp = bridge_hub.get_agent_for_client(client_ip=client_ip, is_mobile=client_is_mobile)
+                user_tok = (self.config_user or {}).get("token")
+                agente_disp = bridge_hub.get_agent_for_client(
+                    client_ip=client_ip, is_mobile=client_is_mobile, user_token=user_tok
+                )
                 if agente_disp:
                     return self._ejecutar_via_extension(
                         modo, max_clientes, modo_visual, event_loop, nombre_modo,

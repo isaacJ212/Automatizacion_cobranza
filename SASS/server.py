@@ -46,6 +46,31 @@ os.makedirs(STATIC_DIR, exist_ok=True)
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
+
+def _get_client_ip(conn) -> str:
+    """Extrae la IP real del cliente respetando proxies inversos (Nginx/Cloudflare/Azure)."""
+    try:
+        headers = getattr(conn, "headers", None)
+        if headers:
+            xff = headers.get("x-forwarded-for") or headers.get("X-Forwarded-For")
+            if xff:
+                first = xff.split(",")[0].strip()
+                if first:
+                    return first
+            xri = headers.get("x-real-ip") or headers.get("X-Real-IP")
+            if xri:
+                return xri.strip()
+        client = getattr(conn, "client", None)
+        if client and getattr(client, "host", None):
+            return client.host
+    except Exception:
+        pass
+    return "127.0.0.1"
+
+
+def _is_mobile_ua(ua: str) -> bool:
+    return bool(re.search(r"Android|iPhone|iPad|iPod|Mobile", ua or "", re.I))
+
 # =====================================================================
 # MODELOS PYDANTIC
 # =====================================================================
@@ -151,7 +176,7 @@ async def get_admin(request: Request):
 # =====================================================================
 @app.post("/api/auth/validate")
 async def api_validate_token(req: ValidateTokenRequest, request: Request):
-    ip = request.client.host if request.client else "127.0.0.1"
+    ip = _get_client_ip(request)
     valid, user, error_msg = db_client.validar_acceso_token(
         token=req.token,
         device_id=req.device_id,
@@ -789,7 +814,7 @@ async def _stop_background_tasks():
 @app.websocket("/ws/extension-bridge")
 async def ws_extension_bridge(websocket: WebSocket):
     """La extensión CobranzaFlow Connect se enlaza aquí y controla la pestaña activa."""
-    client_ip = websocket.client.host if websocket.client else "desconocido"
+    client_ip = _get_client_ip(websocket)
     await websocket.accept()
     bridge_hub.bind_loop(asyncio.get_running_loop())
     agent = None
@@ -820,7 +845,7 @@ async def ws_extension_bridge(websocket: WebSocket):
                 elif "Firefox/" in ua: browser_name = "Firefox"
                 elif "OPR/" in ua: browser_name = "Opera"
 
-                is_mob = bool(re.search(r"Android|iPhone|iPad|iPod|Mobile", ua, re.I))
+                is_mob = _is_mobile_ua(ua)
                 agent = await bridge_hub.register(websocket, meta={
                     "name": data.get("name"),
                     "version": v,
@@ -828,6 +853,8 @@ async def ws_extension_bridge(websocket: WebSocket):
                     "ip": client_ip,
                     "browser": browser_name,
                     "is_mobile": is_mob,
+                    "token": (data.get("token") or "").strip(),
+                    "transport": "websocket",
                 })
                 await websocket.send_json({"type": "welcome", "agent_id": agent.agent_id})
                 logger.info(f"🔌 [EXTENSIÓN] ✅ Conectada | ID: {agent.agent_id[:8]} | IP: {client_ip} | Dispositivo: {'Móvil' if is_mob else 'PC/Laptop'} | Navegador: {browser_name} (v{v})")
@@ -868,7 +895,7 @@ async def ws_extension_bridge(websocket: WebSocket):
 @app.post("/api/extension-bridge/hello")
 async def http_extension_hello(request: Request):
     """Registro HTTP fallback para navegadores móviles (ej. Quetta/Android) o redes LTE donde WS falla con 1006."""
-    client_ip = request.client.host if request.client else "desconocido"
+    client_ip = _get_client_ip(request)
     body = {}
     try:
         body = await request.json()
@@ -880,7 +907,7 @@ async def http_extension_hello(request: Request):
     if "Edg/" in ua: browser_name = "Edge"
     elif "Firefox/" in ua: browser_name = "Firefox"
     elif "OPR/" in ua: browser_name = "Opera"
-    is_mob = bool(re.search(r"Android|iPhone|iPad|iPod|Mobile", ua, re.I))
+    is_mob = _is_mobile_ua(ua)
 
     bridge_hub.bind_loop(asyncio.get_running_loop())
     agent = await bridge_hub.register_http(meta={
@@ -890,6 +917,7 @@ async def http_extension_hello(request: Request):
         "ip": client_ip,
         "browser": browser_name,
         "is_mobile": is_mob,
+        "token": (body.get("token") or "").strip(),
         "transport": "http-poll",
     })
     logger.info(f"🔌 [EXTENSIÓN HTTP] ✅ Conectada | ID: {agent.agent_id[:8]} | IP: {client_ip} | Dispositivo: {'Móvil' if is_mob else 'PC/Laptop'} | {browser_name} (v{v})")
@@ -1095,9 +1123,11 @@ async def api_client_waha_disconnect(req: ClientWahaDisconnectRequest):
 
 @app.get("/api/local/status")
 @app.get("/api/cdp/status")
-async def api_local_status(token: Optional[str] = None):
+async def api_local_status(request: Request, token: Optional[str] = None):
     """Estado de sesión: extensión, Brave CDP (9222/9223) con pestañas PC/Móvil y estado WAHA."""
     import brave_session
+    client_ip = _get_client_ip(request)
+    is_mobile = _is_mobile_ua(request.headers.get("user-agent", ""))
     user_id = "default"
     session_file = os.path.join(config.BASE_DIR, "sessions", f"session_{user_id}.json")
     dir_s = os.path.join(config.BASE_DIR, "sessions")
@@ -1107,15 +1137,15 @@ async def api_local_status(token: Optional[str] = None):
                 session_file = os.path.join(dir_s, name)
                 break
     st = brave_session.estado_sesion_local(session_file)
-    ext = bridge_hub.status()
-    cdp_port = _detectar_puerto_cdp()
-    cdp_tabs = _inspeccionar_tabs_cdp(cdp_port)
+    ext = bridge_hub.status(client_ip=client_ip, is_mobile=is_mobile, user_token=token)
+    cdp_port = None if is_mobile else _detectar_puerto_cdp()
+    cdp_tabs = {"mobile": False, "brcs": False, "vecs": False, "urls": []} if is_mobile else _inspeccionar_tabs_cdp(cdp_port)
 
-    # Detectar pestañas de brcs.dbaifin.com y vecs.dbaifin.com vía extensión si está conectada
+    # Detectar pestañas de brcs.dbaifin.com y vecs.dbaifin.com vía extensión si está conectada en ESTE dispositivo
     ext_tabs = {"mobile": False, "brcs": False, "vecs": False}
-    if ext.get("ok"):
+    if ext.get("ok") and ext.get("agent_id"):
         try:
-            res_tabs = await bridge_hub.rpc("list_tabs", {}, timeout=3.0)
+            res_tabs = await bridge_hub.rpc("list_tabs", {}, timeout=3.0, agent_id=ext["agent_id"])
             for t in (res_tabs.get("tabs") or []):
                 u = t.get("url") or ""
                 if "brcs.dbaifin.com" in u:
@@ -1205,7 +1235,7 @@ def _correr_automatizacion_en_hilo(execution_id: str, queue: asyncio.Queue, engi
 
 @app.post("/api/automation/start")
 async def api_start_automation(req: StartAutomationRequest, bg_tasks: BackgroundTasks, request: Request):
-    ip = request.client.host if request.client else "127.0.0.1"
+    ip = _get_client_ip(request)
     # 1. Validar token
     valid, user, err = db_client.validar_acceso_token(req.token, device_id="check_only")
     # Para validar el token aquí no bloqueamos por device_id
@@ -1281,7 +1311,7 @@ async def api_start_automation(req: StartAutomationRequest, bg_tasks: Background
     active_engines[execution_id] = engine
 
     req_ua = request.headers.get("user-agent", "")
-    req_is_mobile = bool(re.search(r"Android|iPhone|iPad|iPod|Mobile", req_ua, re.I))
+    req_is_mobile = _is_mobile_ua(req_ua)
 
     # Ejecutar en segundo plano con referencia directa al objeto queue
     bg_tasks.add_task(
@@ -1303,7 +1333,7 @@ async def api_start_automation(req: StartAutomationRequest, bg_tasks: Background
 
 @app.post("/api/automation/stop")
 async def api_stop_automation(req: StopAutomationRequest, request: Request):
-    ip = request.client.host if request.client else "127.0.0.1"
+    ip = _get_client_ip(request)
     detenidos = 0
     for eid, engine in list(active_engines.items()):
         engine.stop()
@@ -1321,7 +1351,12 @@ async def api_stream_logs(execution_id: str):
     async def event_generator():
         try:
             while True:
-                item = await queue.get()
+                try:
+                    item = await asyncio.wait_for(queue.get(), timeout=15.0)
+                except asyncio.TimeoutError:
+                    # Keepalive para evitar que redes móviles (LTE/5G) o proxies cierren el SSE
+                    yield ": keepalive\n\n"
+                    continue
                 yield f"data: {json.dumps(item)}\n\n"
                 if item.get("type") == "done":
                     break

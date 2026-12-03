@@ -1417,6 +1417,7 @@
     for (let idx = 0; idx < allCards.length; idx++) {
       const card = allCards[idx];
       if (items.length >= maxClientes) break;
+      const txt = textoVisible(card);
       const id = extraerIdTarjetaMovil(card, idx);
       if (seen.has(id)) continue;
       seen.add(id);
