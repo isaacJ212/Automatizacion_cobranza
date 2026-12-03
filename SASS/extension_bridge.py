@@ -54,6 +54,21 @@ class ExtensionBridgeHub:
         # Más reciente primero
         return sorted(self.agents.values(), key=lambda a: a.last_seen, reverse=True)[0]
 
+    def get_agent_for_client(self, client_ip: Optional[str] = None, is_mobile: Optional[bool] = None) -> Optional[ExtensionAgent]:
+        """Selecciona la extensión del mismo dispositivo (móvil vs PC/laptop) e IP que inició la petición."""
+        if not self.agents:
+            return None
+        candidates = list(self.agents.values())
+        if is_mobile is not None:
+            candidates = [a for a in candidates if bool(a.meta.get("is_mobile")) == bool(is_mobile)]
+            if not candidates:
+                return None
+        if client_ip:
+            same_ip = [a for a in candidates if a.meta.get("ip") == client_ip]
+            if same_ip:
+                candidates = same_ip
+        return sorted(candidates, key=lambda a: a.last_seen, reverse=True)[0]
+
     def status(self) -> Dict[str, Any]:
         agent = self.get_any_agent()
         return {
@@ -130,13 +145,25 @@ class SyncExtensionBridge:
     Habla con el hub asyncio del servidor vía run_coroutine_threadsafe.
     """
 
-    def __init__(self, hub: ExtensionBridgeHub, loop: asyncio.AbstractEventLoop, timeout: float = 30.0):
+    def __init__(self, hub: ExtensionBridgeHub, loop: asyncio.AbstractEventLoop, timeout: float = 30.0,
+                 client_ip: Optional[str] = None, client_is_mobile: Optional[bool] = None):
         self.hub = hub
         self.loop = loop
         self.timeout = timeout
+        self.client_ip = client_ip
+        self.client_is_mobile = client_is_mobile
+        self.agent_id: Optional[str] = None
         self.tab_id: Optional[int] = None
         self.list_tab_id: Optional[int] = None
         self.aborted = False
+        ag = self._resolve_agent()
+        if ag:
+            self.agent_id = ag.agent_id
+
+    def _resolve_agent(self) -> Optional[ExtensionAgent]:
+        if self.client_is_mobile is not None or self.client_ip:
+            return self.hub.get_agent_for_client(client_ip=self.client_ip, is_mobile=self.client_is_mobile)
+        return self.hub.get_any_agent()
 
     def abort(self) -> None:
         self.aborted = True
@@ -148,20 +175,26 @@ class SyncExtensionBridge:
             if self.tab_id is not None:
                 try:
                     asyncio.run_coroutine_threadsafe(
-                        self.hub.rpc("dom_abort", {"tab_id": self.tab_id}, timeout=2.0),
+                        self.hub.rpc("dom_abort", {"tab_id": self.tab_id}, timeout=2.0, agent_id=self.agent_id),
                         self.loop,
                     )
                 except Exception:
                     pass
 
     def available(self) -> bool:
-        return self.hub.get_any_agent() is not None
+        ag = self._resolve_agent()
+        if ag:
+            self.agent_id = ag.agent_id
+            return True
+        return False
 
     def wait_for_agent(self, retries: int = 5, delay: float = 2.0) -> bool:
-        """Espera hasta `retries` veces a que haya un agente conectado.
+        """Espera hasta `retries` veces a que haya un agente conectado del mismo dispositivo.
         Útil cuando el WS se reconecta brevemente tras un scroll o navegación."""
         for _ in range(retries):
-            if self.hub.get_any_agent() is not None:
+            ag = self._resolve_agent()
+            if ag is not None:
+                self.agent_id = ag.agent_id
                 return True
             time.sleep(delay)
         return False
@@ -171,9 +204,12 @@ class SyncExtensionBridge:
             raise InterruptedError("Ejecución detenida por el usuario")
         if not self.loop or not self.loop.is_running():
             raise RuntimeError("Loop del servidor no disponible para el bridge")
+        ag = self._resolve_agent()
+        if ag:
+            self.agent_id = ag.agent_id
         wait_t = (timeout or self.timeout) + 5
         fut = asyncio.run_coroutine_threadsafe(
-            self.hub.rpc(method, params or {}, timeout=timeout or self.timeout),
+            self.hub.rpc(method, params or {}, timeout=timeout or self.timeout, agent_id=self.agent_id),
             self.loop
         )
         try:

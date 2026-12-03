@@ -108,19 +108,40 @@ chrome.storage.onChanged.addListener((changes) => {
   }
 });
 
+async function fetchConTimeout(url, timeoutMs = 2500) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { method: "GET", signal: ctrl.signal });
+  } finally {
+    clearTimeout(t);
+  }
+}
+
 async function resolverBackend() {
   const stored = await chrome.storage.local.get(["backendUrl"]);
   if (stored.backendUrl) {
     const candidate = stored.backendUrl.replace(/\/$/, "");
     try {
-      const r = await fetch(`${candidate}/api/local/status`, { method: "GET" });
+      const r = await fetchConTimeout(`${candidate}/api/local/status`, 2500);
       if (r.ok) return candidate;
     } catch (_) {}
   }
 
-  for (const base of DEFAULT_BACKENDS) {
+  const candidates = [...DEFAULT_BACKENDS];
+  try {
+    const allTabs = await chrome.tabs.query({});
+    for (const t of allTabs) {
+      if (t.url && /^https?:\/\//i.test(t.url) && /cobranzaflow/i.test(t.title || "")) {
+        const origin = new URL(t.url).origin;
+        if (!candidates.includes(origin)) candidates.unshift(origin);
+      }
+    }
+  } catch (_) {}
+
+  for (const base of candidates) {
     try {
-      const r = await fetch(`${base}/api/local/status`, { method: "GET" });
+      const r = await fetchConTimeout(`${base}/api/local/status`, 2500);
       if (r.ok) {
         await chrome.storage.local.set({ backendUrl: base });
         return base;

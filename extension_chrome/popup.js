@@ -40,12 +40,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     async function refrescarBridge() {
         let backendUrl = (inputBackendUrl.value || "").trim().replace(/\/$/, "");
         const candidates = [backendUrl, "http://localhost:8000", "http://localhost:8001", "http://127.0.0.1:8000", "http://127.0.0.1:8001"].filter(Boolean);
+        try {
+            const allTabs = await chrome.tabs.query({});
+            for (const t of allTabs) {
+                if (t.url && /^https?:\/\//i.test(t.url) && /cobranzaflow/i.test(t.title || "")) {
+                    const origin = new URL(t.url).origin;
+                    if (!candidates.includes(origin)) candidates.unshift(origin);
+                }
+            }
+        } catch (_) {}
         
         let st = null;
         let activeUrl = null;
         for (const url of candidates) {
             try {
-                const r = await fetch(`${url}/api/local/status`);
+                const ctrl = new AbortController();
+                const timer = setTimeout(() => ctrl.abort(), 2500);
+                const r = await fetch(`${url}/api/local/status`, { signal: ctrl.signal });
+                clearTimeout(timer);
                 if (r.ok) {
                     st = await r.json();
                     activeUrl = url;
@@ -58,6 +70,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             inputBackendUrl.value = activeUrl;
             await chrome.storage.local.set({ backendUrl: activeUrl });
             backendUrl = activeUrl;
+            try { await chrome.runtime.sendMessage({ action: "RECONNECT_BRIDGE" }); } catch (_) {}
         }
 
         if (st) {

@@ -2321,10 +2321,12 @@ class SaaSAutomationEngine:
         event_loop,
         nombre_modo: str,
         target_site: str = "mobile",
+        client_ip: Optional[str] = None,
+        client_is_mobile: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """
         Modo Local nativo: controla la pestaña YA ABIERTA en Chrome/Edge/Brave/Opera/Firefox
-        vía la extensión CobranzaFlow Connect sobre brcs.dbaifin.com.
+        vía la extensión CobranzaFlow Connect sobre brcs.dbaifin.com en el MISMO dispositivo.
         """
         from extension_bridge import SyncExtensionBridge, bridge_hub
 
@@ -2341,9 +2343,9 @@ class SaaSAutomationEngine:
             "via": "extension",
         }
 
-        bridge = SyncExtensionBridge(bridge_hub, event_loop)
+        bridge = SyncExtensionBridge(bridge_hub, event_loop, client_ip=client_ip, client_is_mobile=client_is_mobile)
         if not bridge.available():
-            raise ConnectionError("Extensión CobranzaFlow Connect no conectada")
+            raise ConnectionError("Extensión CobranzaFlow Connect no conectada en este dispositivo")
         self._active_bridge = bridge
 
         try:
@@ -2370,7 +2372,7 @@ class SaaSAutomationEngine:
                 }
             raise
 
-    def ejecutar(self, modo: str = "2", max_clientes: int = 50, browser_mode: str = "cdp", modo_visual: bool = False, target_site: str = "mobile", event_loop=None) -> Dict[str, Any]:
+    def ejecutar(self, modo: str = "2", max_clientes: int = 50, browser_mode: str = "cdp", modo_visual: bool = False, target_site: str = "mobile", event_loop=None, client_ip: Optional[str] = None, client_is_mobile: Optional[bool] = None) -> Dict[str, Any]:
         """
         Ejecuta el scraper y automatización de cobranza para el modo seleccionado.
         Soporta brcs.dbaifin.com (portugués) y vecs.dbaifin.com (español).
@@ -2402,18 +2404,27 @@ class SaaSAutomationEngine:
         if browser_mode != "headless" and event_loop is not None:
             try:
                 from extension_bridge import bridge_hub
-                if bridge_hub.get_any_agent():
+                agente_disp = bridge_hub.get_agent_for_client(client_ip=client_ip, is_mobile=client_is_mobile)
+                if agente_disp:
                     return self._ejecutar_via_extension(
-                        modo, max_clientes, modo_visual, event_loop, nombre_modo, target_site=target_site
+                        modo, max_clientes, modo_visual, event_loop, nombre_modo,
+                        target_site=target_site, client_ip=client_ip, client_is_mobile=client_is_mobile
                     )
-                # No hay agente → terminar limpio
-                self.log("ERROR", "❌ Extensión CobranzaFlow Connect no conectada.")
-                self.log("INFO", f"👉 Abre chrome://extensions, recarga 'CobranzaFlow Connect', vuelve a la pestaña de {plat_url} y pulsa Iniciar.")
+                # No hay agente en este dispositivo → terminar limpio sin invadir otro dispositivo
+                if client_is_mobile is True and bridge_hub.get_any_agent():
+                    self.log("ERROR", "❌ No hay extensión conectada desde tu teléfono (solo hay una de PC/Laptop conectada).")
+                    self.log("INFO", f"👉 Abre el navegador de tu teléfono con la extensión conectada sobre {plat_url} o usa modo 'Nube / Autónomo'.")
+                elif client_is_mobile is False and bridge_hub.get_any_agent():
+                    self.log("ERROR", "❌ No hay extensión conectada desde tu PC/Laptop (solo hay una de teléfono conectada).")
+                    self.log("INFO", f"👉 Recarga la extensión en chrome://extensions en tu PC/Laptop y vuelve a pulsar Iniciar.")
+                else:
+                    self.log("ERROR", "❌ Extensión CobranzaFlow Connect no conectada.")
+                    self.log("INFO", f"👉 Abre chrome://extensions, recarga 'CobranzaFlow Connect', vuelve a la pestaña de {plat_url} y pulsa Iniciar.")
                 return {
                     "modo": modo, "nombre_modo": nombre_modo,
                     "total_leidos": 0, "exitosos": 0, "omitidos": 0, "fallidos": 0,
                     "detalles": [], "completado": False,
-                    "error": "Extensión no conectada",
+                    "error": "Extensión no conectada en este dispositivo",
                 }
             except (StopAutomationError, InterruptedError):
                 self.log("WARNING", "⏹️ Ejecución detenida por el usuario.")

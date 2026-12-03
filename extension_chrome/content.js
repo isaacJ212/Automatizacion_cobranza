@@ -881,6 +881,16 @@
     return { ok: true, url: location.href };
   }
 
+  function extraerIdTarjetaMovil(card, fallbackIdx) {
+    const txt = textoVisible(card);
+    const m = txt.match(/(?:N[uú]mero de Solicitud|N[uú]mero do Pedido|Solicita[çc][ãa]o|Pedido|Contrato|Application\s*ID)\s*[:#]?\s*(\d{4,})/i);
+    if (m) return m[1];
+    const mAny = txt.match(/\b(\d{6,10})\b/);
+    if (mAny) return mAny[1];
+    const snippet = txt.replace(/\s+/g, " ").trim().slice(0, 60);
+    return snippet ? `txt_${snippet}` : `idx_${fallbackIdx}`;
+  }
+
   function scrollListaSinContacto() {
     const cards = document.querySelectorAll(".record-card");
     const lastCard = cards[cards.length - 1];
@@ -888,11 +898,13 @@
       lastCard.scrollIntoView({ behavior: "instant", block: "end" });
     }
     window.scrollTo(0, document.documentElement.scrollHeight || document.body.scrollHeight);
+    window.dispatchEvent(new Event("scroll", { bubbles: true }));
     if (lastCard) {
       let p = lastCard.parentElement;
       while (p) {
         if (p.scrollHeight > p.clientHeight + 10) {
           p.scrollTop = p.scrollHeight;
+          p.dispatchEvent(new Event("scroll", { bubbles: true }));
         }
         p = p.parentElement;
       }
@@ -960,13 +972,12 @@
     let prevCount = -1;
     let sinCambios = 0;
 
-    for (let s = 0; s < 40; s++) {
+    for (let s = 0; s < 80; s++) {
       checkAbort();
       const cards = Array.from(document.querySelectorAll(".record-card"));
       for (let idx = 0; idx < cards.length; idx++) {
         const card = cards[idx];
-        const m = textoVisible(card).match(/N[uú]mero de Solicitud\s*(\d+)/i);
-        const cid = m ? m[1] : `idx_${idx}`;
+        const cid = extraerIdTarjetaMovil(card, idx);
         if (!window.__cfBrcsVisited.has(cid)) {
           window.__cfBrcsVisited.add(cid);
           const target = card.querySelector(".user-info") || card;
@@ -984,14 +995,14 @@
       }
       if (cards.length === prevCount) {
         sinCambios++;
-        if (sinCambios >= 3) break;
+        if (sinCambios >= 5) break;
       } else {
         sinCambios = 0;
         prevCount = cards.length;
       }
 
       scrollListaSinContacto();
-      await sleep(1100);
+      await sleep(1200);
     }
     return { ok: false, done: true, reason: `No quedan más clientes en Sin Contacto (total=${totalEsperado || prevCount})` };
   }
@@ -1381,7 +1392,7 @@
     // Hacer scroll hasta el tope inferior para cargar todas las páginas de .record-card
     let prevCount = 0;
     let sinCambios = 0;
-    for (let s = 0; s < 30; s++) {
+    for (let s = 0; s < 60; s++) {
       checkAbort();
       const cards = document.querySelectorAll(".record-card");
       const curCount = cards.length;
@@ -1389,39 +1400,24 @@
 
       if (curCount === prevCount) {
         sinCambios++;
-        if (sinCambios >= 3) break;
+        if (sinCambios >= 5) break;
       } else {
         sinCambios = 0;
         prevCount = curCount;
       }
 
-      const lastCard = cards[cards.length - 1];
-      if (lastCard) {
-        lastCard.scrollIntoView({ behavior: "instant", block: "end" });
-      }
-      window.scrollTo(0, document.documentElement.scrollHeight || document.body.scrollHeight);
-      // También desplazar cualquier contenedor padre con scroll interno (van-list / overflow-y)
-      if (lastCard) {
-        let p = lastCard.parentElement;
-        while (p) {
-          if (p.scrollHeight > p.clientHeight + 10) {
-            p.scrollTop = p.scrollHeight;
-          }
-          p = p.parentElement;
-        }
-      }
-      await sleep(1100);
+      scrollListaSinContacto();
+      await sleep(1200);
     }
 
     // Extraer todas las tarjetas cargadas usando class="phone-number" dentro de class="record-card"
     const items = [];
     const seen = new Set();
     const allCards = Array.from(document.querySelectorAll(".record-card"));
-    for (const card of allCards) {
+    for (let idx = 0; idx < allCards.length; idx++) {
+      const card = allCards[idx];
       if (items.length >= maxClientes) break;
-      const txt = textoVisible(card);
-      const mId = txt.match(/N[uú]mero de Solicitud\s*(\d+)/i);
-      const id = mId ? mId[1] : `card_${items.length + 1}`;
+      const id = extraerIdTarjetaMovil(card, idx);
       if (seen.has(id)) continue;
       seen.add(id);
 

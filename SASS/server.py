@@ -820,15 +820,17 @@ async def ws_extension_bridge(websocket: WebSocket):
                 elif "Firefox/" in ua: browser_name = "Firefox"
                 elif "OPR/" in ua: browser_name = "Opera"
 
+                is_mob = bool(re.search(r"Android|iPhone|iPad|iPod|Mobile", ua, re.I))
                 agent = await bridge_hub.register(websocket, meta={
                     "name": data.get("name"),
                     "version": v,
                     "userAgent": ua,
                     "ip": client_ip,
-                    "browser": browser_name
+                    "browser": browser_name,
+                    "is_mobile": is_mob,
                 })
                 await websocket.send_json({"type": "welcome", "agent_id": agent.agent_id})
-                logger.info(f"🔌 [EXTENSIÓN] ✅ Conectada | ID: {agent.agent_id[:8]} | IP: {client_ip} | Navegador: {browser_name} (v{v})")
+                logger.info(f"🔌 [EXTENSIÓN] ✅ Conectada | ID: {agent.agent_id[:8]} | IP: {client_ip} | Dispositivo: {'Móvil' if is_mob else 'PC/Laptop'} | Navegador: {browser_name} (v{v})")
                 continue
 
             if not agent:
@@ -1098,7 +1100,7 @@ async def api_local_status(token: Optional[str] = None):
 # =====================================================================
 # RUTAS DE AUTOMATIZACIÓN DE COBRANZA
 # =====================================================================
-def _correr_automatizacion_en_hilo(execution_id: str, queue: asyncio.Queue, engine: SaaSAutomationEngine, modo: str, max_clientes: int, browser_mode: str, modo_visual: bool, target_site: str, loop: asyncio.AbstractEventLoop):
+def _correr_automatizacion_en_hilo(execution_id: str, queue: asyncio.Queue, engine: SaaSAutomationEngine, modo: str, max_clientes: int, browser_mode: str, modo_visual: bool, target_site: str, loop: asyncio.AbstractEventLoop, client_ip: Optional[str] = None, client_is_mobile: Optional[bool] = None):
     def safe_put(item: dict):
         try:
             if not loop.is_closed():
@@ -1114,6 +1116,8 @@ def _correr_automatizacion_en_hilo(execution_id: str, queue: asyncio.Queue, engi
             modo_visual=modo_visual,
             target_site=target_site,
             event_loop=loop,
+            client_ip=client_ip,
+            client_is_mobile=client_is_mobile,
         )
         # Notificar estadísticas finales
         safe_put({"type": "stats", **stats})
@@ -1208,6 +1212,9 @@ async def api_start_automation(req: StartAutomationRequest, bg_tasks: Background
     engine = SaaSAutomationEngine(logger_cb=logger_cb, visual_cb=visual_cb, config_user=config_user, plataforma=plataforma)
     active_engines[execution_id] = engine
 
+    req_ua = request.headers.get("user-agent", "")
+    req_is_mobile = bool(re.search(r"Android|iPhone|iPad|iPod|Mobile", req_ua, re.I))
+
     # Ejecutar en segundo plano con referencia directa al objeto queue
     bg_tasks.add_task(
         _correr_automatizacion_en_hilo,
@@ -1219,7 +1226,9 @@ async def api_start_automation(req: StartAutomationRequest, bg_tasks: Background
         req.browser_mode,
         req.modo_visual,
         target_site,
-        loop
+        loop,
+        ip,
+        req_is_mobile,
     )
 
     return {"success": True, "execution_id": execution_id}
