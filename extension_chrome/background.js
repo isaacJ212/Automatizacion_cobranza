@@ -16,6 +16,10 @@ let backendUrl = null;
 let reconnectTimer = null;
 let agentId = null;
 let connectingPromise = null;
+let wsOpenTs = 0;
+let wsQuickCloseCount = 0;
+let httpPollingActive = false;
+let httpPollLoopRunning = false;
 
 chrome.runtime.onInstalled.addListener(() => {
   conectarBridge();
@@ -27,6 +31,8 @@ chrome.runtime.onStartup.addListener(() => {
 // Listener para ejecución en Main World (bypassea CSP y da acceso a React Fiber / rc-form)
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === "RECONNECT_BRIDGE") {
+    wsQuickCloseCount = 0;
+    httpPollingActive = false;
     desconectar();
     conectarBridge().then(() => sendResponse({ ok: true })).catch(e => sendResponse({ ok: false, error: e.message }));
     return true;
@@ -90,6 +96,11 @@ chrome.alarms.get("cf_bridge_keepalive", (existing) => {
 });
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "cf_bridge_keepalive") {
+    if (httpPollingActive) {
+      if (!httpPollLoopRunning) iniciarHttpBridge();
+      try { chrome.runtime.getPlatformInfo(() => {}); } catch (_) {}
+      return;
+    }
     if (!ws || ws.readyState !== WebSocket.OPEN) {
       conectarBridge();
     } else {
@@ -151,7 +162,91 @@ async function resolverBackend() {
   return stored.backendUrl ? stored.backendUrl.replace(/\/$/, "") : DEFAULT_BACKENDS[0];
 }
 
+async function iniciarHttpBridge() {
+  if (httpPollLoopRunning) return;
+  httpPollingActive = true;
+  httpPollLoopRunning = true;
+  console.log("[CobranzaFlow] Activando Bridge HTTP Fallback (ideal para móvil/Quetta/LTE) en", backendUrl);
+  try {
+    while (httpPollingActive) {
+      try {
+        if (!backendUrl) backendUrl = await resolverBackend();
+        if (!agentId) {
+          const rHello = await fetch(`${backendUrl}/api/extension-bridge/hello`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              name: "CobranzaFlow Connect",
+              version: chrome.runtime.getManifest().version,
+              userAgent: navigator.userAgent
+            })
+          });
+          const dHello = await rHello.json();
+          if (dHello && dHello.ok && dHello.agent_id) {
+            agentId = dHello.agent_id;
+            actualizarBadge(true);
+            console.log("[CobranzaFlow] Bridge HTTP conectado | ID:", agentId.slice(0, 8));
+          } else {
+            actualizarBadge(false);
+            await new Promise(r => setTimeout(r, 3000));
+            continue;
+          }
+        }
+
+        const ctrl = new AbortController();
+        const tOut = setTimeout(() => ctrl.abort(), 25000);
+        const rPoll = await fetch(`${backendUrl}/api/extension-bridge/poll?agent_id=${encodeURIComponent(agentId)}`, {
+          method: "GET",
+          signal: ctrl.signal
+        });
+        clearTimeout(tOut);
+
+        if (!rPoll.ok) throw new Error(`HTTP ${rPoll.status}`);
+        const dPoll = await rPoll.json();
+        if (dPoll.reregister) {
+          agentId = null;
+          continue;
+        }
+        actualizarBadge(true);
+        try { chrome.runtime.getPlatformInfo(() => {}); } catch (_) {}
+
+        const msgs = Array.isArray(dPoll.messages) ? dPoll.messages : [];
+        for (const msg of msgs) {
+          if (msg.type === "rpc") {
+            let result;
+            try {
+              result = await ejecutarRpc(msg.method, msg.params || {});
+            } catch (eRpc) {
+              result = { error: eRpc.message || String(eRpc) };
+            }
+            await fetch(`${backendUrl}/api/extension-bridge/result`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                agent_id: agentId,
+                id: msg.id,
+                ok: !result.error,
+                result: result.error ? undefined : result,
+                error: result.error || undefined
+              })
+            }).catch(() => {});
+          }
+        }
+      } catch (errPoll) {
+        actualizarBadge(false);
+        await new Promise(r => setTimeout(r, 3000));
+      }
+    }
+  } finally {
+    httpPollLoopRunning = false;
+  }
+}
+
 async function conectarBridge() {
+  if (httpPollingActive) {
+    if (!httpPollLoopRunning) iniciarHttpBridge();
+    return;
+  }
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
     return;
   }
@@ -169,6 +264,7 @@ async function conectarBridge() {
       ws = new WebSocket(wsUrl);
 
       ws.onopen = () => {
+        wsOpenTs = Date.now();
         console.log("[CobranzaFlow] Bridge conectado a", wsUrl);
         safeSend({
           type: "hello",
@@ -185,6 +281,7 @@ async function conectarBridge() {
         try { msg = JSON.parse(ev.data); } catch { return; }
         if (msg.type === "welcome") {
           agentId = msg.agent_id;
+          wsQuickCloseCount = 0;
           return;
         }
         if (msg.type === "ping") {
@@ -221,10 +318,21 @@ async function conectarBridge() {
       };
 
       ws.onclose = (ev) => {
+        const durMs = wsOpenTs ? (Date.now() - wsOpenTs) : 0;
         console.log(`[CobranzaFlow] Bridge desconectado (código: ${ev.code}, razón: ${ev.reason || 'sin detalle'})`);
         ws = null;
         actualizarBadge(false);
         detenerKeepAlive();
+        if (ev.code === 1006 && durMs < 4000) {
+          wsQuickCloseCount++;
+        } else {
+          wsQuickCloseCount = 0;
+        }
+        if (wsQuickCloseCount >= 2) {
+          agentId = null;
+          iniciarHttpBridge();
+          return;
+        }
         programarReintento();
       };
       ws.onerror = (err) => {
@@ -243,6 +351,7 @@ async function conectarBridge() {
 }
 
 function desconectar() {
+  httpPollingActive = false;
   detenerKeepAlive();
   if (reconnectTimer) clearTimeout(reconnectTimer);
   reconnectTimer = null;

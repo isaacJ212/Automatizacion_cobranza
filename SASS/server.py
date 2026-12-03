@@ -865,6 +865,74 @@ async def ws_extension_bridge(websocket: WebSocket):
             await bridge_hub.unregister(agent.agent_id)
 
 
+@app.post("/api/extension-bridge/hello")
+async def http_extension_hello(request: Request):
+    """Registro HTTP fallback para navegadores móviles (ej. Quetta/Android) o redes LTE donde WS falla con 1006."""
+    client_ip = request.client.host if request.client else "desconocido"
+    body = {}
+    try:
+        body = await request.json()
+    except Exception:
+        pass
+    ua = body.get("userAgent") or request.headers.get("user-agent", "")
+    v = body.get("version", "desconocida")
+    browser_name = "Chrome/Brave"
+    if "Edg/" in ua: browser_name = "Edge"
+    elif "Firefox/" in ua: browser_name = "Firefox"
+    elif "OPR/" in ua: browser_name = "Opera"
+    is_mob = bool(re.search(r"Android|iPhone|iPad|iPod|Mobile", ua, re.I))
+
+    bridge_hub.bind_loop(asyncio.get_running_loop())
+    agent = await bridge_hub.register_http(meta={
+        "name": body.get("name", "CobranzaFlow Connect"),
+        "version": v,
+        "userAgent": ua,
+        "ip": client_ip,
+        "browser": browser_name,
+        "is_mobile": is_mob,
+        "transport": "http-poll",
+    })
+    logger.info(f"🔌 [EXTENSIÓN HTTP] ✅ Conectada | ID: {agent.agent_id[:8]} | IP: {client_ip} | Dispositivo: {'Móvil' if is_mob else 'PC/Laptop'} | {browser_name} (v{v})")
+    return {"ok": True, "agent_id": agent.agent_id}
+
+
+@app.get("/api/extension-bridge/poll")
+async def http_extension_poll(agent_id: str):
+    """Long-polling HTTP (hasta 18s) para entregar RPCs a la extensión cuando WebSocket no es estable."""
+    agent = bridge_hub.agents.get(agent_id)
+    if not agent or agent.outbox is None:
+        return {"ok": False, "reregister": True, "messages": []}
+    agent.last_seen = time.time()
+    msgs = []
+    try:
+        first = await asyncio.wait_for(agent.outbox.get(), timeout=18.0)
+        msgs.append(first)
+        while not agent.outbox.empty():
+            msgs.append(agent.outbox.get_nowait())
+    except asyncio.TimeoutError:
+        pass
+    agent.last_seen = time.time()
+    return {"ok": True, "messages": msgs}
+
+
+@app.post("/api/extension-bridge/result")
+async def http_extension_result(request: Request):
+    """Recibe el resultado de un RPC ejecutado por la extensión vía HTTP fallback."""
+    body = await request.json()
+    agent_id = body.get("agent_id", "")
+    agent = bridge_hub.agents.get(agent_id)
+    if agent:
+        agent.last_seen = time.time()
+    await bridge_hub.resolve_rpc(
+        agent_id,
+        body.get("id"),
+        bool(body.get("ok")),
+        body.get("result"),
+        body.get("error"),
+    )
+    return {"ok": True}
+
+
 def _detectar_puerto_cdp() -> Optional[int]:
     """Comprueba si hay un navegador CDP escuchando localmente en puertos 9222, 9223 o 9224."""
     import socket

@@ -16,7 +16,8 @@ from typing import Any, Dict, Optional, List
 @dataclass
 class ExtensionAgent:
     agent_id: str
-    websocket: Any
+    websocket: Optional[Any] = None
+    outbox: Optional[asyncio.Queue] = None
     meta: Dict[str, Any] = field(default_factory=dict)
     last_seen: float = field(default_factory=time.time)
     pending: Dict[str, asyncio.Future] = field(default_factory=dict)
@@ -37,6 +38,18 @@ class ExtensionBridgeHub:
         agent_id = str(uuid.uuid4())
         agent = ExtensionAgent(agent_id=agent_id, websocket=websocket, meta=meta or {})
         async with self._lock:
+            self.agents[agent_id] = agent
+        return agent
+
+    async def register_http(self, meta: Optional[Dict[str, Any]] = None) -> ExtensionAgent:
+        agent_id = str(uuid.uuid4())
+        agent = ExtensionAgent(agent_id=agent_id, websocket=None, outbox=asyncio.Queue(), meta=meta or {})
+        async with self._lock:
+            # Limpiar agentes HTTP expirados (>60s sin poll)
+            now = time.time()
+            stale = [aid for aid, a in self.agents.items() if a.websocket is None and (now - a.last_seen) > 60]
+            for aid in stale:
+                self.agents.pop(aid, None)
             self.agents[agent_id] = agent
         return agent
 
@@ -106,7 +119,12 @@ class ExtensionBridgeHub:
             "method": method,
             "params": params or {}
         }
-        await agent.websocket.send_json(payload)
+        if agent.websocket is not None:
+            await agent.websocket.send_json(payload)
+        elif agent.outbox is not None:
+            await agent.outbox.put(payload)
+        else:
+            raise ConnectionError("Agente sin canal de comunicación activo")
 
         try:
             result = await asyncio.wait_for(fut, timeout=timeout)
