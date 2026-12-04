@@ -34,23 +34,54 @@ class ExtensionBridgeHub:
     def bind_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         self.loop = loop
 
+    async def _evict_duplicates_locked(self, new_agent: ExtensionAgent) -> List[ExtensionAgent]:
+        """Expulsa agentes previos del mismo dispositivo/token para evitar RPCs enviados a sockets muertos."""
+        tok = (new_agent.meta.get("token") or "").strip()
+        is_mob = bool(new_agent.meta.get("is_mobile"))
+        ip = new_agent.meta.get("ip")
+        to_remove: List[ExtensionAgent] = []
+        for aid, a in list(self.agents.items()):
+            if aid == new_agent.agent_id:
+                continue
+            if bool(a.meta.get("is_mobile")) != is_mob:
+                continue
+            a_tok = (a.meta.get("token") or "").strip()
+            if tok and a_tok == tok:
+                to_remove.append(self.agents.pop(aid))
+            elif not tok and not a_tok and ip and a.meta.get("ip") == ip:
+                to_remove.append(self.agents.pop(aid))
+        return to_remove
+
     async def register(self, websocket, meta: Optional[Dict[str, Any]] = None) -> ExtensionAgent:
         agent_id = str(uuid.uuid4())
         agent = ExtensionAgent(agent_id=agent_id, websocket=websocket, meta=meta or {})
         async with self._lock:
+            evicted = await self._evict_duplicates_locked(agent)
             self.agents[agent_id] = agent
+        for old in evicted:
+            for fut in old.pending.values():
+                if not fut.done():
+                    fut.set_exception(ConnectionError("Extensión reconectada en nueva sesión"))
         return agent
 
     async def register_http(self, meta: Optional[Dict[str, Any]] = None) -> ExtensionAgent:
         agent_id = str(uuid.uuid4())
         agent = ExtensionAgent(agent_id=agent_id, websocket=None, outbox=asyncio.Queue(), meta=meta or {})
         async with self._lock:
-            # Limpiar agentes HTTP expirados (>60s sin poll)
+            # Limpiar agentes HTTP expirados (>35s sin poll) y duplicados del mismo dispositivo/token
             now = time.time()
-            stale = [aid for aid, a in self.agents.items() if a.websocket is None and (now - a.last_seen) > 60]
+            stale = [aid for aid, a in self.agents.items() if a.websocket is None and (now - a.last_seen) > 35]
+            evicted: List[ExtensionAgent] = []
             for aid in stale:
-                self.agents.pop(aid, None)
+                old = self.agents.pop(aid, None)
+                if old:
+                    evicted.append(old)
+            evicted.extend(await self._evict_duplicates_locked(agent))
             self.agents[agent_id] = agent
+        for old in evicted:
+            for fut in old.pending.values():
+                if not fut.done():
+                    fut.set_exception(ConnectionError("Extensión reconectada en nueva sesión"))
         return agent
 
     async def unregister(self, agent_id: str) -> None:

@@ -21,6 +21,7 @@ let lastServerActivityTs = 0;
 let wsQuickCloseCount = 0;
 let httpPollingActive = false;
 let httpPollLoopRunning = false;
+let httpPollAbortCtrl = null;
 
 chrome.runtime.onInstalled.addListener(() => {
   conectarBridge();
@@ -174,7 +175,7 @@ async function resolverBackend() {
 
   for (const base of candidates) {
     try {
-      const r = await fetchConTimeout(`${base}/api/local/status`, 2500);
+      const r = await fetchConTimeout(`${base}/api/local/status?fast=1`, 4500);
       if (r.ok) {
         await chrome.storage.local.set({ backendUrl: base });
         return base;
@@ -218,12 +219,15 @@ async function iniciarHttpBridge() {
         }
 
         const ctrl = new AbortController();
+        httpPollAbortCtrl = ctrl;
         const tOut = setTimeout(() => ctrl.abort(), 25000);
-        const rPoll = await fetch(`${backendUrl}/api/extension-bridge/poll?agent_id=${encodeURIComponent(agentId)}`, {
+        const currentAgentId = agentId;
+        const rPoll = await fetch(`${backendUrl}/api/extension-bridge/poll?agent_id=${encodeURIComponent(currentAgentId)}`, {
           method: "GET",
           signal: ctrl.signal
         });
         clearTimeout(tOut);
+        if (httpPollAbortCtrl === ctrl) httpPollAbortCtrl = null;
 
         if (!rPoll.ok) throw new Error(`HTTP ${rPoll.status}`);
         const dPoll = await rPoll.json();
@@ -237,23 +241,31 @@ async function iniciarHttpBridge() {
         const msgs = Array.isArray(dPoll.messages) ? dPoll.messages : [];
         for (const msg of msgs) {
           if (msg.type === "rpc") {
-            let result;
-            try {
-              result = await ejecutarRpc(msg.method, msg.params || {});
-            } catch (eRpc) {
-              result = { error: eRpc.message || String(eRpc) };
-            }
-            await fetch(`${backendUrl}/api/extension-bridge/result`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                agent_id: agentId,
-                id: msg.id,
-                ok: !result.error,
-                result: result.error ? undefined : result,
-                error: result.error || undefined
-              })
-            }).catch(() => {});
+            // Ejecutar RPC de forma asíncrona para NO bloquear el siguiente poll HTTP
+            (async () => {
+              const rpcPulse = setInterval(() => {
+                try { chrome.runtime.getPlatformInfo(() => {}); } catch (_) {}
+              }, 10000);
+              let result;
+              try {
+                result = await ejecutarRpc(msg.method, msg.params || {});
+              } catch (eRpc) {
+                result = { error: eRpc.message || String(eRpc) };
+              } finally {
+                clearInterval(rpcPulse);
+              }
+              await fetch(`${backendUrl}/api/extension-bridge/result`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  agent_id: currentAgentId,
+                  id: msg.id,
+                  ok: !result.error,
+                  result: result.error ? undefined : result,
+                  error: result.error || undefined
+                })
+              }).catch(() => {});
+            })();
           }
         }
       } catch (errPoll) {
@@ -390,6 +402,11 @@ async function conectarBridge() {
 
 function desconectar() {
   httpPollingActive = false;
+  agentId = null;
+  if (httpPollAbortCtrl) {
+    try { httpPollAbortCtrl.abort(); } catch (_) {}
+    httpPollAbortCtrl = null;
+  }
   detenerKeepAlive();
   if (reconnectTimer) clearTimeout(reconnectTimer);
   reconnectTimer = null;

@@ -1123,7 +1123,7 @@ async def api_client_waha_disconnect(req: ClientWahaDisconnectRequest):
 
 @app.get("/api/local/status")
 @app.get("/api/cdp/status")
-async def api_local_status(request: Request, token: Optional[str] = None):
+async def api_local_status(request: Request, token: Optional[str] = None, fast: bool = False):
     """Estado de sesión: extensión, Brave CDP (9222/9223) con pestañas PC/Móvil y estado WAHA."""
     import brave_session
     client_ip = _get_client_ip(request)
@@ -1138,14 +1138,14 @@ async def api_local_status(request: Request, token: Optional[str] = None):
                 break
     st = brave_session.estado_sesion_local(session_file)
     ext = bridge_hub.status(client_ip=client_ip, is_mobile=is_mobile, user_token=token)
-    cdp_port = None if is_mobile else _detectar_puerto_cdp()
-    cdp_tabs = {"mobile": False, "brcs": False, "vecs": False, "urls": []} if is_mobile else _inspeccionar_tabs_cdp(cdp_port)
+    cdp_port = None if (is_mobile or fast) else _detectar_puerto_cdp()
+    cdp_tabs = {"mobile": False, "brcs": False, "vecs": False, "urls": []} if (is_mobile or fast) else _inspeccionar_tabs_cdp(cdp_port)
 
     # Detectar pestañas de brcs.dbaifin.com y vecs.dbaifin.com vía extensión si está conectada en ESTE dispositivo
     ext_tabs = {"mobile": False, "brcs": False, "vecs": False}
-    if ext.get("ok") and ext.get("agent_id"):
+    if not fast and ext.get("ok") and ext.get("agent_id"):
         try:
-            res_tabs = await bridge_hub.rpc("list_tabs", {}, timeout=3.0, agent_id=ext["agent_id"])
+            res_tabs = await bridge_hub.rpc("list_tabs", {}, timeout=1.8, agent_id=ext["agent_id"])
             for t in (res_tabs.get("tabs") or []):
                 u = t.get("url") or ""
                 if "brcs.dbaifin.com" in u:
@@ -1175,9 +1175,12 @@ async def api_local_status(request: Request, token: Optional[str] = None):
     st["cdp_ok"] = cdp_port is not None
     st["cdp_port"] = cdp_port
     st["cdp_tabs"] = cdp_tabs
-    waha_st = _estado_waha(waha_url, waha_key, waha_sess)
-    waha_st["has_modo_7"] = has_modo_7
-    waha_st["saved_phone"] = saved_phone
+    if fast:
+        waha_st = {"configured": bool(waha_url), "ok": False, "status": "FAST_SKIP", "has_modo_7": has_modo_7, "saved_phone": saved_phone}
+    else:
+        waha_st = await asyncio.to_thread(_estado_waha, waha_url, waha_key, waha_sess)
+        waha_st["has_modo_7"] = has_modo_7
+        waha_st["saved_phone"] = saved_phone
     st["waha"] = waha_st
 
     if ext.get("ok"):

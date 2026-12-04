@@ -52,11 +52,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         
         let st = null;
         let activeUrl = null;
+        const tok = (inputUserToken.value || "").trim();
+        const qStr = `?fast=1${tok ? `&token=${encodeURIComponent(tok)}` : ""}`;
         for (const url of candidates) {
             try {
                 const ctrl = new AbortController();
-                const timer = setTimeout(() => ctrl.abort(), 2500);
-                const r = await fetch(`${url}/api/local/status`, { signal: ctrl.signal });
+                const timer = setTimeout(() => ctrl.abort(), 6500);
+                const r = await fetch(`${url}/api/local/status${qStr}`, { signal: ctrl.signal });
                 clearTimeout(timer);
                 if (r.ok) {
                     st = await r.json();
