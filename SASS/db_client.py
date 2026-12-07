@@ -15,7 +15,7 @@ logger = logging.getLogger("db_client")
 
 # Valores por defecto para permisos y plantillas
 DEFAULT_PERMISOS = {
-    "modos_habilitados": ["1", "2", "3", "4", "5", "6", "7"],
+    "modos_habilitados": ["1", "2", "3", "4", "5", "6", "7", "9"],
     "puede_editar_plantillas": True,
     "modo_ejecucion": "ambos"  # "ambos", "headless", "cdp"
 }
@@ -852,7 +852,7 @@ def actualizar_permisos_usuario(user_id: str, permisos: dict) -> bool:
     for u in data.get("usuarios", []):
         if u["id"] == user_id:
             u["permisos"] = {
-                "modos_habilitados": [str(m) for m in permisos.get("modos_habilitados", ["1","2","3","4","5","6","7","8"])],
+                "modos_habilitados": [str(m) for m in permisos.get("modos_habilitados", ["1","2","3","4","5","6","7","8","9"])],
                 "puede_editar_plantillas": bool(permisos.get("puede_editar_plantillas", True)),
                 "modo_ejecucion": permisos.get("modo_ejecucion", "ambos")
             }
@@ -990,6 +990,21 @@ def validar_y_formatear_whatsapp(telefono_raw: str, nome: str = "Cliente", texto
         "link_whatsapp_api": link_api,
         "link_whatsapp_web": link_web
     }
+
+
+def validar_y_formatear_telegram(
+    telefono_raw: str,
+    nome: str = "Cliente",
+    texto_plantilla: Optional[str] = None,
+    idioma: str = "pt",
+) -> dict:
+    """Reutiliza la normalización de teléfono y plantillas para generar destino Telegram (+código y t.me)."""
+    info = validar_y_formatear_whatsapp(telefono_raw, nome=nome, texto_plantilla=texto_plantilla, idioma=idioma)
+    digitos = info.get("telefono_limpio", "")
+    es_valido = bool(info.get("es_valido"))
+    info["tg_phone_plus"] = f"+{digitos}" if es_valido else ""
+    info["link_telegram"] = f"https://t.me/+{digitos}" if es_valido else ""
+    return info
 
 
 

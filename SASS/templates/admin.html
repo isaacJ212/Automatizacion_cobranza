@@ -398,6 +398,10 @@
                             <input type="checkbox" id="permModo7" value="7" class="rounded text-emerald-500 focus:ring-emerald-500">
                             <span class="text-emerald-300 font-bold">7. WhatsApp Automático / 1-Clic</span>
                         </label>
+                        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-sky-950/20 border border-sky-500/40 cursor-pointer col-span-2">
+                            <input type="checkbox" id="permModo9" value="9" class="rounded text-sky-500 focus:ring-sky-500">
+                            <span class="text-sky-300 font-bold">9. Telegram Automático / Enlace</span>
+                        </label>
                     </div>
                 </div>
 
@@ -864,8 +868,8 @@
             document.getElementById('permisosUserEmailLabel').textContent = `${user.email_cliente} (Token: ${user.token})`;
             const perms = user.permisos || { modos_habilitados: ["1","2","3","4","5","6"], puede_editar_plantillas: true, modo_ejecucion: "ambos" };
             
-            const modos = perms.modos_habilitados || ["1","2","3","4","5","6","7","8"];
-            for (let i = 1; i <= 8; i++) {
+            const modos = perms.modos_habilitados || ["1","2","3","4","5","6","7","8","9"];
+            for (let i = 1; i <= 9; i++) {
                 const el = document.getElementById(`permModo${i}`);
                 if (el) el.checked = modos.includes(String(i));
             }
@@ -904,7 +908,7 @@
         async function guardarPermisosUsuario() {
             if (!usuarioEditandoPermisos) return;
             const modos = [];
-            for (let i = 1; i <= 7; i++) {
+            for (let i = 1; i <= 9; i++) {
                 const el = document.getElementById(`permModo${i}`);
                 if (el && el.checked) modos.push(String(i));
             }

@@ -182,6 +182,71 @@
     </div>
 
     <!-- ============================================================== -->
+    <!-- MODAL AUTOVÍNCULO DE TELEGRAM DEL CLIENTE (MODO 9)             -->
+    <!-- ============================================================== -->
+    <div id="clientTgModal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-slate-900 border border-sky-500/40 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div>
+                    <h3 class="text-base font-extrabold text-white">✈️ Tu Telegram Automático (Modo 9)</h3>
+                    <p class="text-[11px] text-slate-400">Vincula tu cuenta de Telegram para enviar mensajes directos por teléfono.</p>
+                </div>
+                <button type="button" onclick="cerrarModalClientTg()" class="text-slate-400 hover:text-white text-lg">✕</button>
+            </div>
+
+            <div id="clientTgStatusBox" class="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 text-xs text-slate-300">
+                Verificando estado de tu sesión Telegram...
+            </div>
+
+            <div id="clientTgFormWrap" class="space-y-3">
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-300 mb-1">Tu número de Telegram (con código de país)</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="clientTgPhoneInput" placeholder="Ej: +50581594717 o +55119..."
+                            class="flex-1 px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-sky-500">
+                        <button type="button" onclick="solicitarCodigoTg()" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold whitespace-nowrap">
+                            📩 Enviar Código
+                        </button>
+                    </div>
+                </div>
+
+                <details class="text-[11px] text-slate-400 bg-slate-950/50 rounded-xl p-2.5 border border-slate-800">
+                    <summary class="cursor-pointer font-semibold text-slate-300">⚙️ API ID / API Hash propios (opcional)</summary>
+                    <div class="grid grid-cols-2 gap-2 mt-2">
+                        <input type="number" id="clientTgApiId" placeholder="API ID (my.telegram.org)"
+                            class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-[11px] font-mono">
+                        <input type="text" id="clientTgApiHash" placeholder="API Hash"
+                            class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-[11px] font-mono">
+                    </div>
+                    <p class="text-[10px] text-slate-500 mt-1">Déjalo vacío si el servidor ya tiene configurado <code>TG_API_ID</code> / <code>TG_API_HASH</code>.</p>
+                </details>
+
+                <div id="clientTgCodeWrap" class="hidden space-y-2.5 pt-2 border-t border-slate-800">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-300 mb-1">Código recibido en Telegram</label>
+                        <input type="text" id="clientTgCodeInput" placeholder="Ej: 12345"
+                            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-sky-500">
+                    </div>
+                    <div id="clientTg2faWrap" class="hidden">
+                        <label class="block text-[11px] font-semibold text-amber-300 mb-1">Contraseña 2FA de Telegram</label>
+                        <input type="password" id="clientTgPasswordInput" placeholder="Tu contraseña de verificación en 2 pasos"
+                            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-amber-500/50 text-white text-xs focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    </div>
+                    <button type="button" onclick="verificarCodigoTg()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
+                        ✅ Verificar y Conectar Telegram
+                    </button>
+                </div>
+
+                <div class="flex items-center justify-end pt-2 border-t border-slate-800">
+                    <button type="button" onclick="desconectarClientTg()" class="text-xs text-rose-400 hover:underline">🔌 Desvincular Telegram</button>
+                </div>
+            </div>
+
+            <div id="clientTgResultBox" class="hidden p-3 rounded-2xl bg-sky-950/30 border border-sky-500/40 text-xs text-slate-200 text-center"></div>
+        </div>
+    </div>
+
+    <!-- ============================================================== -->
     <!-- MODAL DE PERSONALIZACIÓN DE MENSAJES DEL USUARIO               -->
     <!-- ============================================================== -->
     <div id="modalPlantillasUsuario" class="hidden fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
@@ -334,6 +399,11 @@
                         <span id="clientWahaBtnIcon">💬</span>
                         <span id="clientWahaBtnText">Conectar WhatsApp</span>
                     </button>
+                    <button type="button" id="btnClientTgConnect" onclick="abrirModalClientTg()"
+                        class="text-[11px] font-bold px-3 py-1.5 rounded-full bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border border-sky-500/40 transition flex items-center gap-1.5">
+                        <span id="clientTgBtnIcon">✈️</span>
+                        <span id="clientTgBtnText">Conectar Telegram</span>
+                    </button>
                     <button type="button" id="siteBadgePill" onclick="abrirSelectorPlataforma()" title="Cambiar sistema de cobranza (BRCS / VECS)"
                         class="text-[11px] font-bold px-3 py-1.5 rounded-full bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-500/40 transition flex items-center gap-1.5 cursor-pointer">
                         <span id="siteBadgeIcon">🇧🇷</span>
@@ -460,6 +530,18 @@
                                     <span class="text-[9px] font-black px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 flex-shrink-0">WHATSAPP</span>
                                 </div>
                                 <p class="text-[11px] sm:text-xs text-slate-300 mt-1 leading-snug">WhatsApp en brcs: envío automático vía WAHA (si está conectado) o enlace 1-Clic.</p>
+                            </div>
+                        </label>
+
+                        <!-- MODO 9: TELEGRAM AUTOMÁTICO -->
+                        <label class="modo-card flex items-start gap-3 p-3.5 rounded-2xl bg-sky-950/20 border border-sky-500/40 hover:border-sky-400/60 cursor-pointer transition active:scale-[0.99]">
+                            <input type="radio" name="modo_cobranza" value="9" class="mt-1 text-sky-500 focus:ring-sky-500">
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center justify-between gap-2">
+                                    <strong class="text-xs sm:text-sm text-sky-300 font-bold truncate">9. Telegram Automático + Enlace</strong>
+                                    <span class="text-[9px] font-black px-2 py-0.5 rounded-full bg-sky-500 text-slate-950 flex-shrink-0">TELEGRAM</span>
+                                </div>
+                                <p class="text-[11px] sm:text-xs text-slate-300 mt-1 leading-snug">Envío automático directo por número vía tu cuenta de Telegram (MTProto) o enlace t.me.</p>
                             </div>
                         </label>
                     </div>
@@ -822,8 +904,8 @@
             document.getElementById('deviceText').textContent = `${activos}/${limite}`;
 
             // Aplicar permisos granulares del usuario definidos por el Administrador
-            const perms = user.permisos || { modos_habilitados: ["1","2","3","4","5","6","7"], puede_editar_plantillas: true, modo_ejecucion: "ambos" };
-            const modosPermitidos = (perms.modos_habilitados || ["1","2","3","4","5","6","7"]).map(String);
+            const perms = user.permisos || { modos_habilitados: ["1","2","3","4","5","6","7","9"], puede_editar_plantillas: true, modo_ejecucion: "ambos" };
+            const modosPermitidos = (perms.modos_habilitados || ["1","2","3","4","5","6","7","9"]).map(String);
 
             let primerModoPermitido = null;
             let totalPermitidos = 0;
@@ -1300,6 +1382,22 @@
                     }
                 }
 
+                const tg = st.telegram || {};
+                const btnTg = document.getElementById('btnClientTgConnect');
+                const txtTg = document.getElementById('clientTgBtnText');
+                const icoTg = document.getElementById('clientTgBtnIcon');
+                if (btnTg && txtTg && icoTg) {
+                    if (tg.ok) {
+                        icoTg.textContent = '✅';
+                        txtTg.textContent = tg.saved_phone ? `Telegram +${tg.saved_phone}` : 'Telegram Conectado';
+                        btnTg.className = 'text-[11px] font-bold px-3 py-1.5 rounded-full bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-500/40 transition flex items-center gap-1.5';
+                    } else {
+                        icoTg.textContent = '✈️';
+                        txtTg.textContent = 'Conectar Telegram';
+                        btnTg.className = 'text-[11px] font-bold px-3 py-1.5 rounded-full bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border border-sky-500/40 transition flex items-center gap-1.5';
+                    }
+                }
+
                 if (val === 'headless') {
                     el.innerHTML = `☁️ <strong>Nube / Autónomo:</strong> Ejecuta en el servidor usando tu sesión guardada para <strong>${siteLabel}</strong>.`;
                     el.className = 'text-[11px] text-slate-300 bg-slate-850 p-2.5 rounded-xl border border-slate-800/80 leading-snug';
@@ -1434,6 +1532,121 @@
             document.getElementById('clientWahaResultBox').classList.add('hidden');
             refrescarEstadoClientWaha();
             actualizarHelperBrowserMode();
+        }
+
+        async function abrirModalClientTg() {
+            document.getElementById('clientTgModal').classList.remove('hidden');
+            document.getElementById('clientTgResultBox').classList.add('hidden');
+            await refrescarEstadoClientTg();
+        }
+
+        function cerrarModalClientTg() {
+            document.getElementById('clientTgModal').classList.add('hidden');
+        }
+
+        async function refrescarEstadoClientTg() {
+            if (!token) return;
+            const box = document.getElementById('clientTgStatusBox');
+            const wrap = document.getElementById('clientTgFormWrap');
+            const btnTxt = document.getElementById('clientTgBtnText');
+            try {
+                const res = await fetch(`/api/telegram/status?token=${encodeURIComponent(token)}`);
+                const d = await res.json();
+                if (!d.has_modo_9) {
+                    box.innerHTML = `🔒 <strong>Telegram Automático no está activo en tu cuenta.</strong> Solicita al administrador que active el Modo 9 para tu acceso.`;
+                    wrap.classList.add('hidden');
+                    return;
+                }
+                wrap.classList.remove('hidden');
+                if (d.saved_phone && !document.getElementById('clientTgPhoneInput').value) {
+                    document.getElementById('clientTgPhoneInput').value = '+' + String(d.saved_phone).replace(/^\+/, '');
+                }
+                if (d.status === 'TELETHON_MISSING') {
+                    box.innerHTML = `⚠️ Falta instalar <code>telethon</code> en el servidor. Mientras tanto el Modo 9 generará enlaces <code>t.me/+...</code>.`;
+                } else if (!d.configured) {
+                    box.innerHTML = `⚠️ Faltan <code>TG_API_ID</code> y <code>TG_API_HASH</code> globales en el servidor (puedes poner los tuyos en "API ID / API Hash propios" abajo).`;
+                } else if (d.ok) {
+                    const userTag = d.username ? `@${d.username}` : (d.first_name || 'Conectado');
+                    box.innerHTML = `✅ <strong>¡Telegram conectado!</strong> Cuenta: <strong>${userTag}</strong>${d.saved_phone ? ` • +${d.saved_phone}` : ''}. Ya puedes ejecutar el Modo 9 automático.`;
+                    if (btnTxt) btnTxt.textContent = `Telegram (${userTag})`;
+                } else {
+                    box.innerHTML = `⚪ Telegram sin vincular (${d.status || 'NO_SESSION'}). Ingresa tu número abajo para recibir el código.`;
+                    if (btnTxt) btnTxt.textContent = 'Conectar Telegram';
+                }
+            } catch (e) {
+                box.textContent = 'Error consultando estado de Telegram.';
+            }
+        }
+
+        async function solicitarCodigoTg() {
+            if (!token) return;
+            const out = document.getElementById('clientTgResultBox');
+            const phone = document.getElementById('clientTgPhoneInput').value.trim();
+            const apiId = parseInt(document.getElementById('clientTgApiId').value.trim() || '0', 10) || null;
+            const apiHash = document.getElementById('clientTgApiHash').value.trim() || '';
+            out.classList.remove('hidden');
+            out.innerHTML = '⏳ Solicitando código a Telegram...';
+            try {
+                const res = await fetch('/api/client/telegram/request-code', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ token, phone_number: phone, api_id: apiId, api_hash: apiHash })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    out.innerHTML = `⚠️ ${data.detail || 'No se pudo enviar el código'}`;
+                    return;
+                }
+                document.getElementById('clientTgCodeWrap').classList.remove('hidden');
+                out.innerHTML = `📩 Código enviado a tu app de Telegram (<strong>${data.phone}</strong>). Ingrésalo arriba para conectar.`;
+            } catch (e) {
+                out.innerHTML = '⚠️ Error de conexión con el servidor.';
+            }
+        }
+
+        async function verificarCodigoTg() {
+            if (!token) return;
+            const out = document.getElementById('clientTgResultBox');
+            const phone = document.getElementById('clientTgPhoneInput').value.trim();
+            const code = document.getElementById('clientTgCodeInput').value.trim();
+            const password = document.getElementById('clientTgPasswordInput').value;
+            out.classList.remove('hidden');
+            out.innerHTML = '⏳ Verificando código en Telegram...';
+            try {
+                const res = await fetch('/api/client/telegram/verify-code', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ token, phone_number: phone, code, password })
+                });
+                const data = await res.json();
+                if (data.needs_2fa) {
+                    document.getElementById('clientTg2faWrap').classList.remove('hidden');
+                    out.innerHTML = `🔐 ${data.detail || 'Ingresa tu contraseña de verificación en 2 pasos (2FA).'}`;
+                    return;
+                }
+                if (!res.ok || !data.ok) {
+                    out.innerHTML = `⚠️ ${data.detail || 'Código inválido'}`;
+                    return;
+                }
+                document.getElementById('clientTgCodeWrap').classList.add('hidden');
+                document.getElementById('clientTg2faWrap').classList.add('hidden');
+                out.innerHTML = `✅ <strong>¡Telegram vinculado correctamente!</strong> Ya puedes usar el Modo 9.`;
+                await refrescarEstadoClientTg();
+            } catch (e) {
+                out.innerHTML = '⚠️ Error de conexión con el servidor.';
+            }
+        }
+
+        async function desconectarClientTg() {
+            if (!token || !confirm('¿Desvincular tu cuenta de Telegram de este panel?')) return;
+            await fetch('/api/client/telegram/disconnect', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token })
+            });
+            document.getElementById('clientTgResultBox').classList.add('hidden');
+            document.getElementById('clientTgCodeWrap').classList.add('hidden');
+            await refrescarEstadoClientTg();
         }
 
         async function cargarUserPlantillas() {

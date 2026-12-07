@@ -52,6 +52,16 @@ WAHA_CHECK_EXISTS = os.getenv("WAHA_CHECK_EXISTS", "false").lower() == "true"
 WAHA_TYPING_SIM = os.getenv("WAHA_TYPING_SIM", "true").lower() == "true"
 WAHA_DAILY_LIMIT = int(os.getenv("WAHA_DAILY_LIMIT", "120"))
 
+# Configuración de Telegram (MTProto / Telethon) para envío automático en Modo 9
+TG_API_ID = int(os.getenv("TG_API_ID", "0") or 0)
+TG_API_HASH = os.getenv("TG_API_HASH", "").strip()
+TG_DELAY_MIN = float(os.getenv("TG_DELAY_MIN", "8"))
+TG_DELAY_MAX = float(os.getenv("TG_DELAY_MAX", "18"))
+TG_BATCH_PAUSE_EVERY = int(os.getenv("TG_BATCH_PAUSE_EVERY", "15"))
+TG_BATCH_PAUSE_SECONDS = float(os.getenv("TG_BATCH_PAUSE_SECONDS", "45"))
+TG_DAILY_LIMIT = int(os.getenv("TG_DAILY_LIMIT", "80"))
+TG_DELETE_TEMP_CONTACT = os.getenv("TG_DELETE_TEMP_CONTACT", "true").lower() == "true"
+
 # Directorios de trabajo
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DIR_CAPTURAS = os.path.join(BASE_DIR, "capturas")

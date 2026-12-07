@@ -1121,6 +1121,162 @@ async def api_client_waha_disconnect(req: ClientWahaDisconnectRequest):
     return {"ok": True, "waha_session": sess}
 
 
+# =====================================================================
+# TELEGRAM (MTPROTO / TELETHON) — AUTOVÍNCULO DEL CLIENTE (MODO 9)
+# =====================================================================
+_tg_pending_auth: Dict[str, Dict[str, Any]] = {}
+
+
+class ClientTelegramRequestCode(BaseModel):
+    token: str
+    phone_number: str
+    api_id: Optional[int] = None
+    api_hash: Optional[str] = ""
+
+
+class ClientTelegramVerifyCode(BaseModel):
+    token: str
+    code: Optional[str] = ""
+    password: Optional[str] = ""
+    phone_number: Optional[str] = ""
+
+
+class ClientTelegramDisconnect(BaseModel):
+    token: str
+
+
+def _resolver_tg_app_creds(creds: Dict[str, Any], req_api_id: Optional[int] = None, req_api_hash: Optional[str] = None) -> tuple[int, str]:
+    api_id = int(req_api_id or creds.get("tg_api_id") or getattr(config, "TG_API_ID", 0) or 0)
+    api_hash = (req_api_hash or creds.get("tg_api_hash") or getattr(config, "TG_API_HASH", "") or "").strip()
+    return api_id, api_hash
+
+
+@app.get("/api/telegram/status")
+async def api_telegram_status(token: Optional[str] = None):
+    import telegram_client
+
+    has_modo_9 = False
+    tg_session = ""
+    tg_phone = ""
+    tg_username = ""
+    api_id = int(getattr(config, "TG_API_ID", 0) or 0)
+    api_hash = (getattr(config, "TG_API_HASH", "") or "").strip()
+
+    if token:
+        _, user, _ = db_client.validar_acceso_token(token, device_id="check_only")
+        if user:
+            perms = user.get("permisos") or {}
+            has_modo_9 = "9" in [str(m) for m in perms.get("modos_habilitados", [])]
+            creds = user.get("credenciales_smtp") or {}
+            api_id, api_hash = _resolver_tg_app_creds(creds)
+            tg_session = (creds.get("tg_session") or "").strip()
+            tg_phone = creds.get("tg_phone") or ""
+            tg_username = creds.get("tg_username") or ""
+
+    res = await telegram_client.check_session_status_async(api_id, api_hash, tg_session)
+    res["has_modo_9"] = has_modo_9
+    res["saved_phone"] = tg_phone or res.get("phone") or ""
+    if tg_username and not res.get("username"):
+        res["username"] = tg_username
+    return res
+
+
+@app.post("/api/client/telegram/request-code")
+async def api_client_telegram_request_code(req: ClientTelegramRequestCode):
+    import telegram_client
+
+    valid, user, err = db_client.validar_acceso_token(req.token, device_id="check_only")
+    if not valid or not user:
+        raise HTTPException(status_code=403, detail=err or "Token no válido")
+
+    perms = user.get("permisos") or {}
+    if "9" not in [str(m) for m in perms.get("modos_habilitados", [])]:
+        raise HTTPException(status_code=403, detail="Tu plan actual no incluye Telegram Automático (Modo 9). Solicítalo al administrador.")
+
+    creds = user.get("credenciales_smtp") or {}
+    api_id, api_hash = _resolver_tg_app_creds(creds, req.api_id, req.api_hash)
+    res = await telegram_client.request_login_code_async(api_id, api_hash, req.phone_number)
+    if not res.get("ok"):
+        raise HTTPException(status_code=400, detail=res.get("detail") or "No se pudo enviar el código de Telegram")
+
+    _tg_pending_auth[user["id"]] = {
+        "phone": res["phone"],
+        "phone_digits": res["phone_digits"],
+        "phone_code_hash": res["phone_code_hash"],
+        "pending_session": res["pending_session"],
+        "api_id": api_id,
+        "api_hash": api_hash,
+        "custom_api": bool(req.api_id and req.api_hash),
+    }
+    return {"ok": True, "phone": res["phone"], "phone_digits": res["phone_digits"]}
+
+
+@app.post("/api/client/telegram/verify-code")
+async def api_client_telegram_verify_code(req: ClientTelegramVerifyCode):
+    import telegram_client
+
+    valid, user, err = db_client.validar_acceso_token(req.token, device_id="check_only")
+    if not valid or not user:
+        raise HTTPException(status_code=403, detail=err or "Token no válido")
+
+    pending = _tg_pending_auth.get(user["id"])
+    if not pending:
+        raise HTTPException(status_code=400, detail="Primero solicita el código enviando tu número de Telegram.")
+
+    res = await telegram_client.verify_login_code_async(
+        api_id=pending["api_id"],
+        api_hash=pending["api_hash"],
+        phone_number=req.phone_number or pending["phone"],
+        code=req.code or "",
+        phone_code_hash=pending["phone_code_hash"],
+        pending_session=pending["pending_session"],
+        password=req.password or None,
+    )
+    if res.get("needs_2fa"):
+        if res.get("pending_session"):
+            pending["pending_session"] = res["pending_session"]
+        return {"ok": False, "needs_2fa": True, "detail": res.get("detail")}
+    if not res.get("ok"):
+        raise HTTPException(status_code=400, detail=res.get("detail") or "No se pudo verificar el código")
+
+    save_payload: Dict[str, Any] = {
+        "tg_session": res["tg_session"],
+        "tg_phone": res.get("phone_digits") or pending["phone_digits"],
+        "tg_username": res.get("username") or "",
+    }
+    if pending.get("custom_api"):
+        save_payload["tg_api_id"] = pending["api_id"]
+        save_payload["tg_api_hash"] = pending["api_hash"]
+
+    db_client.guardar_credenciales_smtp(user["id"], save_payload)
+    _tg_pending_auth.pop(user["id"], None)
+    return {
+        "ok": True,
+        "phone": save_payload["tg_phone"],
+        "username": save_payload["tg_username"],
+        "first_name": res.get("first_name") or "",
+    }
+
+
+@app.post("/api/client/telegram/disconnect")
+async def api_client_telegram_disconnect(req: ClientTelegramDisconnect):
+    import telegram_client
+
+    valid, user, err = db_client.validar_acceso_token(req.token, device_id="check_only")
+    if not valid or not user:
+        raise HTTPException(status_code=403, detail=err or "Token no válido")
+
+    creds = user.get("credenciales_smtp") or {}
+    tg_session = (creds.get("tg_session") or "").strip()
+    api_id, api_hash = _resolver_tg_app_creds(creds)
+    if tg_session and api_id and api_hash:
+        await telegram_client.logout_session_async(api_id, api_hash, tg_session)
+
+    db_client.guardar_credenciales_smtp(user["id"], {"tg_session": "", "tg_username": ""})
+    _tg_pending_auth.pop(user["id"], None)
+    return {"ok": True}
+
+
 @app.get("/api/local/status")
 @app.get("/api/cdp/status")
 async def api_local_status(request: Request, token: Optional[str] = None, fast: bool = False):
@@ -1159,16 +1315,25 @@ async def api_local_status(request: Request, token: Optional[str] = None, fast: 
     waha_url, waha_key, waha_sess = config.WAHA_URL, config.WAHA_API_KEY, config.WAHA_SESSION
     has_modo_7 = False
     saved_phone = ""
+    has_modo_9 = False
+    tg_configured = bool(getattr(config, "TG_API_ID", 0) and getattr(config, "TG_API_HASH", ""))
+    tg_connected = False
+    tg_phone = ""
     if token:
         _, user, _ = db_client.validar_token_simple(token)
         if user:
             perms = user.get("permisos") or {}
-            has_modo_7 = "7" in [str(m) for m in perms.get("modos_habilitados", [])]
+            modos_u = [str(m) for m in perms.get("modos_habilitados", [])]
+            has_modo_7 = "7" in modos_u
+            has_modo_9 = "9" in modos_u
             creds = user.get("credenciales_smtp") or {}
             waha_url = creds.get("waha_url") or waha_url
             waha_key = creds.get("waha_api_key") or waha_key
             waha_sess = creds.get("waha_session") or waha_sess or f"wa_{user.get('token', '')}"
             saved_phone = creds.get("waha_phone") or ""
+            tg_configured = tg_configured or bool(creds.get("tg_api_id") and creds.get("tg_api_hash"))
+            tg_connected = bool((creds.get("tg_session") or "").strip())
+            tg_phone = creds.get("tg_phone") or ""
 
     st["extension"] = ext
     st["ext_tabs"] = ext_tabs
@@ -1182,6 +1347,12 @@ async def api_local_status(request: Request, token: Optional[str] = None, fast: 
         waha_st["has_modo_7"] = has_modo_7
         waha_st["saved_phone"] = saved_phone
     st["waha"] = waha_st
+    st["telegram"] = {
+        "configured": tg_configured,
+        "ok": tg_connected,
+        "has_modo_9": has_modo_9,
+        "saved_phone": tg_phone,
+    }
 
     if ext.get("ok"):
         st["ok"] = True
@@ -1307,7 +1478,7 @@ async def api_start_automation(req: StartAutomationRequest, bg_tasks: Background
     # El engine usa config_user.get("smtp_email") etc. — si está vacío, usa config.py
     config_user = dict(user)
     creds = user.get("credenciales_smtp") or {}
-    for campo in ("smtp_email", "smtp_password", "smtp_server", "smtp_port", "imap_server", "waha_url", "waha_api_key", "waha_session"):
+    for campo in ("smtp_email", "smtp_password", "smtp_server", "smtp_port", "imap_server", "waha_url", "waha_api_key", "waha_session", "tg_session", "tg_api_id", "tg_api_hash", "tg_phone"):
         if creds.get(campo):
             config_user[campo] = creds[campo]
     engine = SaaSAutomationEngine(logger_cb=logger_cb, visual_cb=visual_cb, config_user=config_user, plataforma=plataforma)
