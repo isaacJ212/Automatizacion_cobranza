@@ -22,49 +22,49 @@ DEFAULT_PERMISOS = {
 
 DEFAULT_PLANTILLAS_GLOBALES = {
     "asuntos_email": [
-        "{NOTIFICAÇÃO ADMINISTRATIVA|AVISO IMPORTANTE|COMUNICADO FORMAL} - {nome}: {Bloqueio de cadastro e encargos|Atualização de contrato pendente|Regularização imediata}",
-        "{NOTIFICAÇÃO EXTRAJUDICIAL|AVISO DE PENDÊNCIA}: Regularização de débito contratual - {nome}",
-        "Aviso de liquidação amigável via Pix: Contrato de {nome}",
-        "PROPOSTA DE ACORDO FINANCEIRO - {nome}: Evite encargos adicionais e protesto",
-        "Última oportunidade de quitação com desconto especial - {nome}"
+        "{NOTIFICAÇÃO EXTRAJUDICIAL|AVISO DURO DE COBRANÇA|BLOQUEIO IMINENTE} - {nome}: {Se não pagar hoje, seu CPF será bloqueado|Problemas legais e protesto em cartório hoje|Último prazo antes da cobrança judicial}",
+        "{ÚLTIMO AVISO|ALERTA MÁXIMO NO CPF}: Você não pagou — Ação imediata contra {nome}",
+        "COBRANÇA DIRETA {nome}: Pague HOJE via Pix ou vamos encaminhar para protesto e SPC/Serasa",
+        "INTIMAÇÃO EXTRAJUDICIAL - {nome}: Evite problemas graves quitando seu débito HOJE",
+        "AVISO FINAL DE BLOQUEIO TOTAL - {nome}: Última chance antes da execução da dívida"
     ],
     "cuerpos_email": [
-        "{Prezado(a)|Estimado(a)|Olá} {nome},\n\n{Verificamos|Constatamos|Identificamos} em nosso sistema que a pendência financeira referente ao seu contrato permanece {sem regularização|em aberto|pendente de quitação}, gerando a incidência diária de juros moratórios e atualização contínua do saldo devedor.\n\n{Informamos|Ressaltamos|Alertamos} que, na ausência de retorno formal no dia de hoje, o seu cadastro poderá ser submetido a bloqueio administrativo integral, com a suspensão de quaisquer novas solicitações de crédito e o encaminhamento do processo aos órgãos de proteção ao crédito e protesto.\n\nAinda é possível liquidar o débito sem a aplicação de custas adicionais de cobrança externa, desde que haja manifestação tempestiva respondendo a este comunicado.\n\nSolicitamos o envio imediato do comprovante ou que responda a esta mensagem para obter a chave Pix de quitação ainda no expediente de hoje.\n\nAtenciosamente,\nCentral de Regularização e Recuperação de Crédito",
-        "{Olá|Prezado(a)} {nome},\n\nEntramos em contato para {apresentar uma oportunidade exclusiva|oferecer condições facilitadas} de regularização do seu contrato pendente.\n\nEvite medidas administrativas e a inclusão de seu nome nos cadastros de inadimplência. Responda imediatamente a este e-mail para receber sua chave Pix com desconto especial e cancelamento dos juros acumulados.\n\nAguardamos seu retorno para concluir a baixa no sistema hoje mesmo.\n\nDepartamento Financeiro",
-        "NOTIFICAÇÃO DE REGULARIZAÇÃO - REF: CONTRATO DE {nome}\n\n{Prezado(a) cliente|Senhor(a) {nome}},\n\nConstatamos a ausência de baixa financeira em seu contrato até a presente data. Solicitamos a regularização em até 24 horas para evitar a transferência de sua ficha aos órgãos de proteção ao crédito.\n\nPara liquidar via Pix sem acréscimo de despesas jurídicas, responda a esta notificação solicitando a chave Pix de quitação imediata.\n\nAtenciosamente,\nAssessoria de Cobrança e Gestão de Ativos"
+        "{Prezado(a)|Senhor(a)} {nome},\n\n{Constatamos|Confirmamos} que você continua SEM PAGAR o contrato vencido, ignorando os avisos anteriores e acumulando multa e juros diários.\n\n{Deixamos claro|Notificamos formalmente}: se o pagamento via Pix não for feito AINDA HOJE, vamos ter problemas sérios — seu CPF será encaminhado para negativação imediata (SPC/Serasa), protesto em cartório, bloqueio integral de cadastro e cobrança externa/jurídica com acréscimo pesado de custas e honorários.\n\nNão deixe a situação chegar a esse ponto. Esta é a última janela para resolver diretamente via Pix antes que o processo saia do controle.\n\nResponda IMEDIATAMENTE a este e-mail solicitando sua chave Pix ou envie o comprovante ainda hoje.\n\nCentral de Cobrança e Recuperação de Crédito",
+        "AVISO DURO DE COBRANÇA — {nome}\n\nSeu contrato está em estágio crítico e a paciência administrativa acabou. Se você não pagar até o fim do expediente de HOJE, vamos transferir seu dossiê imediatamente para assessoria jurídica/externa e bloquear seu CPF.\n\nPara evitar dor de cabeça, bloqueios e despesas judiciais, responda AGORA a este e-mail pedindo sua chave Pix para quitação imediata.\n\nNão ignore este aviso se não quiser medidas mais severas.\n\nDepartamento de Recuperação Financeira",
+        "ÚLTIMO AVISO EXTRAJUDICIAL - REF: CONTRATO DE {nome}\n\n{Prezado(a)|Senhor(a)} {nome},\n\nEsgotaram-se todas as tentativas amigáveis e não houve pagamento. O prazo limite encerra-se HOJE.\n\nSe não quitar via Pix agora mesmo, vamos proceder com o protesto do seu CPF em cartório e restrição definitiva sem novos avisos. Responda este e-mail com urgência máxima para receber a chave Pix.\n\nAssessoria de Cobrança e Gestão de Ativos"
     ],
     "mensajes_sms": [
-        "{AVISO|NOTIFICAÇÃO} {nome}: Consta pendência em seu contrato. Regularize hoje via Pix sem taxas extras. Responda para receber sua chave Pix.",
-        "{URGENTE|ATENÇÃO} {nome}: Evite restrições e bloqueio no cadastro quitando seu contrato pendente hoje via Pix. Responda para solicitar a chave Pix.",
-        "PROPOSTA {nome}: Condições especiais para quitação do seu contrato via Pix hoje. Responda esta mensagem para atendimento imediato."
+        "{AVISO DIRETO|URGENTE} {nome}: Se não pagar HOJE via Pix, vamos ter problemas com bloqueio e negativação no CPF. Responda AGORA para pegar a chave Pix.",
+        "{ÚLTIMO AVISO|BLOQUEIO HOJE} {nome}: CPF prestes a ser enviado ao SPC/Serasa e protesto por falta de pagamento. Quite HOJE via Pix antes que piore. Responda já.",
+        "PRAZO FINAL {nome}: Última chamada para pagar HOJE via Pix antes da cobrança externa/jurídica com custas pesadas. Responda agora."
     ],
     "mensajes_whatsapp": [
-        "Olá {nome}! {Identificamos|Constatamos} uma pendência financeira em seu contrato. Para liquidar hoje via Pix com {desconto especial|condições facilitadas} e suspender bloqueios, responda esta mensagem para receber a chave Pix.",
-        "{Prezado(a)|Olá} {nome}, aviso importante referente ao seu contrato pendente. Regularize hoje com taxa zero e quitação imediata via Pix. Aguardo sua confirmação por aqui!",
-        "AVISO DE REGULARIZAÇÃO {nome}: Evite encargos adicionais e protesto em cartório efetuando a quitação do seu contrato hoje via Pix. Responda para emitir sua chave de desconto."
+        "AVISO DIRETO {nome}: Seu contrato está VENCIDO e sem pagamento. Se não pagar HOJE via Pix, vamos ter problemas sérios com bloqueio imediato e negativação do CPF. Responda AGORA para pegar sua chave Pix.",
+        "{Prezado(a)|Senhor(a)} {nome}, última chamada antes de medidas mais duras. Pague HOJE via Pix se não quiser seu nome encaminhado para cobrança externa e cartório. Aguardo retorno imediato!",
+        "NOTIFICAÇÃO FINAL {nome}: Seu prazo acabou HOJE. Evite restrição no CPF, juros pesados e dor de cabeça quitando agora via Pix. Responda este contato para obter a chave."
     ],
     # --- PLANTILLAS EN ESPAÑOL PARA VECS (vecs.dbaifin.com) ---
     "asuntos_email_es": [
-        "{NOTIFICACIÓN ADMINISTRATIVA|AVISO IMPORTANTE|COMUNICADO FORMAL} - {nombre}: {Bloqueo de cuenta y cargos|Actualización de venta pendiente|Regularización inmediata}",
-        "{NOTIFICACIÓN EXTRAJUDICIAL|AVISO DE PENDENCIA}: Regularización de saldo de venta - {nombre}",
-        "Aviso de liquidación amigable: Venta pendiente de {nombre}",
-        "PROPUESTA DE ACUERDO FINANCIERO - {nombre}: Evite cargos adicionales",
-        "Última oportunidad de liquidación con descuento especial - {nombre}"
+        "{NOTIFICACIÓN EXTRAJUDICIAL|AVISO DURO DE COBRO|BLOQUEO INMINENTE} - {nombre}: {Si no paga hoy, vamos a tener problemas con su cuenta|Reporte a Buró y Cobro Externo Hoy|Último Plazo Antes de Acción Formal}",
+        "{ÚLTIMO AVISO|ALERTA MÁXIMA}: Venta sin Pago — Acción Inmediata contra {nombre}",
+        "COBRO DIRECTO {nombre}: Pague HOY o pasamos su expediente a Buró y Cobranza Externa",
+        "REQUERIMIENTO EXTRAJUDICIAL - {nombre}: Evite problemas graves liquidando HOY",
+        "AVISO FINAL DE BLOQUEO TOTAL - {nombre}: Última oportunidad antes de ejecución de adeudo"
     ],
     "cuerpos_email_es": [
-        "{Estimado(a)|Apreciado(a)|Hola} {nombre},\n\n{Verificamos|Constatamos|Identificamos} en nuestro sistema que el saldo pendiente correspondiente a su venta permanece {sin regularización|abierto|pendiente de pago}, generando cargos moratorios diarios y actualización continua del adeudo.\n\n{Informamos|Resaltamos|Alertamos} que, ante la falta de respuesta formal el día de hoy, su cuenta podrá ser sometida a bloqueo administrativo integral y el caso podrá ser turnado a cobranza externa y buró de crédito.\n\nAún es posible liquidar el adeudo sin cargos adicionales de cobranza externa, siempre que responda oportunamente a este comunicado.\n\nSolicitamos el envío inmediato del comprobante o que responda a este correo para obtener las instrucciones de pago hoy mismo.\n\nAtentamente,\nCentral de Regularización y Recuperación de Crédito",
-        "{Hola|Estimado(a)} {nombre},\n\nNos comunicamos para {presentarle una oportunidad exclusiva|ofrecerle condiciones facilitadas} de regularización de su venta pendiente.\n\nEvite medidas administrativas y reportes negativos. Responda de inmediato a este correo para recibir sus datos de pago con descuento especial y condonación de intereses acumulados.\n\nEsperamos su respuesta para registrar su liquidación hoy mismo.\n\nDepartamento Financiero",
-        "NOTIFICACIÓN DE REGULARIZACIÓN - REF: VENTA DE {nombre}\n\n{Estimado(a) cliente|Sr./Sra. {nombre}},\n\nConstatamos la falta de pago registrado en su venta hasta la fecha. Solicitamos regularizar en un plazo máximo de 24 horas para evitar la transferencia de su expediente a cobranza externa.\n\nPara liquidar sin recargos adicionales, responda a esta notificación solicitando los datos de pago inmediato.\n\nAtentamente,\nAsesoría de Cobranza y Gestión de Cartera"
+        "{Estimado(a)|Sr./Sra.} {nombre},\n\n{Constatamos|Confirmamos} que usted sigue SIN PAGAR su venta vencida, ignorando los avisos previos y acumulando recargos e intereses diarios.\n\n{Se lo decimos claro|Le notificamos formalmente}: si el pago no se realiza HOY MISMO, vamos a tener problemas serios — su cuenta será bloqueada totalmente y su expediente pasará de inmediato a cobranza externa/jurídica y reporte negativo en buró de crédito con gastos y honorarios adicionales.\n\nNo deje que la situación escale a ese nivel. Esta es su última oportunidad para liquidar directamente antes de que el proceso salga de esta área.\n\nResponda DE INMEDIATO a este correo pidiendo sus datos de pago o envíe su comprobante hoy mismo.\n\nCentral de Cobranza y Recuperación de Crédito",
+        "AVISO DURO DE COBRO — {nombre}\n\nSu cuenta está en etapa crítica y el tiempo de espera se agotó. Si usted no paga antes de que termine el día de HOY, transferiremos su expediente de inmediato a despacho externo/jurídico y quedará bloqueado definitivamente.\n\nPara evitar problemas, restricciones y gastos adicionales, responda AHORA a este correo solicitando los datos de liquidación inmediata.\n\nNo ignore este aviso si no quiere consecuencias más severas.\n\nDepartamento de Recuperación Financiera",
+        "ÚLTIMO AVISO EXTRAJUDICIAL - REF: VENTA DE {nombre}\n\n{Estimado(a)|Sr./Sra.} {nombre},\n\nSe agotaron todos los avisos amistosos sin respuesta ni pago. El plazo límite vence HOY.\n\nSi no liquida hoy mismo, procederemos con el envío a cobro externo y reporte negativo sin más avisos. Responda este correo con urgencia máxima para recibir las instrucciones de pago.\n\nAsesoría de Cobranza y Gestión de Cartera"
     ],
     "mensajes_sms_es": [
-        "{AVISO|NOTIFICACIÓN} {nombre}: Tiene una venta pendiente de pago. Regularice hoy sin cargos extra. Responda para recibir instrucciones de pago.",
-        "{URGENTE|ATENCIÓN} {nombre}: Evite restricciones y bloqueo de cuenta liquidando su venta pendiente hoy mismo. Responda para solicitar datos de pago.",
-        "PROPUESTA {nombre}: Condiciones especiales para liquidar su venta hoy. Responda este mensaje para atención inmediata."
+        "{AVISO DIRECTO|URGENTE} {nombre}: Si no paga HOY, vamos a tener problemas con bloqueo total y reporte negativo. Responda AHORA para recibir datos de pago.",
+        "{ÚLTIMO AVISO|BLOQUEO HOY} {nombre}: Cuenta lista para cobro externo y buró por falta de pago. Liquide HOY antes de que empeore. Responda de inmediato.",
+        "PLAZO FINAL {nombre}: Última llamada para pagar HOY antes de cobranza externa/jurídica con recargos altos. Responda ahora."
     ],
     "mensajes_whatsapp_es": [
-        "¡Hola {nombre}! {Identificamos|Constatamos} un saldo pendiente en su venta. Para liquidar hoy con {descuento especial|condiciones facilitadas} y evitar bloqueos, responda este mensaje para recibir sus datos de pago.",
-        "{Estimado(a)|Hola} {nombre}, aviso importante sobre su venta pendiente. Regularice hoy sin recargos adicionales y con liquidación inmediata. ¡Quedo atento a su confirmación por aquí!",
-        "AVISO DE REGULARIZACIÓN {nombre}: Evite cargos por mora y envío a cobranza externa liquidando su venta hoy. Responda para emitir su opción de descuento."
+        "AVISO DIRECTO {nombre}: Su venta figura VENCIDA y sin pago. Si no liquida HOY, vamos a tener problemas serios con bloqueo inmediato y reporte negativo. Responda AHORA para datos de pago.",
+        "{Estimado(a)|Sr./Sra.} {nombre}, última llamada antes de medidas más duras. Pague HOY si no quiere su expediente en cobranza externa y buró. ¡Espero su respuesta inmediata!",
+        "NOTIFICACIÓN FINAL {nombre}: Su plazo venció HOY. Evite restricciones, cargos pesados y problemas mayores liquidando ahora. Responda este mensaje para datos de pago."
     ]
 }
 

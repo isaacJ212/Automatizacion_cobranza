@@ -51,42 +51,42 @@ CHROMIUM_LOW_MEM_ARGS = [
 # PLANTILLAS DE COBRANZA (Fases 1, 2 y 3)
 # =====================================================================
 PLANTILLAS_FASE1 = [
-    "AVISO {nome}: Consta pendencia financeira em seu contrato. Para evitar bloqueio de cadastro e envio aos orgaos de protecao ao credito, regularize hoje mesmo via Pix sem custas extras. Responda esta mensagem para solicitar sua chave Pix.",
-    "NOTIFICACAO FORMAL: {nome}, identificamos debito pendente em seu contrato. Regularize sua situacao financeira hoje via Pix e suspenda quaisquer restricoes. Responda para receber a chave de liquidacao.",
-    "{nome}, identificamos parcela pendente em seu contrato. Evite cobrancas adicionais e regularize hoje mesmo com desconto especial via Pix. Responda esta mensagem para emitirmos sua chave Pix.",
-    "REGULARIZACAO FINANCEIRA {nome}: Seu contrato possui saldo pendente. Responda a este aviso para liquidar hoje via Pix sem taxas extras e manter seu cadastro ativo. Aguardamos seu retorno.",
-    "IMPORTANTE {nome}: Constatamos ausencia de baixa referente ao seu contrato. Para manter seu credito ativo, responda solicitando sua chave Pix para quitacao imediata ainda no expediente de hoje.",
-    "{nome}, oportunidade para liquidacao amigavel de saldo pendente. Regularize via Pix no dia de hoje com condicoes especiais. Responda este contato para informacoes e envio da chave.",
-    "COMUNICADO {nome}: Pendencia financeira detectada em seu contrato. Efetue o pagamento hoje via Pix sem custos adicionais de intermediarios. Responda com urgencia para receber os dados.",
-    "{nome}, seu contrato esta disponivel para quitacao facilitada hoje via Pix. Evite encargos futuros regularizando seu saldo ainda neste expediente. Responda esta mensagem para atendimento imediato.",
-    "PROPOSTA DE ACORDO {nome}: Regularize sua pendencia financeira com condicoes exclusivas via Pix hoje mesmo. Responda agora para receber a chave Pix e confirmar a baixa do seu contrato.",
-    "CENTRAL DE REGULARIZACAO: {nome}, normalize seu contrato hoje. Condicoes facilitadas para liquidacao imediata via Pix sem acrescimos. Responda este comunicado para obter sua chave de quitacao."
+    "ATENCAO {nome}: Se voce nao pagar HOJE via Pix, vamos ter problemas serios com o bloqueio imediato do seu contrato e inclusao no CPF. Evite dor de cabeca e responda AGORA para pegar a chave Pix.",
+    "AVISO DIRETO {nome}: Consta parcela vencida sem pagamento. Nao deixe virar problema: quite HOJE via Pix antes que seu nome va para restricao e cobranca pesada. Responda para receber a chave.",
+    "{nome}, ESCUTE BEM: Seu debito esta em atraso. Se nao regularizar HOJE via Pix, vamos acionar cobranca direta e bloquear seu cadastro sem aviso. Responda esta mensagem imediatamente.",
+    "COBRANCA SERIA {nome}: Nao brinque com esse atraso. Se nao houver pagamento HOJE via Pix, o problema vai escalar para juros altos e restricao no CPF. Responda agora e peca sua chave Pix.",
+    "ULTIMO AVISO AMIGAVEL {nome}: Falta de pagamento confirmada. Se voce nao quitar HOJE via Pix, vamos encaminhar sua ficha para medidas severas ainda neste expediente. Responda para a chave.",
+    "{nome}, seu contrato venceu e nao houve retorno. Se nao pagar HOJE via Pix, vamos ter que iniciar bloqueio total e cobranca externa com custas. Resolva agora respondendo esta mensagem.",
+    "PENDENCIA CRITICA {nome}: Nao espere a situacao ficar feia para o seu lado. Pague HOJE via Pix para evitar problema com cartorio, multa pesada e negativacao. Responda com urgencia.",
+    "{nome}, estamos dando a chance de resolver por bem: quite seu saldo devedor HOJE via Pix. Caso contrario, vamos bloquear seu nome e cobrar com encargos. Responda imediatamente.",
+    "NOTIFICACAO FORTE {nome}: Sua conta esta inadimplente. Se nao liquidar via Pix HOJE mesmo, vamos liberar seu dossie para cobranca intensiva. Responda agora para pegar a chave Pix.",
+    "CENTRAL DE COBRANCA: {nome}, regularize sua divida vencida HOJE via Pix. Se nao pagar hoje, vamos ter problemas com protesto e restricao definitiva. Responda esta mensagem com urgencia."
 ]
 
 PLANTILLAS_FASE2 = [
-    "URGENTE {nome}: Seu contrato segue com debito em aberto gerando juros diarios e encargos moratorios. Evite encaminhamento a cobranca externa quitando hoje via Pix. Responda agora para regularizar.",
-    "AVISO DE COBRANCA {nome}: Segunda notificacao referente a pendencia contratual. Para cessar a incidencia diaria de encargos, efetue a liquidacao via Pix hoje. Responda para obter a chave Pix.",
-    "COMUNICADO URGENTE {nome}: Ausencia de retorno quanto ao debito pendente. Evite a aplicacao de custas adicionais e regularize hoje via Pix com condicoes especiais. Responda com a chave Pix.",
-    "{nome}, sua pendencia contratual esta acumulando encargos financeiros diarios. Nao deixe seu saldo aumentar: liquide hoje via Pix sem taxas extras. Responda imediatamente para regularizar.",
-    "ALERTA FINANCEIRO {nome}: Saldo devedor com cobranca ativa e juros moratorios. Para negociar a vista via Pix com desconto e evitar medidas externas, responda esta mensagem solicitando a chave.",
-    "{nome}, notificamos que o debito do seu contrato continua sem pagamento confirmado. Regularize hoje via Pix para evitar o agravamento da divida. Responda urgente com seu comprovante ou chave.",
-    "SEGUNDO AVISO {nome}: Pendencia confirmada sem solucao. Evite restricao no CPF e custos de terceiros quitando hoje via Pix. Responda agora este comunicado para receber a chave de liquidacao.",
-    "ATENCAO {nome}: Seu contrato esta entrando em fase avancada de cobranca com encargos. Efetue o pagamento via Pix no expediente de hoje. Responda para obter a chave Pix de liquidacao imediata.",
-    "{nome}, seu prazo amigavel de regularizacao esta se encerrando. Evite o protesto formal quitando seu saldo pendente via Pix hoje mesmo. Responda a este contato para receber os dados bancarios.",
-    "NOTIFICACAO DE DEBITO {nome}: Pendencia sem retorno no sistema. Para suspender encargos diarios e regularizar seu contrato, solicite a chave Pix respondendo a esta mensagem com urgencia."
+    "2o AVISO PESADO {nome}: Voce ignorou o primeiro contato. Se nao pagar HOJE via Pix, vamos ter problemas graves: cobranca externa acionada e juros diarios dobrados. Responda AGORA.",
+    "ALERTA SERIO {nome}: Sem retorno sobre seu contrato vencido. Se voce nao quitar HOJE via Pix, vamos travar seu CPF no SPC/Serasa e iniciar cobranca forcada. Responda para a chave.",
+    "COBRANCA INTENSIVA {nome}: Seu nome ja esta na fila de bloqueio. Nao deixe o problema estourar para voce: pague HOJE via Pix e suspenda a negativacao imediatamente. Responda ja.",
+    "{nome}, a paciencia administrativa acabou. Se nao liquidar HOJE via Pix, vamos transferir sua divida para despacho externo e o custo vai subir muito. Responda agora para pagar.",
+    "PROBLEMA IMINENTE {nome}: Ultimas horas antes de enviarmos seu contrato para cobranca externa e protesto. Pague HOJE via Pix se nao quiser dor de cabeca. Responda urgente.",
+    "{nome}, segunda notificacao e nada de pagamento. Se voce nao resolver HOJE via Pix, vamos aplicar restricao total no seu CPF ainda hoje. Responda esta mensagem agora mesmo.",
+    "CHAMADA FINAL DE FASE {nome}: Saldo vencido sem justificativa. Nao force medidas mais duras: quite HOJE via Pix antes do bloqueio completo. Responda para chave Pix imediata.",
+    "ATENCAO MAXIMA {nome}: Seu contrato entrou em alerta vermelho. Se nao houver pagamento via Pix no expediente de HOJE, vamos acionar cobranca juridica. Responda imediatamente.",
+    "{nome}, acabou o prazo de espera. Se nao pagar HOJE via Pix, vamos ter que protestar seu contrato e bloquear qualquer credito seu. Responda com urgencia para quitar.",
+    "NOTIFICACAO DE ATRASO GRAVE {nome}: Sistema marcou recusa de pagamento. Evite problemas maiores com cartorio e cobradores externos pagando HOJE via Pix. Responda AGORA."
 ]
 
 PLANTILLAS_FASE3 = [
-    "ULTIMO AVISO {nome}: Contrato pendente sujeito a bloqueio administrativo integral e envio a protesto em cartorio. Regularize hoje via Pix para evitar restricao. Responda urgente para receber a chave.",
-    "AVISO DE BLOQUEIO {nome}: Seu cadastro sera submetido a bloqueio total para novos servicos hoje por falta de retorno. Liquide seu debito via Pix com urgencia maxima. Responda para chave Pix.",
-    "AVISO FINAL {nome}: Evite restricao imediata no CPF e cobranca judicial. Esta e a ultima oportunidade para liquidar via Pix sem custas de protesto. Responda imediatamente para obter a chave.",
-    "NOTIFICACAO EXTRAJUDICIAL {nome}: Processo de envio a orgaos de protecao ao credito iniciado. Para suspender a inclusao, liquide seu debito via Pix no expediente de hoje. Responda agora.",
-    "{nome}, ultima chamada para liquidacao amigavel antes do encaminhamento a cartorio e protesto. Aproveite a condicao especial via Pix hoje. Responda com urgencia maxima para chave de quitacao.",
-    "ALERTA DE RESTRICAO {nome}: Bloqueio cadastral iminente por pendencia financeira. Evite cobranca em cartorio quitando seu debito hoje via Pix. Responda agora para regularizar imediatamente.",
-    "COMUNICADO DE INADIMPLENCIA {nome}: Seu contrato sera encaminhado para cobranca externa e protesto hoje. Regularize via Pix sem taxas adicionais respondendo esta mensagem com urgencia maxima.",
-    "{nome}, expediente de hoje e o limite para regularizacao antes de medidas legais e bloqueio definitivo. Liquide seu debito via Pix agora. Responda para receber a chave de liquidacao imediata.",
-    "AVISO TERMINAL {nome}: Notificacao de bloqueio de CPF e cobranca de encargos. Ainda e possivel liquidar sem custas adicionais via Pix no dia de hoje. Responda urgente para solicitar sua chave.",
-    "ULTIMA OPORTUNIDADE {nome}: Encerramento de negociacao interna do seu contrato. Evite o protesto e restricao cadastral pagando hoje via Pix. Responda imediatamente para obter a chave Pix."
+    "ULTIMO AVISO ANTES DO PROBLEMA {nome}: Processo de NEGATIVACAO NO CPF e PROTESTO EM CARTORIO pronto para envio HOJE. Se nao pagar agora via Pix, nao tem volta. Responda URGENTE.",
+    "BLOQUEIO HOJE {nome}: Voce nao pagou e o prazo zerou. Seu CPF sera bloqueado e enviado para cobranca extrajudicial HOJE se nao quitar via Pix AGORA. Responda para a chave Pix.",
+    "AVISO FINAL DURO {nome}: Se nao pagar HOJE via Pix, vamos ter problemas serios na esfera judicial e no seu CPF com custas e honorarios. Ultima chance de resolver agora. Responda ja.",
+    "NOTIFICACAO EXTRAJUDICIAL {nome}: Seu nome vai para o SPC/Serasa e cartorio AINDA HOJE. Pague agora via Pix para parar o processo antes que piore. Responda esta mensagem.",
+    "{nome}, PRAZO ESGOTADO: Ultimo chamado antes da execucao da divida e cobranca pesada. Nao deixe chegar a esse ponto: quite HOJE via Pix. Responda com urgencia maxima.",
+    "ALERTA MAXIMO {nome}: Sua ficha esta saindo para cobranca externa/juridica hoje. Se voce nao pagar AGORA via Pix, o problema sera muito maior. Responda imediatamente.",
+    "COMUNICADO DE PROTESTO {nome}: Inadimplencia confirmada e sem acordo. Se nao liquidar HOJE via Pix, seu CPF sera protestado sem mais avisos. Responda ja para receber a chave.",
+    "{nome}, HOJE E O LIMITE ABSOLUTO. Se nao pagar via Pix agora, vamos acionar medidas legais e bloqueio definitivo do seu nome. Responda para chave imediata.",
+    "AVISO TERMINAL {nome}: Ordem de bloqueio de CPF e cobranca formal emitida. Pague HOJE via Pix para cancelar antes de virar processo. Responda URGENTE.",
+    "ENCERRAMENTO DEFINITIVO {nome}: Fim de conversa amigavel. Se nao pagar HOJE via Pix, vamos encaminhar para protesto e restricao total hoje mesmo. Responda AGORA."
 ]
 
 PLANTILLAS_MENSAJES_CORTOS = PLANTILLAS_FASE1 + PLANTILLAS_FASE2 + PLANTILLAS_FASE3
@@ -97,42 +97,42 @@ URL_COBRANZA_MOVIL = "https://brcs.dbaifin.com/#/home"
 # Sistema de cobranza de ventas con 3 fases de escalada
 # =====================================================================
 PLANTILLAS_VECS_FASE1 = [
-    "AVISO {nombre}: Tiene una venta pendiente de pago en su cuenta. Regularice hoy sin cargos adicionales. Responda este mensaje para recibir instrucciones de pago.",
-    "NOTIFICACIÓN {nombre}: Su venta registrada tiene un saldo pendiente. Evite cargos por mora regularizando hoy mismo. Contáctenos para coordinar su pago.",
-    "{nombre}, detectamos una venta con pago pendiente en su cuenta. Regularice hoy con condiciones especiales. Responda para recibir los datos de pago.",
-    "REGULARIZACIÓN DE VENTA {nombre}: Su cuenta tiene saldo pendiente. Responda este aviso para liquidar hoy sin costos adicionales y mantener su cuenta activa.",
-    "IMPORTANTE {nombre}: Su venta registrada no ha sido liquidada. Para evitar restricciones en su cuenta, responda solicitando instrucciones de pago inmediato.",
-    "{nombre}, oportunidad de regularizar su venta pendiente hoy con condiciones especiales. Responda este mensaje para recibir los datos y coordinar su pago.",
-    "COMUNICADO {nombre}: Venta pendiente de pago detectada en su cuenta. Liquide hoy sin intermediarios adicionales. Responda con urgencia para recibir los datos.",
-    "{nombre}, su venta está disponible para liquidación facilitada hoy. Evite cargos futuros regularizando su saldo pendiente. Responda para atención inmediata.",
-    "PROPUESTA DE ACUERDO {nombre}: Regularice su venta pendiente con condiciones exclusivas hoy mismo. Responda ahora para recibir los datos de pago y confirmar.",
-    "CENTRAL DE REGULARIZACIÓN: {nombre}, normalice su cuenta hoy. Condiciones facilitadas para liquidación inmediata sin cargos adicionales. Responda este comunicado."
+    "ATENCIÓN {nombre}: Si no paga HOY su venta vencida, vamos a tener problemas serios con el bloqueo inmediato de su cuenta y reporte negativo. Evite problemas y responda AHORA para pagar.",
+    "AVISO DIRECTO {nombre}: Tiene saldo vencido sin pago. No deje que esto se convierta en un problema mayor: liquide HOY antes de pasar a cobranza fuerte. Responda para recibir datos.",
+    "{nombre}, ESCUCHE BIEN: Su cuenta está en mora. Si no paga HOY, vamos a proceder con bloqueo total y cobro directo sin previo aviso. Responda este mensaje de inmediato.",
+    "COBRO SERIO {nombre}: No juegue con este atraso. Si no liquida HOY, el problema escalará a recargos altos y reporte en buró. Responda ahora y pida sus datos de pago.",
+    "ÚLTIMO AVISO AMISTOSO {nombre}: Falta de pago confirmada. Si no paga HOY, turnaremos su expediente a medidas severas hoy mismo. Responda para instrucciones.",
+    "{nombre}, su venta vencida no registra pago. Si no liquida HOY, vamos a tener que bloquear su cuenta y enviarla a despacho externo con gastos. Resuelva ya respondiendo.",
+    "ADEUDO CRÍTICO {nombre}: No espere a que la situación se ponga difícil para usted. Pague HOY para evitar problemas con cobranza externa y mora diaria. Responda con urgencia.",
+    "{nombre}, le damos la oportunidad de arreglar por las buenas: pague su saldo HOY. De lo contrario, vamos a restringir su cuenta y cobrar con recargos. Responda de inmediato.",
+    "REQUERIMIENTO FIRME {nombre}: Su cuenta figura como morosa. Si no liquida HOY mismo, liberaremos su expediente para cobranza intensiva. Responda ahora para pagar.",
+    "CENTRAL DE COBRANZA: {nombre}, regularice su venta vencida HOY. Si no paga hoy, vamos a tener problemas con reporte negativo y bloqueo definitivo. Responda urgente."
 ]
 
 PLANTILLAS_VECS_FASE2 = [
-    "URGENTE {nombre}: Su venta sigue con saldo pendiente generando cargos por mora diarios. Evite cobro externo liquidando hoy. Responda ahora para regularizar.",
-    "AVISO DE COBRANZA {nombre}: Segunda notificación por venta pendiente. Para detener los cargos diarios, liquide su venta hoy. Responda para recibir los datos.",
-    "COMUNICADO URGENTE {nombre}: Sin respuesta sobre su venta pendiente. Evite cargos adicionales y regularice hoy con condiciones especiales. Responda ahora.",
-    "{nombre}, su venta pendiente está acumulando cargos por mora diarios. No deje que su saldo aumente: liquide hoy sin comisiones. Responda de inmediato.",
-    "ALERTA FINANCIERA {nombre}: Saldo de venta con cobro activo y cargos por mora. Para negociar al contado con descuento y evitar medidas externas, responda.",
-    "{nombre}, le notificamos que el pago de su venta sigue sin confirmarse. Regularice hoy para evitar el agravamiento de la deuda. Responda con urgencia.",
-    "SEGUNDO AVISO {nombre}: Venta pendiente sin solución. Evite restricciones en su cuenta y costos de terceros liquidando hoy. Responda ahora para recibir datos.",
-    "ATENCIÓN {nombre}: Su venta está entrando en fase avanzada de cobranza con cargos. Efectúe el pago hoy. Responda para recibir los datos de liquidación.",
-    "{nombre}, su plazo amigable de regularización está terminando. Evite el cobro formal liquidando su venta pendiente hoy mismo. Responda para recibir los datos.",
-    "NOTIFICACIÓN DE DEUDA {nombre}: Venta sin respuesta en el sistema. Para suspender cargos diarios y regularizar su cuenta, responda este mensaje con urgencia."
+    "2º AVISO FUERTE {nombre}: Ignoró el primer aviso. Si no paga HOY, vamos a tener problemas graves: despacho externo activado y mora diaria al doble. Responda AHORA.",
+    "ALERTA SERIA {nombre}: Sin respuesta sobre su venta vencida. Si no liquida HOY, bloquearemos su cuenta y enviaremos reporte negativo a buró. Responda para los datos.",
+    "COBRANZA INTENSIVA {nombre}: Su cuenta ya está en fila de bloqueo. No deje que el problema le explote: pague HOY y frene la restricción de inmediato. Responda ya.",
+    "{nombre}, la paciencia administrativa se terminó. Si no paga HOY, pasaremos su deuda a cobranza externa y el monto subirá mucho. Responda ahora para liquidar.",
+    "PROBLEMA INMINENTE {nombre}: Últimas horas antes de turnar su venta a cobro externo y acciones formales. Pague HOY si no quiere complicaciones. Responda urgente.",
+    "{nombre}, segunda notificación sin pago. Si no resuelve HOY, aplicaremos restricción total en su cuenta hoy mismo. Responda este mensaje ahora mismo.",
+    "LLAMADO FINAL DE FASE {nombre}: Saldo vencido sin justificación. No fuerce medidas más duras: liquide HOY antes del bloqueo completo. Responda para datos inmediatos.",
+    "ATENCIÓN MÁXIMA {nombre}: Su cuenta entró en alerta roja. Si no paga HOY mismo, iniciaremos gestión jurídica/externa de cobro. Responda de inmediato.",
+    "{nombre}, se acabó el tiempo de espera. Si no paga HOY, tendremos que reportar su cuenta y bloquear cualquier servicio suyo. Responda con urgencia para pagar.",
+    "NOTIFICACIÓN DE MORA GRAVE {nombre}: El sistema marcó negativa de pago. Evite problemas mayores con despachos externos liquidando HOY. Responda AHORA."
 ]
 
 PLANTILLAS_VECS_FASE3 = [
-    "ÚLTIMO AVISO {nombre}: Venta pendiente sujeta a bloqueo administrativo y envío a cobro externo. Regularice hoy para evitar restricciones. Responda urgente.",
-    "AVISO DE BLOQUEO {nombre}: Su cuenta será sometida a bloqueo total por falta de respuesta. Liquide su venta hoy con urgencia máxima. Responda para datos de pago.",
-    "AVISO FINAL {nombre}: Evite restricción inmediata en su cuenta y cobro judicial. Esta es la última oportunidad para liquidar sin costos adicionales. Responda ya.",
-    "NOTIFICACIÓN EXTRAJUDICIAL {nombre}: Proceso de envío a organismos de protección al crédito iniciado. Para suspenderlo, liquide su venta hoy. Responda ahora.",
-    "{nombre}, última llamada para liquidación amigable antes del envío a cobro externo. Aproveche la condición especial hoy. Responda con urgencia máxima.",
-    "ALERTA DE RESTRICCIÓN {nombre}: Bloqueo de cuenta inminente por venta pendiente. Evite cobro externo liquidando hoy. Responda ahora para regularizar.",
-    "COMUNICADO DE MOROSIDAD {nombre}: Su venta será enviada a cobro externo hoy. Regularice sin comisiones adicionales respondiendo este mensaje con urgencia.",
-    "{nombre}, el día de hoy es el límite para regularizar antes de medidas legales y bloqueo definitivo. Liquide su venta ahora. Responda para recibir los datos.",
-    "AVISO TERMINAL {nombre}: Notificación de bloqueo de cuenta y cobro de cargos. Aún puede liquidar sin costos adicionales hoy. Responda urgente para datos.",
-    "ÚLTIMA OPORTUNIDAD {nombre}: Cierre de negociación interna de su venta. Evite el cobro externo y restricción de cuenta pagando hoy. Responda de inmediato."
+    "ÚLTIMO AVISO ANTES DEL PROBLEMA {nombre}: Proceso de BLOQUEO TOTAL y envío a COBRO EXTERNO / BURÓ listo para ejecutarse HOY. Si no paga ahora, no hay vuelta atrás. Responda URGENTE.",
+    "BLOQUEO HOY {nombre}: No pagó y el plazo llegó a cero. Su cuenta será bloqueada y turnada a cobranza extrajudicial HOY si no liquida AHORA. Responda para datos de pago.",
+    "AVISO FINAL DURO {nombre}: Si no paga HOY, vamos a tener problemas serios en vía jurídica y en su historial con gastos y honorarios. Última oportunidad. Responda ya.",
+    "NOTIFICACIÓN EXTRAJUDICIAL {nombre}: Su expediente pasa a buró de crédito y cobranza externa HOY MISMO. Pague ahora para frenar el proceso antes de que empeore. Responda.",
+    "{nombre}, PLAZO AGOTADO: Última llamada antes de la ejecución del adeudo y cobro pesado. No deje llegar a ese punto: liquide HOY. Responda con urgencia máxima.",
+    "ALERTA MÁXIMA {nombre}: Su expediente sale hoy para cobranza externa/jurídica. Si no paga AHORA, el problema será mucho más grande. Responda de inmediato.",
+    "COMUNICADO DE MOROSIDAD GRAVE {nombre}: Incumplimiento confirmado sin acuerdo. Si no liquida HOY, su cuenta será bloqueada sin más avisos. Responda ya para datos.",
+    "{nombre}, HOY ES EL LÍMITE ABSOLUTO. Si no paga ahora, activaremos medidas legales y bloqueo definitivo de su cuenta. Responda para datos inmediatos.",
+    "AVISO TERMINAL {nombre}: Orden de bloqueo total y cobro formal emitida. Pague HOY para cancelarla antes de que pase a proceso formal. Responda URGENTE.",
+    "CIERRE DEFINITIVO {nombre}: Fin del trato amigable. Si no paga HOY, enviaremos su expediente a cobro externo y restricción total hoy mismo. Responda AHORA."
 ]
 
 PLANTILLAS_VECS_CORTAS = PLANTILLAS_VECS_FASE1 + PLANTILLAS_VECS_FASE2 + PLANTILLAS_VECS_FASE3
@@ -461,7 +461,9 @@ class SaaSAutomationEngine:
         p_info = db_client.obtener_plantillas(self.config_user.get("id"), plataforma=self.plataforma)
         self.asuntos_email = p_info.get("asuntos_activos", [])
         self.cuerpos_email = p_info.get("cuerpos_activos", [])
-        self.mensajes_sms = p_info.get("sms_activos", [])
+        # Usar plantillas SMS personalizadas solo si el usuario las configuró explícitamente;
+        # de lo contrario dejar [] para usar la biblioteca escalada por ronda (Fase 1 -> Fase 2 -> Fase 3).
+        self.mensajes_sms = (p_info.get("usuario") or {}).get("mensajes_sms") or []
         self.mensajes_whatsapp = p_info.get("globales", {}).get(
             "mensajes_whatsapp_es" if self.es_vecs else "mensajes_whatsapp", []
         ) or db_client.DEFAULT_PLANTILLAS_GLOBALES.get(
