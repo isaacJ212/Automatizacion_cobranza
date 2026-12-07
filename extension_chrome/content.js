@@ -1092,6 +1092,89 @@
     return { id, nombre, telefono, correo, url: location.href };
   }
 
+  function _imgToDataUrl(img) {
+    if (!img) return "";
+    try {
+      const w = img.naturalWidth || img.width || 0;
+      const h = img.naturalHeight || img.height || 0;
+      if (!w || !h) return "";
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, w, h);
+      return canvas.toDataURL("image/png");
+    } catch (_) {
+      return "";
+    }
+  }
+
+  async function mobileExtractIdentity() {
+    let cpf = "";
+    const box = document.querySelector("#personalInfo");
+    if (box) {
+      const items = Array.from(box.querySelectorAll(".info-item"));
+      for (const it of items) {
+        const lbl = textoVisible(it.querySelector(".label")).toLowerCase();
+        if (lbl.includes("cpf") || lbl.includes("identificaci") || lbl.includes("documento") || lbl.includes("rg") || lbl.includes("cnh")) {
+          const btn = it.querySelector("button span") || it.querySelector("button, .van-icon, [role='button']");
+          if (btn) {
+            realClick(btn);
+            await sleep(550);
+          }
+          const val = textoVisible(it.querySelector(".value") || it);
+          if (val && val !== "-" && !val.includes("*")) {
+            cpf = val.trim();
+            break;
+          }
+        }
+      }
+    }
+    if (!cpf) {
+      const bodyText = document.body.innerText || "";
+      const m = bodyText.match(/(?:CPF|identificaci[oó]n|documento|Cuenta retiro)[ :]*([0-9.\-*]{6,18})/i);
+      if (m) cpf = m[1].trim();
+    }
+
+    let facialImg = document.querySelector("#Certificates img[alt*='facial' i], #Certificates img");
+    if (!facialImg) {
+      facialImg = document.querySelector("img[alt*='facial' i], img[alt*='reconocimiento' i], img[alt*='selfie' i], img[alt*='rostro' i]");
+    }
+    let docImg = document.querySelector("#VerificationCertificate img");
+    if (!docImg) {
+      docImg = document.querySelector("img[alt*='tarjeta' i], img[alt*='identificaci' i], img[alt*='documento' i], img[alt*='cnh' i], img[alt*='rg' i], img[alt*='frente' i]");
+    }
+
+    if (!facialImg || !docImg) {
+      const imgs = Array.from(document.querySelectorAll("img")).filter((im) => {
+        const r = im.getBoundingClientRect();
+        return r.width >= 60 && r.height >= 60 && im.src;
+      });
+      for (const im of imgs) {
+        const meta = ((im.alt || "") + " " + (im.closest("[id]")?.id || "") + " " + (im.parentElement?.innerText || "")).toLowerCase();
+        if (!facialImg && /facial|rostro|selfie|face|reconoc/.test(meta)) facialImg = im;
+        else if (!docImg && /doc|ident|cnh|rg|frente|cert|tarjeta/.test(meta)) docImg = im;
+      }
+      if (!facialImg && imgs.length >= 1) facialImg = imgs[0];
+      if (!docImg && imgs.length >= 2) docImg = imgs[1];
+    }
+
+    if (facialImg) {
+      try { facialImg.scrollIntoView({ block: "center", behavior: "instant" }); await sleep(250); } catch (_) {}
+    }
+    if (docImg) {
+      try { docImg.scrollIntoView({ block: "center", behavior: "instant" }); await sleep(250); } catch (_) {}
+    }
+
+    return {
+      cpf: cpf || "NÃO INFORMADO",
+      facial_data_url: _imgToDataUrl(facialImg),
+      doc_data_url: _imgToDataUrl(docImg),
+      facial_url: facialImg ? (facialImg.currentSrc || facialImg.src || "") : "",
+      doc_url: docImg ? (docImg.currentSrc || docImg.src || "") : "",
+    };
+  }
+
   function mobileCountCollections() {
     const rec = document.querySelector("#collectionRecord");
     if (!rec) return { count: 0 };
@@ -1496,6 +1579,8 @@
         return await mobileWaitReady(params.timeout || 12000);
       case "mobile_extract_data":
         return await mobileExtractData(params || {});
+      case "mobile_extract_identity":
+        return await mobileExtractIdentity();
       case "mobile_count_collections":
         return mobileCountCollections();
       case "mobile_send_sms":

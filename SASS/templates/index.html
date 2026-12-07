@@ -533,6 +533,18 @@
                             </div>
                         </label>
 
+                        <!-- MODO 8: CARTEL ALERTA DE GOLPE (BRCS) -->
+                        <label class="modo-card flex items-start gap-3 p-3.5 rounded-2xl bg-red-950/25 border border-red-500/40 hover:border-red-400/60 cursor-pointer transition active:scale-[0.99]">
+                            <input type="radio" name="modo_cobranza" value="8" class="mt-1 text-red-500 focus:ring-red-500">
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center justify-between gap-2">
+                                    <strong class="text-xs sm:text-sm text-red-300 font-bold truncate">8. Cartel 'ALERTA DE GOLPE' (BRCS)</strong>
+                                    <span class="text-[9px] font-black px-2 py-0.5 rounded-full bg-red-500 text-white flex-shrink-0">CARTEL HD</span>
+                                </div>
+                                <p class="text-[11px] sm:text-xs text-slate-300 mt-1 leading-snug">Extrae foto facial + documento (CNH/RG) + CPF en brcs, genera flyer HD y envía correo legal extrajudicial.</p>
+                            </div>
+                        </label>
+
                         <!-- MODO 9: TELEGRAM AUTOMÁTICO -->
                         <label class="modo-card flex items-start gap-3 p-3.5 rounded-2xl bg-sky-950/20 border border-sky-500/40 hover:border-sky-400/60 cursor-pointer transition active:scale-[0.99]">
                             <input type="radio" name="modo_cobranza" value="9" class="mt-1 text-sky-500 focus:ring-sky-500">
@@ -904,8 +916,8 @@
             document.getElementById('deviceText').textContent = `${activos}/${limite}`;
 
             // Aplicar permisos granulares del usuario definidos por el Administrador
-            const perms = user.permisos || { modos_habilitados: ["1","2","3","4","5","6","7","9"], puede_editar_plantillas: true, modo_ejecucion: "ambos" };
-            const modosPermitidos = (perms.modos_habilitados || ["1","2","3","4","5","6","7","9"]).map(String);
+            const perms = user.permisos || { modos_habilitados: ["1","2","3","4","5","6","7","8","9"], puede_editar_plantillas: true, modo_ejecucion: "ambos" };
+            const modosPermitidos = (perms.modos_habilitados || ["1","2","3","4","5","6","7","8","9"]).map(String);
 
             let primerModoPermitido = null;
             let totalPermitidos = 0;
@@ -986,7 +998,8 @@
                 '4': `Solo Email Gmail en ${tagPlat}: desenmascara correo, envía SMTP y pasa al siguiente.`,
                 '5': `Solo Enviar SMS en ${tagPlat}: envía SMS sin tocar Agregar Estado y pasa al siguiente.`,
                 '6': `Captura screenshot de Costos (#costInfo) en ${tagPlat} y envía correo HTML con la foto.`,
-                '7': `WhatsApp en ${tagPlat}: envío automático vía WAHA con protección Anti-Baneo o enlace 1-Clic.`
+                '7': `WhatsApp en ${tagPlat}: envío automático vía WAHA con protección Anti-Baneo o enlace 1-Clic.`,
+                '8': `Extrae foto facial + documento (CNH/RG) + CPF en brcs, genera flyer HD 'ALERTA DE GOLPE' y envía correo legal.`
             };
 
             let visibles = 0;

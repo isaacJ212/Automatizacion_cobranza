@@ -1063,6 +1063,331 @@ class SaaSAutomationEngine:
                 except Exception:
                     pass
 
+    def generar_cartel_cobranza(
+        self,
+        context,
+        nombre: str,
+        cpf: str,
+        ruta_facial: str,
+        ruta_doc: str,
+        salida_path: str,
+    ) -> bool:
+        """
+        Genera el cartel gráfico 'PROCURA-SE: GOLPISTA / ALERTA DE GOLPE' en alta definición.
+        Usa Playwright (HTML) cuando `context` está disponible y Pillow (PIL) como respaldo
+        para ejecución vía Extensión / sin Playwright.
+        """
+        if context is not None:
+            try:
+                b64_face = ""
+                b64_doc = ""
+                if ruta_facial and os.path.exists(ruta_facial):
+                    with open(ruta_facial, "rb") as f:
+                        b64_face = f"data:image/png;base64,{base64.b64encode(f.read()).decode('utf-8')}"
+                if ruta_doc and os.path.exists(ruta_doc):
+                    with open(ruta_doc, "rb") as f:
+                        b64_doc = f"data:image/png;base64,{base64.b64encode(f.read()).decode('utf-8')}"
+
+                html = f"""<!DOCTYPE html>
+                <html lang="pt-BR">
+                <head>
+                    <meta charset="UTF-8">
+                    <style>
+                        * {{ box-sizing: border-box; margin: 0; padding: 0; font-family: 'Arial Black', Arial, Helvetica, sans-serif; }}
+                        body {{ background: #000000; display: flex; justify-content: center; align-items: center; padding: 10px; }}
+                        .flyer {{
+                            width: 650px;
+                            background-color: #050505;
+                            border: 4px solid #ffffff;
+                            color: #ffffff;
+                            text-align: center;
+                            padding: 16px 14px 20px 14px;
+                            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+                        }}
+                        .header {{ display: flex; align-items: center; justify-content: space-between; padding: 5px 10px; margin-bottom: 8px; }}
+                        .warning-icon {{ width: 55px; height: 50px; background: #ffcc00; clip-path: polygon(50% 0%, 0% 100%, 100% 100%); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 4px; }}
+                        .warning-icon::after {{ content: '!'; color: #000; font-size: 32px; font-weight: 900; line-height: 1; }}
+                        .header-title {{ font-size: 30px; letter-spacing: 1px; color: #ffffff; font-weight: 900; text-transform: uppercase; flex: 1; text-align: center; }}
+                        .ribbon {{ background-color: #d80000; color: #ffffff; font-size: 11px; font-weight: 900; letter-spacing: 2px; padding: 4px 0; margin: 10px 0; text-transform: uppercase; overflow: hidden; white-space: nowrap; }}
+                        .photos-grid {{ display: flex; gap: 12px; align-items: stretch; justify-content: center; margin: 14px 0; height: 310px; }}
+                        .photo-col-left {{ flex: 1; background: #111; border: 2px solid #333; display: flex; align-items: center; justify-content: center; overflow: hidden; }}
+                        .photo-col-left img {{ width: 100%; height: 100%; object-fit: cover; }}
+                        .photo-col-right {{ flex: 1.1; display: flex; flex-direction: column; gap: 10px; }}
+                        .alert-banner {{ background: #ffcc00; color: #000; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 10px; border-radius: 4px; }}
+                        .alert-banner-text {{ font-size: 20px; font-weight: 900; line-height: 1.1; text-align: left; }}
+                        .doc-container {{ flex: 1; background: #111; border: 2px solid #333; overflow: hidden; display: flex; align-items: center; justify-content: center; }}
+                        .doc-container img {{ width: 100%; height: 100%; object-fit: contain; background: #222; }}
+                        .debtor-name {{ font-size: 26px; font-weight: 900; color: #ffffff; margin-top: 8px; text-transform: uppercase; letter-spacing: 1px; }}
+                        .debtor-cpf {{ font-size: 24px; font-weight: 900; color: #ffffff; margin: 6px 0 12px 0; letter-spacing: 2px; }}
+                        .badge-warning {{ background-color: #d80000; color: #ffffff; display: inline-block; padding: 10px 24px; border-radius: 24px; font-size: 15px; font-weight: 900; text-transform: uppercase; margin-bottom: 14px; }}
+                        .hashtag-bar {{ background: #ffffff; color: #000000; display: inline-flex; align-items: center; padding: 4px 16px; border-radius: 16px; font-size: 13px; font-weight: 900; margin-bottom: 12px; }}
+                        .footer-sub {{ font-size: 12px; color: #dddddd; font-weight: bold; margin-bottom: 6px; }}
+                        .footer-cta {{ color: #ffcc00; font-size: 17px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; }}
+                        .social-icons {{ display: flex; justify-content: space-between; align-items: center; padding: 10px 10px 0 10px; color: #ffffff; font-size: 12px; opacity: 0.8; }}
+                    </style>
+                </head>
+                <body>
+                    <div class="flyer">
+                        <div class="header">
+                            <div class="warning-icon"></div>
+                            <div class="header-title">PROCURA-SE: GOLPISTA</div>
+                            <div class="warning-icon"></div>
+                        </div>
+                        <div class="ribbon">DEVEDOR MOROSO &nbsp;&bull;&nbsp; DEVEDOR MOROSO &nbsp;&bull;&nbsp; DEVEDOR MOROSO &nbsp;&bull;&nbsp; DEVEDOR MOROSO</div>
+                        <div class="photos-grid">
+                            <div class="photo-col-left"><img src="{b64_face}" alt="Foto Facial" /></div>
+                            <div class="photo-col-right">
+                                <div class="alert-banner">
+                                    <div class="alert-banner-text">ALERTA DE<br>GOLPE !</div>
+                                    <div style="font-size: 34px;">⚠️</div>
+                                </div>
+                                <div class="doc-container"><img src="{b64_doc}" alt="Documento CNH/RG" /></div>
+                            </div>
+                        </div>
+                        <div class="ribbon">DEVEDOR MOROSO &nbsp;&bull;&nbsp; DEVEDOR MOROSO &nbsp;&bull;&nbsp; DEVEDOR MOROSO &nbsp;&bull;&nbsp; DEVEDOR MOROSO</div>
+                        <div class="debtor-name">{nombre}</div>
+                        <div class="debtor-cpf">CPF: {cpf}</div>
+                        <div><span class="badge-warning">EU EVITO MEUS PAGAMENTOS, PESSOA NÃO CONFIÁVEL!</span></div>
+                        <div><span class="hashtag-bar">🔍 &nbsp; #DEVEDORMOROSO &nbsp; ✖</span></div>
+                        <div class="footer-sub">EVITA PREJUÍZOS COMIGO E FAÇA MEU CASO VIRAL</div>
+                        <div class="footer-cta">COMPARTILHE-ME EM SUAS REDES SOCIAIS</div>
+                        <div class="social-icons">
+                            <span>📱 WhatsApp &bull; Telegram</span>
+                            <span>⚖️ REGISTRO EXTRAJUDICIAL</span>
+                            <span>🌐 Facebook &bull; Instagram &bull; TikTok</span>
+                        </div>
+                    </div>
+                </body>
+                </html>"""
+
+                pg = context.new_page()
+                try:
+                    pg.set_content(html)
+                    pg.locator(".flyer").screenshot(path=salida_path)
+                finally:
+                    pg.close()
+                return True
+            except Exception as e:
+                self.log("WARNING", f"Fallo al generar cartel con Playwright ({e}), usando respaldo PIL...")
+
+        # Respaldo Pillow (PIL) para modo Extensión / entornos sin Playwright
+        try:
+            from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+            W, H = 680, 760
+            img = Image.new("RGB", (W, H), (5, 5, 5))
+            draw = ImageDraw.Draw(img)
+            draw.rectangle([4, 4, W - 5, H - 5], outline=(255, 255, 255), width=4)
+
+            def _load_font(size: int):
+                for path in (
+                    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+                ):
+                    if os.path.exists(path):
+                        try:
+                            return ImageFont.truetype(path, size)
+                        except Exception:
+                            pass
+                return ImageFont.load_default()
+
+            f_title = _load_font(28)
+            f_med = _load_font(22)
+            f_sub = _load_font(15)
+            f_small = _load_font(12)
+
+            def _draw_centered(y: int, text: str, font, fill=(255, 255, 255)):
+                bbox = draw.textbbox((0, 0), text, font=font)
+                tw = bbox[2] - bbox[0]
+                draw.text(((W - tw) // 2, y), text, font=font, fill=fill)
+
+            for tx in (26, W - 76):
+                draw.polygon([(tx + 25, 18), (tx, 62), (tx + 50, 62)], fill=(255, 204, 0))
+                draw.text((tx + 21, 30), "!", font=f_med, fill=(0, 0, 0))
+            _draw_centered(24, "PROCURA-SE: GOLPISTA", f_title, (255, 255, 255))
+
+            draw.rectangle([16, 76, W - 16, 102], fill=(216, 0, 0))
+            _draw_centered(82, "DEVEDOR MOROSO  •  DEVEDOR MOROSO  •  DEVEDOR MOROSO", f_small, (255, 255, 255))
+
+            face_box = (20, 118, 325, 430)
+            draw.rectangle(face_box, fill=(18, 18, 18), outline=(70, 70, 70), width=2)
+            if ruta_facial and os.path.exists(ruta_facial):
+                try:
+                    with Image.open(ruta_facial) as f_img:
+                        fitted = ImageOps.fit(f_img.convert("RGB"), (301, 308), method=Image.Resampling.LANCZOS)
+                        img.paste(fitted, (22, 120))
+                except Exception:
+                    _draw_centered(260, "FOTO FACIAL", f_small, (160, 160, 160))
+
+            draw.rectangle([340, 118, W - 20, 184], fill=(255, 204, 0))
+            draw.text((360, 128), "ALERTA DE GOLPE !", font=f_med, fill=(0, 0, 0))
+            draw.text((360, 156), "DOCUMENTO REGISTRADO", font=f_small, fill=(40, 40, 40))
+
+            doc_box = (340, 194, W - 20, 430)
+            draw.rectangle(doc_box, fill=(18, 18, 18), outline=(70, 70, 70), width=2)
+            if ruta_doc and os.path.exists(ruta_doc):
+                try:
+                    with Image.open(ruta_doc) as d_img:
+                        contained = ImageOps.contain(d_img.convert("RGB"), (316, 232), method=Image.Resampling.LANCZOS)
+                        px = 342 + (316 - contained.width) // 2
+                        py = 196 + (232 - contained.height) // 2
+                        img.paste(contained, (px, py))
+                except Exception:
+                    draw.text((430, 300), "DOCUMENTO", font=f_small, fill=(160, 160, 160))
+
+            draw.rectangle([16, 444, W - 16, 470], fill=(216, 0, 0))
+            _draw_centered(450, "DEVEDOR MOROSO  •  DEVEDOR MOROSO  •  DEVEDOR MOROSO", f_small, (255, 255, 255))
+
+            _draw_centered(488, (nombre or "CLIENTE").upper()[:36], f_title, (255, 255, 255))
+            _draw_centered(528, f"CPF: {cpf or 'NÃO INFORMADO'}", f_med, (255, 255, 255))
+
+            draw.rounded_rectangle([65, 568, W - 65, 608], radius=20, fill=(216, 0, 0))
+            _draw_centered(579, "EU EVITO MEUS PAGAMENTOS, PESSOA NÃO CONFIÁVEL!", f_sub, (255, 255, 255))
+
+            draw.rounded_rectangle([205, 622, W - 205, 652], radius=14, fill=(255, 255, 255))
+            _draw_centered(630, "#DEVEDORMOROSO", f_sub, (0, 0, 0))
+
+            _draw_centered(668, "EVITA PREJUÍZOS COMIGO E FAÇA MEU CASO VIRAL", f_small, (220, 220, 220))
+            _draw_centered(690, "COMPARTILHE-ME EM SUAS REDES SOCIAIS", f_sub, (255, 204, 0))
+            _draw_centered(724, "WhatsApp • Telegram   |   REGISTRO EXTRAJUDICIAL   |   Redes Sociais", f_small, (190, 190, 190))
+
+            img.save(salida_path, format="PNG")
+            return True
+        except Exception as e_pil:
+            if sync_playwright is not None and context is None:
+                try:
+                    with sync_playwright() as p_tmp:
+                        br_tmp = p_tmp.chromium.launch(headless=True, args=CHROMIUM_LOW_MEM_ARGS)
+                        try:
+                            ctx_tmp = br_tmp.new_context()
+                            return self.generar_cartel_cobranza(ctx_tmp, nombre, cpf, ruta_facial, ruta_doc, salida_path)
+                        finally:
+                            br_tmp.close()
+                except Exception as e_pw_tmp:
+                    self.log("ERROR", f"No se pudo generar cartel legal (PIL: {e_pil} | PW: {e_pw_tmp})")
+                    return False
+            self.log("ERROR", f"No se pudo generar cartel legal (PIL): {e_pil}")
+            return False
+
+    def enviar_correo_con_cartel_legal(
+        self,
+        destinatario: str,
+        nombre_cliente: str,
+        cpf_cliente: str,
+        ruta_cartel: str,
+        server_smtp=None,
+        gestor_imap=None,
+    ) -> bool:
+        """Envía correo HTML formal de alta presión jurídica con el cartel/flyer incrustado."""
+        cerrar_despues = False
+        servidor = server_smtp
+        try:
+            if not servidor:
+                servidor = self.crear_conexion_smtp()
+                if not servidor:
+                    return False
+                cerrar_despues = True
+
+            msg = MIMEMultipart("related")
+            msg["From"] = f"Departamento Jurídico <{self.smtp_user}>"
+            msg["To"] = destinatario
+
+            asunto = f"NOTIFICAÇÃO EXTRAJUDICIAL COM AVISO DE EXECUÇÃO E PROTESTO - {nombre_cliente.upper()} (CPF: {cpf_cliente})"
+            msg["Subject"] = asunto
+
+            if gestor_imap:
+                try:
+                    last_msg_id, refs = gestor_imap.obtener_referencias_hilo(destinatario)
+                    if last_msg_id:
+                        msg["In-Reply-To"] = last_msg_id
+                        msg["References"] = f"{refs} {last_msg_id}".strip() if refs else last_msg_id
+                except Exception:
+                    pass
+
+            cuerpo_html = f"""<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <style>
+        body {{ font-family: 'Segoe UI', Arial, sans-serif; color: #1a1a1a; background-color: #f0f2f5; margin: 0; padding: 20px; }}
+        .container {{ max-width: 660px; margin: 0 auto; background: #ffffff; border-radius: 8px; border: 1px solid #d9d9d9; padding: 25px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }}
+        .header {{ border-bottom: 3px solid #b30000; padding-bottom: 12px; margin-bottom: 20px; text-align: center; }}
+        .header h1 {{ color: #b30000; margin: 0; font-size: 21px; text-transform: uppercase; letter-spacing: 1px; }}
+        .header p {{ color: #555; margin: 4px 0 0 0; font-size: 13px; font-weight: bold; }}
+        .content p {{ font-size: 14px; line-height: 1.6; color: #222222; margin-bottom: 14px; text-align: justify; }}
+        .legal-box {{ background-color: #fff8f8; border-left: 5px solid #b30000; padding: 14px; margin: 18px 0; border-radius: 4px; }}
+        .legal-box ul {{ margin: 8px 0 8px 20px; padding: 0; font-size: 13px; color: #900; }}
+        .legal-box li {{ margin-bottom: 5px; }}
+        .flyer-box {{ margin: 20px 0; text-align: center; }}
+        .flyer-box img {{ max-width: 100%; height: auto; border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,0.25); }}
+        .pix-box {{ background-color: #e6f7ff; border: 1px solid #91d5ff; padding: 16px; border-radius: 6px; text-align: center; margin: 20px 0; }}
+        .pix-box h3 {{ color: #0050b3; margin: 0 0 8px 0; font-size: 16px; }}
+        .footer {{ margin-top: 25px; border-top: 1px solid #eee; padding-top: 15px; font-size: 11px; color: #777; line-height: 1.4; text-align: center; }}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>DEPARTAMENTO JURÍDICO & RECUPERAÇÃO DE CRÉDITO</h1>
+            <p>COMUNICADO FORMAL DE CONSTITUIÇÃO EM MORA E AJUIZAMENTO</p>
+        </div>
+        <div class="content">
+            <p>Prezado(a) <strong>{nombre_cliente}</strong> (CPF: {cpf_cliente}),</p>
+            <p>Notificamos formalmente que, devido à reiterada ausência de quitação da dívida contratual vinculada ao seu cadastro, o seu processo foi submetido para abertura imediata de medidas contenciosas e protesto público.</p>
+
+            <div class="legal-box">
+                <strong>⚠️ MEDIDAS COERCITIVAS EM ANDAMENTO:</strong>
+                <ul>
+                    <li><strong>Inclusão formal no SERASA, SPC Brasil e SCPC</strong> com bloqueio imediato do seu score financeiro.</li>
+                    <li><strong>Distribuição de Protesto em Cartório de Títulos e Documentos</strong> sob custas e emolumentos do devedor.</li>
+                    <li><strong>Ação de Execução de Título Extrajudicial</strong> perante o Poder Judiciário, com pedido de <strong>penhora de bens e bloqueio de saldos em contas bancárias via SISBAJUD / BACENJUD</strong>.</li>
+                    <li>Acréscimo obrigatório de juros moratórios diários, multas e honorários advocatícios legais de até 20%.</li>
+                </ul>
+            </div>
+
+            <p>Abaixo anexamos a <strong>Ficha Cadastral e Cartel de Advertência</strong> registrado internamente com seus documentos para instrução do processo e compartilhamento nos canais de verificação cadastral:</p>
+
+            <div class="flyer-box">
+                <img src="cid:cartel_flyer" alt="Ficha de Inadimplência - {nombre_cliente}" />
+            </div>
+
+            <div class="pix-box">
+                <h3>LIQUIDAÇÃO AMIGÁVEL ANTES DO REGISTRO EM CARTÓRIO</h3>
+                <p style="margin: 0; font-size: 13px; color: #333;">Para suspender a tramitação do processo e solicitar a chave Pix de liquidação imediata com anistia de custas cartorárias, <strong>responda diretamente a este comunicado</strong> ainda durante o expediente de hoje.</p>
+            </div>
+        </div>
+        <div class="footer">
+            <p><strong>Central de Cobrança Extrajudicial e Contencioso</strong><br>
+            Este e-mail é um comunicado formal nos termos dos artigos 394 e seguintes do Código Civil Brasileiro.</p>
+        </div>
+    </div>
+</body>
+</html>"""
+
+            msg_alt = MIMEMultipart("alternative")
+            msg.attach(msg_alt)
+            msg_alt.attach(MIMEText(cuerpo_html, "html", "utf-8"))
+
+            if ruta_cartel and os.path.exists(ruta_cartel):
+                with open(ruta_cartel, "rb") as f:
+                    img = MIMEImage(f.read())
+                    img.add_header("Content-ID", "<cartel_flyer>")
+                    img.add_header("Content-Disposition", "inline", filename=os.path.basename(ruta_cartel))
+                    msg.attach(img)
+
+            servidor.sendmail(self.smtp_user, destinatario, msg.as_string())
+            time.sleep(random.uniform(1.8, 3.2))
+            return True
+        except Exception as e:
+            self.log("ERROR", f"Fallo al enviar correo con Cartel Legal a {destinatario}: {e}")
+            return False
+        finally:
+            if cerrar_despues and servidor:
+                try:
+                    servidor.quit()
+                except Exception:
+                    pass
+
     # =================================================================
     # EJECUCIÓN PRINCIPAL DEL PROCESO
     # =================================================================
@@ -1238,6 +1563,113 @@ class SaaSAutomationEngine:
             "telefono": tel_digits,
             "correo": correo,
         }
+
+    def _extraer_fotos_e_identidad_movil(
+        self, page, id_app: str, nombre_default: str = "Cliente"
+    ) -> tuple[str, str, str]:
+        """
+        Extrae foto facial, foto de documento (CNH/RG) y CPF desde la ficha móvil de brcs.dbaifin.com.
+        Retorna (ruta_facial, ruta_doc, cpf_cliente).
+        """
+        ruta_facial = os.path.join(config.DIR_CARTELES, f"facial_{id_app}.png")
+        ruta_doc = os.path.join(config.DIR_CARTELES, f"doc_{id_app}.png")
+        cpf_cliente = "NÃO INFORMADO"
+
+        try:
+            try:
+                cpf_btn = page.locator(
+                    "#personalInfo .info-item:has-text('CPF') button, "
+                    "#personalInfo .info-item:has-text('Identificaci') button, "
+                    "#personalInfo .info-item:has-text('Documento') button"
+                ).first
+                if cpf_btn.count() > 0 and cpf_btn.is_visible():
+                    self._click_movil(cpf_btn)
+                    page.wait_for_timeout(600)
+            except Exception:
+                pass
+
+            cpf_val = page.evaluate(r"""() => {
+                const box = document.querySelector('#personalInfo');
+                if (box) {
+                    const items = Array.from(box.querySelectorAll('.info-item'));
+                    for (const it of items) {
+                        const lbl = (it.querySelector('.label')?.innerText || '').toLowerCase();
+                        if (lbl.includes('cpf') || lbl.includes('identificaci') || lbl.includes('documento') || lbl.includes('rg') || lbl.includes('cnh')) {
+                            const val = (it.querySelector('.value')?.innerText || '').trim();
+                            if (val && val !== '-' && !val.includes('*')) return val;
+                        }
+                    }
+                }
+                const bodyText = document.body.innerText || '';
+                const m = bodyText.match(/(?:CPF|identificaci[oó]n|documento|Cuenta retiro)[ :]*([0-9.\-*]{6,18})/i);
+                return m ? m[1].trim() : '';
+            }""")
+            if cpf_val:
+                cpf_cliente = cpf_val
+
+            facial_loc = None
+            for sel in (
+                "#Certificates img[alt*='facial'], #Certificates img",
+                "img[alt*='facial' i], img[alt*='reconocimiento' i], img[alt*='selfie' i], img[alt*='rostro' i]",
+            ):
+                loc = page.locator(sel).first
+                if loc.count() > 0:
+                    facial_loc = loc
+                    break
+
+            doc_loc = None
+            for sel in (
+                "#VerificationCertificate img",
+                "img[alt*='tarjeta' i], img[alt*='identificaci' i], img[alt*='documento' i], img[alt*='cnh' i], img[alt*='rg' i], img[alt*='frente' i]",
+            ):
+                loc = page.locator(sel).first
+                if loc.count() > 0:
+                    doc_loc = loc
+                    break
+
+            if facial_loc is None or doc_loc is None:
+                indices = page.evaluate("""() => {
+                    const imgs = Array.from(document.querySelectorAll('img'));
+                    const candidatos = [];
+                    imgs.forEach((im, idx) => {
+                        const r = im.getBoundingClientRect();
+                        if (r.width >= 60 && r.height >= 60 && im.src) {
+                            const meta = ((im.alt || '') + ' ' + (im.closest('[id]')?.id || '') + ' ' + (im.parentElement?.innerText || '')).toLowerCase();
+                            candidatos.push({ idx, meta });
+                        }
+                    });
+                    return candidatos;
+                }""")
+                for cand in indices:
+                    meta = cand.get("meta", "")
+                    idx = cand.get("idx")
+                    if facial_loc is None and any(k in meta for k in ("facial", "rostro", "selfie", "face", "reconoc")):
+                        facial_loc = page.locator("img").nth(idx)
+                    elif doc_loc is None and any(k in meta for k in ("doc", "ident", "cnh", "rg", "frente", "cert", "tarjeta")):
+                        doc_loc = page.locator("img").nth(idx)
+                if facial_loc is None and len(indices) >= 1:
+                    facial_loc = page.locator("img").nth(indices[0]["idx"])
+                if doc_loc is None and len(indices) >= 2:
+                    doc_loc = page.locator("img").nth(indices[1]["idx"])
+
+            if facial_loc is not None:
+                try:
+                    facial_loc.scroll_into_view_if_needed(timeout=2500)
+                    page.wait_for_timeout(350)
+                    facial_loc.screenshot(path=ruta_facial)
+                except Exception:
+                    pass
+            if doc_loc is not None:
+                try:
+                    doc_loc.scroll_into_view_if_needed(timeout=2500)
+                    page.wait_for_timeout(350)
+                    doc_loc.screenshot(path=ruta_doc)
+                except Exception:
+                    pass
+        except Exception as e:
+            self.log("WARNING", f"Aviso extrayendo fotos/CPF en brcs: {e}", id_app)
+
+        return ruta_facial, ruta_doc, cpf_cliente
 
     def _extraer_datos_panel_vecs(self, page, solo_correo: bool = False) -> Dict[str, str]:
         """
@@ -1883,6 +2315,7 @@ class SaaSAutomationEngine:
                 modo_solo_sms = (modo == "5")
                 modo_costo = (modo == "6")
                 modo_whatsapp = (modo == "7")
+                modo_cartel = (modo == "8")
                 modo_telegram = (modo == "9")
                 modo_limite = (modo == "2")
 
@@ -1938,6 +2371,35 @@ class SaaSAutomationEngine:
                             self.log("ERROR", f"Error capturando #costInfo en brcs (Modo 6): {e_cost}", id_app)
                             stats["fallidos"] += 1
                             stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": str(e_cost)})
+                elif modo_cartel:
+                    # Modo 8 en brcs: Cartel 'ALERTA DE GOLPE' + Correo Legal Fuerte
+                    if not correo:
+                        self.log("WARNING", "Sin correo electrónico en ficha móvil para enviar Cartel Legal.", id_app)
+                        stats["fallidos"] += 1
+                        stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Sin correo"})
+                    else:
+                        try:
+                            self.log("INFO", f"[{id_app}] 📸 Extrayendo fotos facial/documento y CPF para Cartel...", id_app)
+                            ruta_facial, ruta_doc, cpf_cliente = self._extraer_fotos_e_identidad_movil(page, id_app, nombre_cliente)
+                            ruta_cartel = os.path.join(config.DIR_CARTELES, f"cartel_{id_app}.png")
+                            self.generar_cartel_cobranza(page.context, nombre_cliente, cpf_cliente, ruta_facial, ruta_doc, ruta_cartel)
+                            if modo_visual:
+                                self.emitir_captura_visual(page, f"Cartel Legal generado ({cpf_cliente})", id_app)
+                            ok_c = self.enviar_correo_con_cartel_legal(
+                                correo, nombre_cliente, cpf_cliente, ruta_cartel,
+                                server_smtp=server_persistente, gestor_imap=gestor_imap,
+                            )
+                            if ok_c:
+                                self.log("SUCCESS", f"⚖️ Correo con Cartel Legal enviado a {correo} (CPF: {cpf_cliente})", id_app)
+                                stats["exitosos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "tipo": "Cartel Legal brcs", "correo": correo})
+                            else:
+                                stats["fallidos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Error SMTP Cartel"})
+                        except Exception as e_cart:
+                            self.log("ERROR", f"Error en Modo Cartel Legal brcs: {e_cart}", id_app)
+                            stats["fallidos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": str(e_cart)})
                 elif solo_correo:
                     if correo:
                         ok_mail = self.enviar_correo_smtp(
@@ -2241,6 +2703,7 @@ class SaaSAutomationEngine:
         modo_solo_sms = (modo == "5")
         modo_costo = (modo == "6")
         modo_whatsapp = (modo == "7")
+        modo_cartel = (modo == "8")
         modo_telegram = (modo == "9")
         modo_limite = (modo == "2")
 
@@ -2360,6 +2823,57 @@ class SaaSAutomationEngine:
                             self.log("ERROR", f"Error captura costo móvil (ext): {e_cost}", id_app)
                             stats["fallidos"] += 1
                             stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": str(e_cost)})
+                elif modo_cartel:
+                    def _guardar_img_ext(data_url: str, url_remota: str, destino: str) -> bool:
+                        if data_url and "," in data_url:
+                            try:
+                                with open(destino, "wb") as f_i:
+                                    f_i.write(base64.b64decode(data_url.split(",", 1)[1]))
+                                return True
+                            except Exception:
+                                pass
+                        if url_remota and url_remota.startswith("http"):
+                            try:
+                                import urllib.request
+                                req_img = urllib.request.Request(url_remota, headers={"User-Agent": "Mozilla/5.0"})
+                                with urllib.request.urlopen(req_img, timeout=10) as resp:
+                                    with open(destino, "wb") as f_i:
+                                        f_i.write(resp.read())
+                                return True
+                            except Exception:
+                                pass
+                        return False
+
+                    if not correo:
+                        self.log("WARNING", "Sin correo en ficha móvil para Cartel Legal.", id_app)
+                        stats["fallidos"] += 1
+                        stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Sin correo"})
+                    else:
+                        try:
+                            self.log("INFO", "📸 Extrayendo fotos facial/documento y CPF para Cartel Legal...", id_app)
+                            ident = _call_ext(bridge.mobile_extract_identity)
+                            cpf_cliente = (ident.get("cpf") or "NÃO INFORMADO").strip()
+                            ruta_facial = os.path.join(config.DIR_CARTELES, f"facial_{id_app}.png")
+                            ruta_doc = os.path.join(config.DIR_CARTELES, f"doc_{id_app}.png")
+                            _guardar_img_ext(ident.get("facial_data_url") or "", ident.get("facial_url") or "", ruta_facial)
+                            _guardar_img_ext(ident.get("doc_data_url") or "", ident.get("doc_url") or "", ruta_doc)
+                            ruta_cartel = os.path.join(config.DIR_CARTELES, f"cartel_{id_app}.png")
+                            self.generar_cartel_cobranza(None, nombre_cliente, cpf_cliente, ruta_facial, ruta_doc, ruta_cartel)
+                            ok_c = self.enviar_correo_con_cartel_legal(
+                                correo, nombre_cliente, cpf_cliente, ruta_cartel,
+                                server_smtp=server_persistente, gestor_imap=gestor_imap,
+                            )
+                            if ok_c:
+                                self.log("SUCCESS", f"⚖️ Correo con Cartel Legal enviado a {correo} (CPF: {cpf_cliente})", id_app)
+                                stats["exitosos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "tipo": "Cartel Legal brcs", "correo": correo})
+                            else:
+                                stats["fallidos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Error SMTP Cartel"})
+                        except Exception as e_cart_ext:
+                            self.log("ERROR", f"Error en Cartel Legal (ext): {e_cart_ext}", id_app)
+                            stats["fallidos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": str(e_cart_ext)})
                 elif solo_correo:
                     if correo:
                         ok_mail = self.enviar_correo_smtp(correo, nombre_cliente=nombre_cliente, server_smtp=server_persistente, gestor_imap=gestor_imap)
@@ -2575,7 +3089,7 @@ class SaaSAutomationEngine:
             "5": "Solo SMS Directo (Sin límites ni colección)",
             "6": "Personalizado Premium (Captura de Costo + HTML)",
             "7": "WhatsApp Multicanal + Validación 1-Clic",
-            "8": f"Panel Móvil / {'Ventas' if self.es_vecs else 'Teléfonos'} ({self.plataforma}.dbaifin.com)",
+            "8": "Cartel 'ALERTA DE GOLPE' (Fotos Rostro + CNH/RG + Correo Legal)",
             "9": "Telegram Automático + Enlace Directo"
         }
         

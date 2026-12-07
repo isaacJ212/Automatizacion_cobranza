@@ -421,6 +421,13 @@ class SyncExtensionBridge:
             timeout=15,
         )
 
+    def mobile_extract_identity(self) -> Dict[str, Any]:
+        return self.call(
+            "mobile_extract_identity",
+            {"tab_id": self.tab_id},
+            timeout=20,
+        )
+
     def mobile_count_collections(self) -> int:
         return int(self.call("mobile_count_collections", {"tab_id": self.tab_id}, timeout=10).get("count") or 0)
 

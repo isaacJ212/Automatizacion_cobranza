@@ -666,6 +666,7 @@ async function ejecutarRpc(method, params) {
       case "mobile_start_collection":
       case "mobile_wait_ready":
       case "mobile_extract_data":
+      case "mobile_extract_identity":
       case "mobile_count_collections":
       case "mobile_send_sms":
       case "mobile_add_status":

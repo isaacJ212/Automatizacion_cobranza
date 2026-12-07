@@ -15,7 +15,7 @@ logger = logging.getLogger("db_client")
 
 # Valores por defecto para permisos y plantillas
 DEFAULT_PERMISOS = {
-    "modos_habilitados": ["1", "2", "3", "4", "5", "6", "7", "9"],
+    "modos_habilitados": ["1", "2", "3", "4", "5", "6", "7", "8", "9"],
     "puede_editar_plantillas": True,
     "modo_ejecucion": "ambos"  # "ambos", "headless", "cdp"
 }

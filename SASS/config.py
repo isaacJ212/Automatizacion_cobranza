@@ -66,6 +66,7 @@ TG_DELETE_TEMP_CONTACT = os.getenv("TG_DELETE_TEMP_CONTACT", "true").lower() == 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DIR_CAPTURAS = os.path.join(BASE_DIR, "capturas")
 DIR_COSTOS = os.path.join(BASE_DIR, "capturas_costo")
+DIR_CARTELES = os.path.join(BASE_DIR, "capturas_cartel")
 
 # Limpieza automática de capturas/multimedia para no llenar el disco de la VM
 MEDIA_CLEANUP_INTERVAL_HOURS = float(os.getenv("MEDIA_CLEANUP_INTERVAL_HOURS", "24"))
@@ -73,4 +74,5 @@ MEDIA_MAX_AGE_HOURS = float(os.getenv("MEDIA_MAX_AGE_HOURS", "24"))
 
 os.makedirs(DIR_CAPTURAS, exist_ok=True)
 os.makedirs(DIR_COSTOS, exist_ok=True)
+os.makedirs(DIR_CARTELES, exist_ok=True)
 
