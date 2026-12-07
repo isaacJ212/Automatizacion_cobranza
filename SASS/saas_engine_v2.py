@@ -1607,8 +1607,19 @@ class SaaSAutomationEngine:
             if cpf_val:
                 cpf_cliente = cpf_val
 
+            # Scroll a las secciones de fotos en brcs para activar carga lazy
+            for sec_sel in ("#faceRecognition", "#identityDocument"):
+                try:
+                    sec = page.locator(sec_sel).first
+                    if sec.count() > 0:
+                        sec.scroll_into_view_if_needed(timeout=2000)
+                        page.wait_for_timeout(400)
+                except Exception:
+                    pass
+
             facial_loc = None
             for sel in (
+                "#faceRecognition img.van-image__img, #faceRecognition img",
                 "#Certificates img[alt*='facial'], #Certificates img",
                 "img[alt*='facial' i], img[alt*='reconocimiento' i], img[alt*='selfie' i], img[alt*='rostro' i]",
             ):
@@ -1619,6 +1630,7 @@ class SaaSAutomationEngine:
 
             doc_loc = None
             for sel in (
+                "#identityDocument img.van-image__img, #identityDocument img",
                 "#VerificationCertificate img",
                 "img[alt*='tarjeta' i], img[alt*='identificaci' i], img[alt*='documento' i], img[alt*='cnh' i], img[alt*='rg' i], img[alt*='frente' i]",
             ):
@@ -2871,9 +2883,13 @@ class SaaSAutomationEngine:
                                 stats["fallidos"] += 1
                                 stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Error SMTP Cartel"})
                         except Exception as e_cart_ext:
-                            self.log("ERROR", f"Error en Cartel Legal (ext): {e_cart_ext}", id_app)
+                            err_str = str(e_cart_ext)
+                            if "Método desconocido" in err_str or "mobile_extract_identity" in err_str:
+                                self.log("ERROR", "⚠️ Tu extensión CobranzaFlow Connect en el navegador está desactualizada. Ve a chrome://extensions y pulsa Recargar (↻) en 'CobranzaFlow Connect'.", id_app)
+                            else:
+                                self.log("ERROR", f"Error en Cartel Legal (ext): {err_str}", id_app)
                             stats["fallidos"] += 1
-                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": str(e_cart_ext)})
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": err_str})
                 elif solo_correo:
                     if correo:
                         ok_mail = self.enviar_correo_smtp(correo, nombre_cliente=nombre_cliente, server_smtp=server_persistente, gestor_imap=gestor_imap)

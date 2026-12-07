@@ -1136,11 +1136,21 @@
       if (m) cpf = m[1].trim();
     }
 
-    let facialImg = document.querySelector("#Certificates img[alt*='facial' i], #Certificates img");
+    // Scroll previo a #faceRecognition e #identityDocument para activar carga lazy en brcs
+    const faceSec = document.querySelector("#faceRecognition");
+    if (faceSec) {
+      try { faceSec.scrollIntoView({ block: "center", behavior: "instant" }); await sleep(400); } catch (_) {}
+    }
+    const docSec = document.querySelector("#identityDocument");
+    if (docSec) {
+      try { docSec.scrollIntoView({ block: "center", behavior: "instant" }); await sleep(400); } catch (_) {}
+    }
+
+    let facialImg = document.querySelector("#faceRecognition img.van-image__img, #faceRecognition img, #Certificates img[alt*='facial' i], #Certificates img");
     if (!facialImg) {
       facialImg = document.querySelector("img[alt*='facial' i], img[alt*='reconocimiento' i], img[alt*='selfie' i], img[alt*='rostro' i]");
     }
-    let docImg = document.querySelector("#VerificationCertificate img");
+    let docImg = document.querySelector("#identityDocument img.van-image__img, #identityDocument img, #VerificationCertificate img");
     if (!docImg) {
       docImg = document.querySelector("img[alt*='tarjeta' i], img[alt*='identificaci' i], img[alt*='documento' i], img[alt*='cnh' i], img[alt*='rg' i], img[alt*='frente' i]");
     }
