@@ -44,10 +44,10 @@ if WAHA_URL == "http://waha:3000":
         WAHA_URL = "http://127.0.0.1:3000"
 WAHA_API_KEY = os.getenv("WAHA_API_KEY", "")
 WAHA_SESSION = os.getenv("WAHA_SESSION", "").strip()
-WAHA_DELAY_MIN = float(os.getenv("WAHA_DELAY_MIN", "25"))
-WAHA_DELAY_MAX = float(os.getenv("WAHA_DELAY_MAX", "55"))
-WAHA_BATCH_PAUSE_EVERY = int(os.getenv("WAHA_BATCH_PAUSE_EVERY", "5"))
-WAHA_BATCH_PAUSE_SECONDS = float(os.getenv("WAHA_BATCH_PAUSE_SECONDS", "120"))
+WAHA_DELAY_MIN = float(os.getenv("WAHA_DELAY_MIN", "8"))
+WAHA_DELAY_MAX = float(os.getenv("WAHA_DELAY_MAX", "8"))
+WAHA_BATCH_PAUSE_EVERY = int(os.getenv("WAHA_BATCH_PAUSE_EVERY", "2"))
+WAHA_BATCH_PAUSE_SECONDS = float(os.getenv("WAHA_BATCH_PAUSE_SECONDS", "60"))
 WAHA_CHECK_EXISTS = os.getenv("WAHA_CHECK_EXISTS", "false").lower() == "true"
 WAHA_TYPING_SIM = os.getenv("WAHA_TYPING_SIM", "true").lower() == "true"
 WAHA_DAILY_LIMIT = int(os.getenv("WAHA_DAILY_LIMIT", "120"))
@@ -56,9 +56,9 @@ WAHA_DAILY_LIMIT = int(os.getenv("WAHA_DAILY_LIMIT", "120"))
 TG_API_ID = int(os.getenv("TG_API_ID", "0") or 0)
 TG_API_HASH = os.getenv("TG_API_HASH", "").strip()
 TG_DELAY_MIN = float(os.getenv("TG_DELAY_MIN", "8"))
-TG_DELAY_MAX = float(os.getenv("TG_DELAY_MAX", "18"))
-TG_BATCH_PAUSE_EVERY = int(os.getenv("TG_BATCH_PAUSE_EVERY", "15"))
-TG_BATCH_PAUSE_SECONDS = float(os.getenv("TG_BATCH_PAUSE_SECONDS", "45"))
+TG_DELAY_MAX = float(os.getenv("TG_DELAY_MAX", "8"))
+TG_BATCH_PAUSE_EVERY = int(os.getenv("TG_BATCH_PAUSE_EVERY", "2"))
+TG_BATCH_PAUSE_SECONDS = float(os.getenv("TG_BATCH_PAUSE_SECONDS", "60"))
 TG_DAILY_LIMIT = int(os.getenv("TG_DAILY_LIMIT", "80"))
 TG_DELETE_TEMP_CONTACT = os.getenv("TG_DELETE_TEMP_CONTACT", "true").lower() == "true"
 
