@@ -1,5 +1,6 @@
 import os
 import re
+import json
 import smtplib
 import imaplib
 import email
@@ -651,8 +652,65 @@ class SaaSAutomationEngine:
                 self._waha_circuit_open = True
             return False, f"WAHA desconectado: {e}"
 
-    def _procesar_whatsapp_cliente(self, telefono: str, nombre_cliente: str, id_app: str, stats: Dict[str, Any]):
-        """Valida teléfono, itera plantilla según idioma (ES/PT), genera ChatID y envía vía WAHA con anti-baneo (o respaldo 1-Clic)."""
+    def _checkpoint_path(self, canal: str) -> str:
+        """Ruta del archivo de checkpoint para reanudar envíos tras pausas anti-spam."""
+        ckpt_dir = os.path.join(config.BASE_DIR, "checkpoints")
+        os.makedirs(ckpt_dir, exist_ok=True)
+        raw_user = str(
+            self.config_user.get("id")
+            or self.config_user.get("username")
+            or self.config_user.get("token")
+            or "default"
+        )
+        safe_user = re.sub(r"[^a-zA-Z0-9_-]", "_", raw_user)[:48]
+        safe_plat = re.sub(r"[^a-zA-Z0-9_-]", "_", self.plataforma or "brcs")
+        safe_canal = re.sub(r"[^a-zA-Z0-9_-]", "_", canal)
+        return os.path.join(ckpt_dir, f"ckpt_{safe_user}_{safe_plat}_{safe_canal}.json")
+
+    def _cargar_checkpoint(self, canal: str) -> set:
+        """Carga los IDs ya procesados del checkpoint (si tiene menos de 48h)."""
+        path = self._checkpoint_path(canal)
+        if not os.path.exists(path):
+            return set()
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            updated_at = float(data.get("updated_at") or 0)
+            if time.time() - updated_at > 48 * 3600:
+                return set()
+            return set(str(x) for x in (data.get("done_ids") or []))
+        except Exception:
+            return set()
+
+    def _guardar_checkpoint(self, canal: str, done_ids: set) -> None:
+        """Guarda atómicamente los IDs ya procesados para reanudar si ocurre un bloqueo anti-spam."""
+        path = self._checkpoint_path(canal)
+        tmp_path = f"{path}.tmp"
+        try:
+            payload = {
+                "updated_at": time.time(),
+                "canal": canal,
+                "plataforma": self.plataforma,
+                "done_ids": sorted(str(x) for x in done_ids),
+            }
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(payload, f, ensure_ascii=False)
+            os.replace(tmp_path, path)
+        except Exception:
+            pass
+
+    def _limpiar_checkpoint(self, canal: str) -> None:
+        """Elimina el checkpoint cuando la jornada se completa al 100% sin interrupciones."""
+        path = self._checkpoint_path(canal)
+        try:
+            if os.path.exists(path):
+                os.remove(path)
+        except Exception:
+            pass
+
+    def _procesar_whatsapp_cliente(self, telefono: str, nombre_cliente: str, id_app: str, stats: Dict[str, Any]) -> bool:
+        """Valida teléfono, itera plantilla según idioma (ES/PT), genera ChatID y envía vía WAHA con anti-baneo (o respaldo 1-Clic).
+        Retorna True si el cliente quedó procesado, False si se activó pausa anti-spam/límite."""
         wa_plantilla = None
         if self.mensajes_whatsapp:
             idx_wa = (self.indices_hoy.get("whatsapp", 0) + self._wa_iter_idx) % len(self.mensajes_whatsapp)
@@ -663,7 +721,7 @@ class SaaSAutomationEngine:
             self.log("WARNING", f"Teléfono inválido o enmascarado para WhatsApp ({telefono or 'N/A'})", id_app)
             stats["fallidos"] += 1
             stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Tel inválido"})
-            return
+            return True
 
         recipient = info_wa["telefono_limpio"]
         chat_id = info_wa.get("waha_chat_id") or f"{recipient}@c.us"
@@ -684,7 +742,7 @@ class SaaSAutomationEngine:
                     "telefono": info_wa["formato_visual"],
                     "link": info_wa["link_whatsapp_api"],
                 })
-                return
+                return True
             if "NUMERO_SIN_WHATSAPP" in det_waha:
                 self.log("WARNING", f"⛔ Número sin cuenta de WhatsApp activa: {recipient} ({chat_id})", id_app)
                 stats["omitidos"] += 1
@@ -692,7 +750,18 @@ class SaaSAutomationEngine:
                     "id": id_app, "nombre": nombre_cliente, "estado": "Omitido",
                     "motivo": "Sin WhatsApp activo", "recipient_number": recipient, "chat_id": chat_id,
                 })
-                return
+                return True
+            if (
+                self._waha_circuit_open
+                or "CIRCUIT_BREAKER_ACTIVO" in det_waha
+                or "LIMITE_DIARIO_WAHA" in det_waha
+            ):
+                stats["omitidos"] += 1
+                stats["detalles"].append({
+                    "id": id_app, "nombre": nombre_cliente, "estado": "Pausado",
+                    "motivo": det_waha, "recipient_number": recipient, "chat_id": chat_id,
+                })
+                return False
             self.log("WARNING", f"WAHA no pudo enviar ({det_waha}); usando enlace 1-Clic de respaldo.", id_app)
 
         self.log("SUCCESS", f"📲 WhatsApp listo (1-Clic | ChatID: {chat_id}): {info_wa['formato_visual']} → {info_wa['link_whatsapp_api']}", id_app)
@@ -702,6 +771,7 @@ class SaaSAutomationEngine:
             "tipo": "WhatsApp 1-Clic", "recipient_number": recipient, "chat_id": chat_id,
             "telefono": info_wa["formato_visual"], "link": info_wa["link_whatsapp_api"],
         })
+        return True
 
     def _cerrar_telegram(self):
         if self._tg_sender is not None:
@@ -796,8 +866,9 @@ class SaaSAutomationEngine:
                 self._tg_circuit_open = True
             return False, f"Telegram error: {e}"
 
-    def _procesar_telegram_cliente(self, telefono: str, nombre_cliente: str, id_app: str, stats: Dict[str, Any]):
-        """Valida teléfono, rota plantilla (ES/PT) y envía mensaje directo vía Telegram (o genera enlace t.me)."""
+    def _procesar_telegram_cliente(self, telefono: str, nombre_cliente: str, id_app: str, stats: Dict[str, Any]) -> bool:
+        """Valida teléfono, rota plantilla (ES/PT) y envía mensaje directo vía Telegram (o genera enlace t.me).
+        Retorna True si el cliente quedó procesado, False si se activó pausa anti-spam/límite."""
         tg_plantilla = None
         if self.mensajes_whatsapp:
             idx_tg = (self.indices_hoy.get("whatsapp", 0) + self._tg_iter_idx) % len(self.mensajes_whatsapp)
@@ -808,7 +879,7 @@ class SaaSAutomationEngine:
             self.log("WARNING", f"Teléfono inválido o enmascarado para Telegram ({telefono or 'N/A'})", id_app)
             stats["fallidos"] += 1
             stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Tel inválido"})
-            return
+            return True
 
         recipient = info_tg["telefono_limpio"]
         if self.tg_session and self.tg_api_id and self.tg_api_hash:
@@ -827,7 +898,7 @@ class SaaSAutomationEngine:
                     "telefono": info_tg["formato_visual"],
                     "link": info_tg["link_telegram"],
                 })
-                return
+                return True
             if "NUMERO_SIN_TELEGRAM" in det_tg:
                 self.log("WARNING", f"⛔ Número sin cuenta de Telegram activa: +{recipient}", id_app)
                 stats["omitidos"] += 1
@@ -835,7 +906,7 @@ class SaaSAutomationEngine:
                     "id": id_app, "nombre": nombre_cliente, "estado": "Omitido",
                     "motivo": "Sin Telegram activo", "recipient_number": recipient,
                 })
-                return
+                return True
             if "PRIVACIDAD_RESTRINGIDA" in det_tg:
                 self.log("WARNING", f"🔒 Usuario restringió mensajes en Telegram: +{recipient}", id_app)
                 stats["omitidos"] += 1
@@ -843,7 +914,20 @@ class SaaSAutomationEngine:
                     "id": id_app, "nombre": nombre_cliente, "estado": "Omitido",
                     "motivo": "Privacidad Telegram", "recipient_number": recipient,
                 })
-                return
+                return True
+            if (
+                self._tg_circuit_open
+                or "PEER_FLOOD" in det_tg
+                or "FLOOD_WAIT" in det_tg
+                or "CIRCUIT_BREAKER_TG_ACTIVO" in det_tg
+                or "LIMITE_DIARIO_TG" in det_tg
+            ):
+                stats["omitidos"] += 1
+                stats["detalles"].append({
+                    "id": id_app, "nombre": nombre_cliente, "estado": "Pausado",
+                    "motivo": det_tg, "recipient_number": recipient,
+                })
+                return False
             self.log("WARNING", f"Telegram no pudo enviar ({det_tg}); generando enlace t.me de respaldo.", id_app)
 
         self.log("SUCCESS", f"✈️ Telegram listo (Enlace): {info_tg['formato_visual']} → {info_tg['link_telegram']}", id_app)
@@ -853,6 +937,7 @@ class SaaSAutomationEngine:
             "tipo": "Telegram Enlace", "recipient_number": recipient,
             "telefono": info_tg["formato_visual"], "link": info_tg["link_telegram"],
         })
+        return True
 
     def _default_logger(self, nivel: str, mensaje: str, cliente_id: Optional[str] = None):
         prefix = f"[{nivel.upper()}]"
@@ -2343,9 +2428,13 @@ class SaaSAutomationEngine:
                         cant_col = 0
 
                 if modo_whatsapp:
-                    self._procesar_whatsapp_cliente(telefono, nombre_cliente, id_app, stats)
+                    if not self._procesar_whatsapp_cliente(telefono, nombre_cliente, id_app, stats):
+                        self.log("WARNING", f"⏸️ WhatsApp pausado por protección anti-spam en [ID:{id_app}].", id_app)
+                        break
                 elif modo_telegram:
-                    self._procesar_telegram_cliente(telefono, nombre_cliente, id_app, stats)
+                    if not self._procesar_telegram_cliente(telefono, nombre_cliente, id_app, stats):
+                        self.log("WARNING", f"⏸️ Telegram pausado por protección anti-spam en [ID:{id_app}].", id_app)
+                        break
                 elif modo_limite and cant_col >= 3:
                     self.log("WARNING", f"⛔ Omitido en panel móvil: ya tiene {cant_col} registros de cobranza (límite 3).", id_app)
                     stats["omitidos"] += 1
@@ -2661,6 +2750,7 @@ class SaaSAutomationEngine:
 
         if modo in ("7", "9"):
             canal_lbl = "Telegram" if modo == "9" else "WhatsApp"
+            canal_key = "telegram" if modo == "9" else "whatsapp"
             self.log("INFO", f"Modo {modo} ({canal_lbl}): cargando tarjetas de 'Sin Contacto' y haciendo scroll hasta completar la lista...")
             res_sc = bridge.mobile_scrape_sin_contacto(max_clientes=max_clientes)
             items = res_sc.get("items") or []
@@ -2670,27 +2760,52 @@ class SaaSAutomationEngine:
                 self._active_bridge = None
                 return stats
             self.log("SUCCESS", f"📋 {len(items)}/{total_esp} clientes extraídos de 'Sin Contacto' (.phone-number) listos para {canal_lbl}.")
+            done_ids = self._cargar_checkpoint(canal_key)
+            if done_ids:
+                ya_hechos = sum(1 for idx_c, it_c in enumerate(items, start=1) if str(it_c.get("id") or f"sc_{idx_c}") in done_ids)
+                if ya_hechos > 0:
+                    self.log(
+                        "INFO",
+                        f"🔄 Reanudando {canal_lbl} desde donde quedó: se omiten {ya_hechos} clientes ya procesados (quedan {len(items) - ya_hechos}/{len(items)}).",
+                    )
+            interrumpido = False
             try:
                 for idx_w, it in enumerate(items, start=1):
-                    if self.stop_requested or idx_w > max_clientes:
+                    if self.stop_requested:
+                        interrumpido = True
                         break
                     id_app = str(it.get("id") or f"sc_{idx_w}")
+                    if id_app in done_ids:
+                        continue
                     nombre_cliente = (it.get("nombre") or "Cliente").strip().title()
                     telefono = re.sub(r"\D", "", str(it.get("telefono") or ""))
                     stats["total_leidos"] += 1
                     self.log("INFO", f"[{idx_w}/{len(items)}] {canal_lbl} (Sin Contacto): {nombre_cliente} | Tel: {telefono or 'N/A'}", id_app)
                     if modo == "9":
-                        self._procesar_telegram_cliente(telefono, nombre_cliente, id_app, stats)
+                        ok_proc = self._procesar_telegram_cliente(telefono, nombre_cliente, id_app, stats)
                     else:
-                        self._procesar_whatsapp_cliente(telefono, nombre_cliente, id_app, stats)
+                        ok_proc = self._procesar_whatsapp_cliente(telefono, nombre_cliente, id_app, stats)
+                    if not ok_proc:
+                        interrumpido = True
+                        self.log(
+                            "WARNING",
+                            f"⏸️ {canal_lbl} pausado por alerta anti-spam/límite en [{idx_w}/{len(items)}] (ID:{id_app}). Progreso guardado; al volver a ejecutar continuará desde aquí.",
+                            id_app,
+                        )
+                        break
+                    done_ids.add(id_app)
+                    self._guardar_checkpoint(canal_key, done_ids)
             except (StopAutomationError, InterruptedError):
-                self.log("WARNING", "⏹️ Ejecución detenida por el usuario.")
+                interrumpido = True
+                self.log("WARNING", "⏹️ Ejecución detenida por el usuario. Progreso guardado para reanudar luego.")
             finally:
+                if not interrumpido and not self.stop_requested:
+                    self._limpiar_checkpoint(canal_key)
                 self._cerrar_telegram()
                 self._active_bridge = None
                 gc.collect()
-            stats["completado"] = True
-            self.log("SUCCESS", f"🏁 Jornada {canal_lbl} (Sin Contacto) finalizada: {stats['exitosos']} éxitos, {stats['fallidos']} fallidos.")
+            stats["completado"] = not interrumpido
+            self.log("SUCCESS", f"🏁 Jornada {canal_lbl} (Sin Contacto) finalizada: {stats['exitosos']} éxitos, {stats['fallidos']} fallidos, {stats['omitidos']} omitidos.")
             return stats
 
         if "#/detail" not in url:
@@ -2793,9 +2908,13 @@ class SaaSAutomationEngine:
 
                 exito_cliente = True
                 if modo_whatsapp:
-                    self._procesar_whatsapp_cliente(telefono, nombre_cliente, id_app, stats)
+                    if not self._procesar_whatsapp_cliente(telefono, nombre_cliente, id_app, stats):
+                        self.log("WARNING", f"⏸️ WhatsApp pausado por protección anti-spam en [ID:{id_app}].", id_app)
+                        break
                 elif modo_telegram:
-                    self._procesar_telegram_cliente(telefono, nombre_cliente, id_app, stats)
+                    if not self._procesar_telegram_cliente(telefono, nombre_cliente, id_app, stats):
+                        self.log("WARNING", f"⏸️ Telegram pausado por protección anti-spam en [ID:{id_app}].", id_app)
+                        break
                 elif modo_limite and cant_col >= 3:
                     self.log("WARNING", f"⛔ Omitido en panel móvil: ya tiene {cant_col} registros de cobranza (límite 3).", id_app)
                     stats["omitidos"] += 1
