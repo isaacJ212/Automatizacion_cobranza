@@ -2510,6 +2510,7 @@ class SaaSAutomationEngine:
                             server_smtp=server_persistente, gestor_imap=gestor_imap
                         )
                         if ok_mail:
+                            self._save_client_to_cache(id_app, nombre_cliente, correo)
                             self.log("SUCCESS", f"Correo Gmail enviado a {correo}", id_app)
                             stats["exitosos"] += 1
                             stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "correo": correo})
@@ -2560,6 +2561,7 @@ class SaaSAutomationEngine:
                             server_smtp=server_persistente, gestor_imap=gestor_imap
                         )
                         if ok_mail:
+                            self._save_client_to_cache(id_app, nombre_cliente, correo)
                             self.log("SUCCESS", f"Correo Gmail enviado a {correo}", id_app)
                     else:
                         self.log("WARNING", "Sin correo electrónico revelado en ficha móvil.", id_app)
@@ -2946,6 +2948,7 @@ class SaaSAutomationEngine:
                                 server_smtp=server_persistente, gestor_imap=gestor_imap,
                             )
                             if ok_c:
+                                self._save_client_to_cache(id_app, nombre_cliente, correo, ruta_costo=ruta_img)
                                 self.log("SUCCESS", f"Correo con captura de Costos (#costInfo) enviado a {correo}", id_app)
                                 stats["exitosos"] += 1
                                 stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "tipo": "Costos brcs"})
@@ -3016,6 +3019,7 @@ class SaaSAutomationEngine:
                     if correo:
                         ok_mail = self.enviar_correo_smtp(correo, nombre_cliente=nombre_cliente, server_smtp=server_persistente, gestor_imap=gestor_imap)
                         if ok_mail:
+                            self._save_client_to_cache(id_app, nombre_cliente, correo)
                             self.log("SUCCESS", f"Correo Gmail enviado a {correo}", id_app)
                             stats["exitosos"] += 1
                             stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "correo": correo})

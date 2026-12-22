@@ -1289,14 +1289,21 @@
   async function mobileAddStatus(params) {
     const canalSms = (params.channel || "email").toLowerCase() === "sms";
     const canalTxt = canalSms ? "Mensaje corto" : "e-mail";
+    const canalOpciones = canalSms ? ["Mensaje corto", "Short message", "SMS"] : ["e-mail", "email", "correo"];
     const estadoTxt = canalSms ? "SMS enviado" : "Correo enviado";
+    const estadoOpciones = canalSms ? ["SMS enviado", "SMS sent"] : ["Correo enviado", "Email sent", "E-mail sent"];
     const telefono = params.telefono || "";
 
     await mobileAbrirMenuAccion("Agregar Estado");
     let modal = null;
     for (let i = 0; i < 20; i++) {
       modal = Array.from(document.querySelectorAll(".van-popup")).find(
-        (p) => esVisible(p) && textoVisible(p).includes("Agregar Estado de Cobranza")
+        (p) => esVisible(p) && incluyeAlguno(textoVisible(p), [
+          "Agregar Estado de Cobranza",
+          "Add collection status",
+          "Adicionar status de cobrança",
+          "Adicionar estado de cobrança"
+        ])
       );
       if (modal) break;
       await sleep(200);
@@ -1311,7 +1318,7 @@
     const pickerCanal = Array.from(document.querySelectorAll(".van-picker")).filter(esVisible).pop();
     if (!pickerCanal) throw new Error("No abrió picker de Canal");
     const itemCanal = Array.from(pickerCanal.querySelectorAll(".van-picker-column__item")).find((li) =>
-      incluyeAlguno(textoVisible(li), [canalTxt])
+      incluyeAlguno(textoVisible(li), canalOpciones)
     );
     if (itemCanal) realClick(itemCanal);
     await sleep(450);
@@ -1335,7 +1342,7 @@
     const pickerEst = Array.from(document.querySelectorAll(".van-picker")).filter(esVisible).pop();
     if (!pickerEst) throw new Error("No abrió picker de Estado");
     const itemEst = Array.from(pickerEst.querySelectorAll(".van-picker-column__item")).find((li) =>
-      incluyeAlguno(textoVisible(li), [estadoTxt])
+      incluyeAlguno(textoVisible(li), estadoOpciones)
     );
     if (itemEst) realClick(itemEst);
     await sleep(450);
@@ -1349,11 +1356,11 @@
       realClick(inpFecha);
       await sleep(600);
       const calPop = Array.from(document.querySelectorAll(".van-popup")).filter(
-        (p) => esVisible(p) && !textoVisible(p).includes("Agregar Estado de Cobranza") && textoVisible(p).includes("Confirmar")
+        (p) => esVisible(p) && !incluyeAlguno(textoVisible(p), ["Agregar Estado de Cobranza", "Add collection status"]) && incluyeAlguno(textoVisible(p), ["Confirmar", "Confirm"])
       ).pop();
       if (calPop) {
         const btnConf = calPop.querySelector("button[data-test-id='select-button']") ||
-          Array.from(calPop.querySelectorAll("button")).find((b) => incluyeAlguno(textoVisible(b), ["confirmar"]));
+          Array.from(calPop.querySelectorAll("button")).find((b) => incluyeAlguno(textoVisible(b), ["confirmar", "confirm"]));
         if (btnConf) realClick(btnConf);
         await sleep(500);
       }
