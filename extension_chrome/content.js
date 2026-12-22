@@ -9,6 +9,19 @@
 
   console.log("⚡ CobranzaFlow Agent activo en", location.href);
 
+  function _notifyWake() {
+    try {
+      chrome.runtime.sendMessage({ action: "CF_WAKE" }, () => {
+        void chrome.runtime.lastError;
+      });
+    } catch (_) {}
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") _notifyWake();
+  });
+  window.addEventListener("focus", _notifyWake);
+  window.addEventListener("online", _notifyWake);
+
   const SELECTOR_FILAS =
     ".ant-table-scroll .ant-table-tbody tr.ant-table-row, .ant-table-scroll tbody tr:not(.ant-table-placeholder), .ant-table-row";
 

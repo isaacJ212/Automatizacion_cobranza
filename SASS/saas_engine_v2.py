@@ -2462,6 +2462,7 @@ class SaaSAutomationEngine:
                                 server_smtp=server_persistente, gestor_imap=gestor_imap,
                             )
                             if ok_c:
+                                self._save_client_to_cache(id_app, nombre_cliente, correo, ruta_costo=ruta_img)
                                 self.log("SUCCESS", f"Correo con captura de Costos enviado a {correo}", id_app)
                                 stats["exitosos"] += 1
                                 stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "tipo": "Costos brcs"})
@@ -2491,6 +2492,7 @@ class SaaSAutomationEngine:
                                 server_smtp=server_persistente, gestor_imap=gestor_imap,
                             )
                             if ok_c:
+                                self._save_client_to_cache(id_app, nombre_cliente, correo, cpf=cpf_cliente, ruta_cartel=ruta_cartel)
                                 self.log("SUCCESS", f"⚖️ Correo con Cartel Legal enviado a {correo} (CPF: {cpf_cliente})", id_app)
                                 stats["exitosos"] += 1
                                 stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "tipo": "Cartel Legal brcs", "correo": correo})
@@ -2995,6 +2997,7 @@ class SaaSAutomationEngine:
                                 server_smtp=server_persistente, gestor_imap=gestor_imap,
                             )
                             if ok_c:
+                                self._save_client_to_cache(id_app, nombre_cliente, correo, cpf=cpf_cliente, ruta_cartel=ruta_cartel)
                                 self.log("SUCCESS", f"⚖️ Correo con Cartel Legal enviado a {correo} (CPF: {cpf_cliente})", id_app)
                                 stats["exitosos"] += 1
                                 stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "tipo": "Cartel Legal brcs", "correo": correo})
@@ -3206,7 +3209,126 @@ class SaaSAutomationEngine:
                 }
             raise
 
-    def ejecutar(self, modo: str = "2", max_clientes: int = 50, browser_mode: str = "cdp", modo_visual: bool = False, target_site: str = "mobile", event_loop=None, client_ip: Optional[str] = None, client_is_mobile: Optional[bool] = None) -> Dict[str, Any]:
+    def _get_user_cache_dir(self) -> str:
+        user_id = (self.config_user or {}).get("id") or (self.config_user or {}).get("token") or "default"
+        safe_uid = re.sub(r"[^a-zA-Z0-9_-]", "_", str(user_id))[:64] or "default"
+        base_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache_clientes", safe_uid)
+        os.makedirs(base_dir, exist_ok=True)
+        return base_dir
+
+    def _load_user_cache(self) -> Dict[str, dict]:
+        cache_file = os.path.join(self._get_user_cache_dir(), "clientes.json")
+        if not os.path.exists(cache_file):
+            return {}
+        try:
+            with open(cache_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+    def _save_client_to_cache(
+        self,
+        id_app: str,
+        nombre: str,
+        correo: str,
+        cpf: str = "",
+        ruta_costo: str = "",
+        ruta_cartel: str = "",
+    ):
+        if not id_app or not correo:
+            return
+        try:
+            import shutil
+            cache_dir = self._get_user_cache_dir()
+            cache_file = os.path.join(cache_dir, "clientes.json")
+            data = self._load_user_cache()
+            entry = data.get(str(id_app), {})
+            entry["id_app"] = str(id_app)
+            entry["nombre"] = nombre or entry.get("nombre") or "Cliente"
+            entry["correo"] = correo
+            if cpf:
+                entry["cpf"] = cpf
+            if ruta_costo and os.path.exists(ruta_costo):
+                dest_costo = os.path.join(cache_dir, f"costo_{id_app}.png")
+                if os.path.abspath(ruta_costo) != os.path.abspath(dest_costo):
+                    shutil.copy2(ruta_costo, dest_costo)
+                entry["ruta_costo"] = dest_costo
+            if ruta_cartel and os.path.exists(ruta_cartel):
+                dest_cartel = os.path.join(cache_dir, f"cartel_{id_app}.png")
+                if os.path.abspath(ruta_cartel) != os.path.abspath(dest_cartel):
+                    shutil.copy2(ruta_cartel, dest_cartel)
+                entry["ruta_cartel"] = dest_cartel
+            entry["updated_at"] = datetime.now().isoformat()
+            data[str(id_app)] = entry
+            with open(cache_file, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+        except Exception as e_cache:
+            logger.warning(f"No se pudo guardar caché para {id_app}: {e_cache}")
+
+    def _ejecutar_desde_cache(self, modo: str, max_clientes: int, nombre_modo: str) -> Dict[str, Any]:
+        cache = self._load_user_cache()
+        clientes = list(cache.values())[:max_clientes]
+        stats = {
+            "modo": modo,
+            "nombre_modo": nombre_modo,
+            "total_leidos": len(clientes),
+            "exitosos": 0,
+            "omitidos": 0,
+            "fallidos": 0,
+            "detalles": [],
+            "completado": False,
+            "desde_cache": True,
+        }
+        self.log("INFO", f"⚡ Modo {modo} en segundo plano (sin entrar a BRCS): {len(clientes)} clientes en caché para este usuario.")
+        server_persistente = self.crear_conexion_smtp()
+        gestor_imap = GestorHilosIMAP(email_user=self.smtp_user, email_pass=self.smtp_pass)
+        try:
+            for c in clientes:
+                self._check_stop()
+                id_app = c.get("id_app", "")
+                nombre = c.get("nombre", "Cliente")
+                correo = c.get("correo", "")
+                if not correo:
+                    stats["omitidos"] += 1
+                    continue
+                if modo == "4":
+                    ok = self.enviar_correo_smtp(correo, nombre_cliente=nombre, server_smtp=server_persistente, gestor_imap=gestor_imap)
+                elif modo == "6":
+                    ruta_c = c.get("ruta_costo", "")
+                    if not ruta_c or not os.path.exists(ruta_c):
+                        stats["omitidos"] += 1
+                        stats["detalles"].append({"id": id_app, "nombre": nombre, "estado": "Omitido", "motivo": "Sin captura de costo en caché"})
+                        continue
+                    ok = self.enviar_correo_con_costo(correo, nombre, ruta_c, server_smtp=server_persistente, gestor_imap=gestor_imap)
+                elif modo == "8":
+                    ruta_k = c.get("ruta_cartel", "")
+                    cpf = c.get("cpf") or "NÃO INFORMADO"
+                    if not ruta_k or not os.path.exists(ruta_k):
+                        stats["omitidos"] += 1
+                        stats["detalles"].append({"id": id_app, "nombre": nombre, "estado": "Omitido", "motivo": "Sin cartel en caché"})
+                        continue
+                    ok = self.enviar_correo_con_cartel_legal(correo, nombre, cpf, ruta_k, server_smtp=server_persistente, gestor_imap=gestor_imap)
+                else:
+                    ok = False
+
+                if ok:
+                    stats["exitosos"] += 1
+                    stats["detalles"].append({"id": id_app, "nombre": nombre, "estado": "Éxito", "correo": correo})
+                    self.log("SUCCESS", f"✅ [Caché] Enviado a {correo} ({nombre})", id_app)
+                else:
+                    stats["fallidos"] += 1
+                    stats["detalles"].append({"id": id_app, "nombre": nombre, "estado": "Fallido", "correo": correo})
+            stats["completado"] = True
+        finally:
+            try:
+                if server_persistente:
+                    server_persistente.quit()
+            except Exception:
+                pass
+        return stats
+
+    def ejecutar(self, modo: str = "2", max_clientes: int = 50, browser_mode: str = "cdp", modo_visual: bool = False, target_site: str = "mobile", event_loop=None, client_ip: Optional[str] = None, client_is_mobile: Optional[bool] = None, force_refresh: bool = False) -> Dict[str, Any]:
         """
         Ejecuta el scraper y automatización de cobranza para el modo seleccionado.
         Soporta brcs.dbaifin.com (portugués) y vecs.dbaifin.com (español).
@@ -3232,6 +3354,21 @@ class SaaSAutomationEngine:
         site_tag = f" [{plat_label}]"
         vis_tag = " [MODO VISUAL EN VIVO]" if modo_visual else ""
         self.log("INFO", f"🚀 Iniciando Automatización de Cobranza [{modo}] {nombre_modo}{site_tag}{vis_tag}")
+
+        # Si es Modo 4, 6 u 8 y no se forzó actualización, usar caché en segundo plano sin entrar a BRCS
+        if modo in ("4", "6", "8") and not force_refresh:
+            cache_actual = self._load_user_cache()
+            elegibles = [
+                c for c in cache_actual.values()
+                if c.get("correo") and (
+                    modo == "4"
+                    or (modo == "6" and c.get("ruta_costo") and os.path.exists(c.get("ruta_costo", "")))
+                    or (modo == "8" and c.get("ruta_cartel") and os.path.exists(c.get("ruta_cartel", "")))
+                )
+            ]
+            if elegibles:
+                return self._ejecutar_desde_cache(modo, max_clientes, nombre_modo)
+            self.log("INFO", "ℹ️ Sin caché previa para este modo/usuario; entrando a BRCS para capturar datos por primera vez...")
 
         plat_url = "vecs.dbaifin.com" if self.es_vecs else "brcs.dbaifin.com"
         # PC/Teléfono local: usar extensión sobre tu pestaña ya logueada si está conectada.

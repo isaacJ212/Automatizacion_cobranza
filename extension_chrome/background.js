@@ -32,6 +32,15 @@ chrome.runtime.onStartup.addListener(() => {
 
 // Listener para ejecución en Main World (bypassea CSP y da acceso a React Fiber / rc-form)
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.action === "CF_WAKE") {
+    if (httpPollingActive) {
+      if (!httpPollLoopRunning) iniciarHttpBridge();
+    } else if (!ws || ws.readyState !== WebSocket.OPEN) {
+      conectarBridge();
+    }
+    sendResponse({ ok: true });
+    return false;
+  }
   if (request.action === "RECONNECT_BRIDGE") {
     wsQuickCloseCount = 0;
     httpPollingActive = false;
@@ -139,6 +148,28 @@ if (typeof self !== "undefined" && self.addEventListener) {
     } else if (!ws || ws.readyState !== WebSocket.OPEN) {
       conectarBridge();
     }
+  });
+}
+
+// Despertar y reconectar al interactuar con pestañas o ventanas (útil en Android/Quetta)
+function _wakeAndReconnectIfNeeded() {
+  if (httpPollingActive) {
+    if (!httpPollLoopRunning) iniciarHttpBridge();
+  } else if (!ws || ws.readyState !== WebSocket.OPEN) {
+    conectarBridge();
+  }
+}
+if (chrome.tabs && chrome.tabs.onActivated) {
+  chrome.tabs.onActivated.addListener(_wakeAndReconnectIfNeeded);
+}
+if (chrome.tabs && chrome.tabs.onUpdated) {
+  chrome.tabs.onUpdated.addListener((_tabId, changeInfo) => {
+    if (changeInfo.status === "complete") _wakeAndReconnectIfNeeded();
+  });
+}
+if (chrome.windows && chrome.windows.onFocusChanged) {
+  chrome.windows.onFocusChanged.addListener((winId) => {
+    if (winId !== chrome.windows.WINDOW_ID_NONE) _wakeAndReconnectIfNeeded();
   });
 }
 

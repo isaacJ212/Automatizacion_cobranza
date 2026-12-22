@@ -147,6 +147,7 @@ class StartAutomationRequest(BaseModel):
     modo_visual: bool = False
     target_site: str = "mobile"
     plataforma: str = "brcs"  # "brcs" (portugués) o "vecs" (español)
+    force_refresh: bool = False
 
 class StopAutomationRequest(BaseModel):
     token: str
@@ -1372,7 +1373,7 @@ async def api_local_status(request: Request, token: Optional[str] = None, fast: 
 # =====================================================================
 # RUTAS DE AUTOMATIZACIÓN DE COBRANZA
 # =====================================================================
-def _correr_automatizacion_en_hilo(execution_id: str, queue: asyncio.Queue, engine: SaaSAutomationEngine, modo: str, max_clientes: int, browser_mode: str, modo_visual: bool, target_site: str, loop: asyncio.AbstractEventLoop, client_ip: Optional[str] = None, client_is_mobile: Optional[bool] = None):
+def _correr_automatizacion_en_hilo(execution_id: str, queue: asyncio.Queue, engine: SaaSAutomationEngine, modo: str, max_clientes: int, browser_mode: str, modo_visual: bool, target_site: str, loop: asyncio.AbstractEventLoop, client_ip: Optional[str] = None, client_is_mobile: Optional[bool] = None, force_refresh: bool = False):
     def safe_put(item: dict):
         try:
             if not loop.is_closed():
@@ -1390,6 +1391,7 @@ def _correr_automatizacion_en_hilo(execution_id: str, queue: asyncio.Queue, engi
             event_loop=loop,
             client_ip=client_ip,
             client_is_mobile=client_is_mobile,
+            force_refresh=force_refresh,
         )
         # Notificar estadísticas finales
         safe_put({"type": "stats", **stats})
@@ -1501,6 +1503,7 @@ async def api_start_automation(req: StartAutomationRequest, bg_tasks: Background
         loop,
         ip,
         req_is_mobile,
+        req.force_refresh,
     )
 
     return {"success": True, "execution_id": execution_id}

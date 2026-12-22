@@ -593,6 +593,20 @@
                             </label>
                         </div>
 
+                        <!-- Switch Forzar Actualización de Caché (Modos 4, 6 y 8) -->
+                        <div class="p-3 rounded-xl bg-slate-800/60 border border-slate-700/80 flex items-center justify-between">
+                            <div class="pr-2">
+                                <span class="text-xs font-bold text-white flex items-center gap-1.5">
+                                    🔄 Forzar actualización desde BRCS
+                                </span>
+                                <p class="text-[11px] text-slate-400 mt-0.5 leading-snug">Actívalo solo si necesitas volver a capturar clientes/imágenes de BRCS (Modos 4, 6 y 8).</p>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                <input type="checkbox" id="checkForceRefresh" class="sr-only peer">
+                                <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
+                            </label>
+                        </div>
+
                         <!-- Botones de Acción (Desktop) -->
                         <div class="hidden md:flex items-center gap-2.5 pt-1">
                             <button id="btnIniciarDesktop" onclick="iniciarProceso()" class="flex-1 py-3.5 px-4 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 active:scale-95 text-white font-bold text-sm shadow-lg shadow-indigo-600/30 transition flex items-center justify-center gap-2">
@@ -1098,7 +1112,8 @@
                         browser_mode: browserMode,
                         modo_visual: modoVisual,
                         target_site: selectedSite,
-                        plataforma: platActiva
+                        plataforma: platActiva,
+                        force_refresh: document.getElementById('checkForceRefresh')?.checked || false
                     })
                 });
                 const data = await res.json();
