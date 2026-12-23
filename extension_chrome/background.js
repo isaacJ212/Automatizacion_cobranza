@@ -227,16 +227,24 @@ async function iniciarHttpBridge() {
         if (!backendUrl) backendUrl = await resolverBackend();
         if (!agentId) {
           const stTok = await chrome.storage.local.get(["userToken"]).catch(() => ({}));
-          const rHello = await fetch(`${backendUrl}/api/extension-bridge/hello`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              name: "CobranzaFlow Connect",
-              version: chrome.runtime.getManifest().version,
-              userAgent: navigator.userAgent,
-              token: stTok.userToken || ""
-            })
-          });
+          const helloCtrl = new AbortController();
+          const helloTimer = setTimeout(() => helloCtrl.abort(), 8000);
+          let rHello;
+          try {
+            rHello = await fetch(`${backendUrl}/api/extension-bridge/hello`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              signal: helloCtrl.signal,
+              body: JSON.stringify({
+                name: "CobranzaFlow Connect",
+                version: chrome.runtime.getManifest().version,
+                userAgent: navigator.userAgent,
+                token: stTok.userToken || ""
+              })
+            });
+          } finally {
+            clearTimeout(helloTimer);
+          }
           const dHello = await rHello.json();
           if (dHello && dHello.ok && dHello.agent_id) {
             agentId = dHello.agent_id;
@@ -285,17 +293,25 @@ async function iniciarHttpBridge() {
               } finally {
                 clearInterval(rpcPulse);
               }
-              await fetch(`${backendUrl}/api/extension-bridge/result`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  agent_id: currentAgentId,
-                  id: msg.id,
-                  ok: !result.error,
-                  result: result.error ? undefined : result,
-                  error: result.error || undefined
-                })
-              }).catch(() => {});
+              const resCtrl = new AbortController();
+              const resTimer = setTimeout(() => resCtrl.abort(), 10000);
+              try {
+                await fetch(`${backendUrl}/api/extension-bridge/result`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  signal: resCtrl.signal,
+                  body: JSON.stringify({
+                    agent_id: currentAgentId,
+                    id: msg.id,
+                    ok: !result.error,
+                    result: result.error ? undefined : result,
+                    error: result.error || undefined
+                  })
+                });
+              } catch (_) {
+              } finally {
+                clearTimeout(resTimer);
+              }
             })();
           }
         }
@@ -472,9 +488,8 @@ async function encontrarPestanaCobranza(targetSite = "pc") {
   const tabs = await chrome.tabs.query({ url: "*://*.dbaifin.com/*" });
   if (!tabs.length) return null;
 
-  if (targetSite === "mobile" || targetSite === "vecs") {
-    const domain = targetSite === "vecs" ? "vecs.dbaifin.com" : "brcs.dbaifin.com";
-    const mobileTabs = tabs.filter(t => t.url && t.url.includes(domain));
+  if (targetSite === "mobile" || targetSite === "brcs") {
+    const mobileTabs = tabs.filter(t => t.url && t.url.includes("brcs.dbaifin.com"));
     if (!mobileTabs.length) return null;
     return (
       mobileTabs.find(t => t.active && t.url.includes("detail")) ||
@@ -486,7 +501,7 @@ async function encontrarPestanaCobranza(targetSite = "pc") {
     );
   }
 
-  // Sitio PC (brmgr.dbaifin.com) — nunca mezclar con brcs.dbaifin.com
+  // Sitio PC / BRMGR (brmgr.dbaifin.com) — nunca mezclar con brcs.dbaifin.com
   const pcTabs = tabs.filter(t => t.url && t.url.includes("brmgr.dbaifin.com"));
   if (!pcTabs.length) return null;
 
@@ -514,7 +529,7 @@ async function resolverTabValida(tabId, preferredSite = "mobile") {
       // La pestaña anterior fue cerrada o reemplazada; re-resolver dinámicamente
     }
   }
-  const order = preferredSite === "pc" ? ["pc", "mobile", "vecs"] : (preferredSite === "vecs" ? ["vecs", "mobile", "pc"] : ["mobile", "vecs", "pc"]);
+  const order = (preferredSite === "pc" || preferredSite === "brmgr") ? ["pc", "mobile"] : ["mobile", "pc"];
   for (const site of order) {
     const found = await encontrarPestanaCobranza(site);
     if (found && found.id) return found.id;
@@ -614,17 +629,18 @@ async function ejecutarRpc(method, params) {
             url: t.url,
             title: t.title,
             active: t.active,
-            site: (t.url || "").includes("brcs.dbaifin.com") ? "mobile" : ((t.url || "").includes("vecs.dbaifin.com") ? "vecs" : ((t.url || "").includes("brmgr.dbaifin.com") ? "pc" : "other"))
+            site: (t.url || "").includes("brcs.dbaifin.com") ? "mobile" : ((t.url || "").includes("brmgr.dbaifin.com") ? "pc" : "other")
           }))
         };
       }
 
       case "get_cobranza_tab": {
-        const site = params.target_site === "vecs" ? "vecs" : "mobile";
-        const domain = site === "vecs" ? "vecs.dbaifin.com" : "brcs.dbaifin.com";
+        const esPc = (params.target_site === "pc" || params.target_site === "brmgr");
+        const site = esPc ? "pc" : "mobile";
+        const domain = esPc ? "brmgr.dbaifin.com" : "brcs.dbaifin.com";
+        const targetUrl = esPc ? "https://brmgr.dbaifin.com/#/collection/all/list" : "https://brcs.dbaifin.com/#/home";
         let tab = await encontrarPestanaCobranza(site);
         if (!tab && params.open_if_missing) {
-          const targetUrl = `https://${domain}/#/home`;
           tab = await chrome.tabs.create({ url: targetUrl, active: true });
           await esperarTabCompleta(tab.id, 20000).catch(() => null);
           await new Promise(r => setTimeout(r, 800));

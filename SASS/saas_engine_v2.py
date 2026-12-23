@@ -92,53 +92,7 @@ PLANTILLAS_FASE3 = [
 
 PLANTILLAS_MENSAJES_CORTOS = PLANTILLAS_FASE1 + PLANTILLAS_FASE2 + PLANTILLAS_FASE3
 URL_COBRANZA_MOVIL = "https://brcs.dbaifin.com/#/home"
-
-# =====================================================================
-# PLANTILLAS VECS — En ESPAÑOL (vecs.dbaifin.com)
-# Sistema de cobranza de ventas con 3 fases de escalada
-# =====================================================================
-PLANTILLAS_VECS_FASE1 = [
-    "ATENCIÓN {nombre}: Si no paga HOY su venta vencida, vamos a tener problemas serios con el bloqueo inmediato de su cuenta y reporte negativo. Evite problemas y responda AHORA para pagar.",
-    "AVISO DIRECTO {nombre}: Tiene saldo vencido sin pago. No deje que esto se convierta en un problema mayor: liquide HOY antes de pasar a cobranza fuerte. Responda para recibir datos.",
-    "{nombre}, ESCUCHE BIEN: Su cuenta está en mora. Si no paga HOY, vamos a proceder con bloqueo total y cobro directo sin previo aviso. Responda este mensaje de inmediato.",
-    "COBRO SERIO {nombre}: No juegue con este atraso. Si no liquida HOY, el problema escalará a recargos altos y reporte en buró. Responda ahora y pida sus datos de pago.",
-    "ÚLTIMO AVISO AMISTOSO {nombre}: Falta de pago confirmada. Si no paga HOY, turnaremos su expediente a medidas severas hoy mismo. Responda para instrucciones.",
-    "{nombre}, su venta vencida no registra pago. Si no liquida HOY, vamos a tener que bloquear su cuenta y enviarla a despacho externo con gastos. Resuelva ya respondiendo.",
-    "ADEUDO CRÍTICO {nombre}: No espere a que la situación se ponga difícil para usted. Pague HOY para evitar problemas con cobranza externa y mora diaria. Responda con urgencia.",
-    "{nombre}, le damos la oportunidad de arreglar por las buenas: pague su saldo HOY. De lo contrario, vamos a restringir su cuenta y cobrar con recargos. Responda de inmediato.",
-    "REQUERIMIENTO FIRME {nombre}: Su cuenta figura como morosa. Si no liquida HOY mismo, liberaremos su expediente para cobranza intensiva. Responda ahora para pagar.",
-    "CENTRAL DE COBRANZA: {nombre}, regularice su venta vencida HOY. Si no paga hoy, vamos a tener problemas con reporte negativo y bloqueo definitivo. Responda urgente."
-]
-
-PLANTILLAS_VECS_FASE2 = [
-    "2º AVISO FUERTE {nombre}: Ignoró el primer aviso. Si no paga HOY, vamos a tener problemas graves: despacho externo activado y mora diaria al doble. Responda AHORA.",
-    "ALERTA SERIA {nombre}: Sin respuesta sobre su venta vencida. Si no liquida HOY, bloquearemos su cuenta y enviaremos reporte negativo a buró. Responda para los datos.",
-    "COBRANZA INTENSIVA {nombre}: Su cuenta ya está en fila de bloqueo. No deje que el problema le explote: pague HOY y frene la restricción de inmediato. Responda ya.",
-    "{nombre}, la paciencia administrativa se terminó. Si no paga HOY, pasaremos su deuda a cobranza externa y el monto subirá mucho. Responda ahora para liquidar.",
-    "PROBLEMA INMINENTE {nombre}: Últimas horas antes de turnar su venta a cobro externo y acciones formales. Pague HOY si no quiere complicaciones. Responda urgente.",
-    "{nombre}, segunda notificación sin pago. Si no resuelve HOY, aplicaremos restricción total en su cuenta hoy mismo. Responda este mensaje ahora mismo.",
-    "LLAMADO FINAL DE FASE {nombre}: Saldo vencido sin justificación. No fuerce medidas más duras: liquide HOY antes del bloqueo completo. Responda para datos inmediatos.",
-    "ATENCIÓN MÁXIMA {nombre}: Su cuenta entró en alerta roja. Si no paga HOY mismo, iniciaremos gestión jurídica/externa de cobro. Responda de inmediato.",
-    "{nombre}, se acabó el tiempo de espera. Si no paga HOY, tendremos que reportar su cuenta y bloquear cualquier servicio suyo. Responda con urgencia para pagar.",
-    "NOTIFICACIÓN DE MORA GRAVE {nombre}: El sistema marcó negativa de pago. Evite problemas mayores con despachos externos liquidando HOY. Responda AHORA."
-]
-
-PLANTILLAS_VECS_FASE3 = [
-    "ÚLTIMO AVISO ANTES DEL PROBLEMA {nombre}: Proceso de BLOQUEO TOTAL y envío a COBRO EXTERNO / BURÓ listo para ejecutarse HOY. Si no paga ahora, no hay vuelta atrás. Responda URGENTE.",
-    "BLOQUEO HOY {nombre}: No pagó y el plazo llegó a cero. Su cuenta será bloqueada y turnada a cobranza extrajudicial HOY si no liquida AHORA. Responda para datos de pago.",
-    "AVISO FINAL DURO {nombre}: Si no paga HOY, vamos a tener problemas serios en vía jurídica y en su historial con gastos y honorarios. Última oportunidad. Responda ya.",
-    "NOTIFICACIÓN EXTRAJUDICIAL {nombre}: Su expediente pasa a buró de crédito y cobranza externa HOY MISMO. Pague ahora para frenar el proceso antes de que empeore. Responda.",
-    "{nombre}, PLAZO AGOTADO: Última llamada antes de la ejecución del adeudo y cobro pesado. No deje llegar a ese punto: liquide HOY. Responda con urgencia máxima.",
-    "ALERTA MÁXIMA {nombre}: Su expediente sale hoy para cobranza externa/jurídica. Si no paga AHORA, el problema será mucho más grande. Responda de inmediato.",
-    "COMUNICADO DE MOROSIDAD GRAVE {nombre}: Incumplimiento confirmado sin acuerdo. Si no liquida HOY, su cuenta será bloqueada sin más avisos. Responda ya para datos.",
-    "{nombre}, HOY ES EL LÍMITE ABSOLUTO. Si no paga ahora, activaremos medidas legales y bloqueo definitivo de su cuenta. Responda para datos inmediatos.",
-    "AVISO TERMINAL {nombre}: Orden de bloqueo total y cobro formal emitida. Pague HOY para cancelarla antes de que pase a proceso formal. Responda URGENTE.",
-    "CIERRE DEFINITIVO {nombre}: Fin del trato amigable. Si no paga HOY, enviaremos su expediente a cobro externo y restricción total hoy mismo. Responda AHORA."
-]
-
-PLANTILLAS_VECS_CORTAS = PLANTILLAS_VECS_FASE1 + PLANTILLAS_VECS_FASE2 + PLANTILLAS_VECS_FASE3
-
-URL_COBRANZA_VECS = "https://vecs.dbaifin.com/#/home"
+URL_COBRANZA_BRMGR = "https://brmgr.dbaifin.com/#/collection/all/list"
 
 # =====================================================================
 # AUXILIARES DE TEXTO, MOTOR ANTI-SPAM Y MENSAJERÍA
@@ -198,22 +152,14 @@ def aplicar_mutacion_anti_patron(texto: str, nombre_compacto: str, intento: int,
     Transforma y muta dinámicamente un mensaje SMS para romper filtros estrictos de
     similitud e intercepción histórica de plataformas bancarias.
     Garantiza que cada reintento sea estructuralmente distinto sin perder el sentido de cobranza.
-    Soporta idioma 'pt' (portugués/BRCS) y 'es' (español/VECS).
+    En portugués (BRCS / BRMGR).
     """
-    if idioma == "es":
-        sinonimos = [
-            ("hoy", ["el día de hoy", "en este momento", "hoy"]),
-            ("regularice", ["normalice", "solucione", "regularice"]),
-            ("deuda", ["saldo pendiente", "monto pendiente", "deuda"]),
-            ("datos de pago", ["instrucciones de pago", "información de pago", "datos de pago"]),
-        ]
-    else:
-        sinonimos = [
-            ("hoje", ["nesta data", "no dia de hoje", "hoje"]),
-            ("regularize", ["normalize", "solucione", "regularize"]),
-            ("debito", ["pendencia", "saldo pendente", "debito"]),
-            ("chave Pix", ["chave para pagamento Pix", "dados Pix de liquidacao", "chave Pix"]),
-        ]
+    sinonimos = [
+        ("hoje", ["nesta data", "no dia de hoje", "hoje"]),
+        ("regularize", ["normalize", "solucione", "regularize"]),
+        ("debito", ["pendencia", "saldo pendente", "debito"]),
+        ("chave Pix", ["chave para pagamento Pix", "dados Pix de liquidacao", "chave Pix"]),
+    ]
 
     res = texto
     if intento > 1:
@@ -225,73 +171,6 @@ def aplicar_mutacion_anti_patron(texto: str, nombre_compacto: str, intento: int,
         if len(res) + len(ref_id) + 3 <= 285:
             res = f"{res.rstrip('.')} ({ref_id})."
     return res
-
-
-def obtener_mensaje_vecs(
-    indice_variante: int,
-    nombre_cliente: str = "Cliente",
-    cant_colecciones: int = 0,
-    plantillas_sms: Optional[List[str]] = None,
-    intento: int = 1
-):
-    """
-    Selecciona mensaje de cobranza para VECS en español.
-    Misma lógica de fases que BRCS pero con plantillas en español.
-    """
-    partes = [p for p in (nombre_cliente or "").split() if len(p) > 1]
-    if partes and partes[0].lower() != "cliente":
-        if len(partes) > 1:
-            nombre_compacto = f"{partes[0].title()} {partes[1][0].upper()}."
-        else:
-            nombre_compacto = partes[0].title()
-    else:
-        nombre_compacto = "Cliente"
-
-    fase_base = min(cant_colecciones, 2)
-    nombres_fases = {0: "Fase 1 (Inicial)", 1: "Fase 2 (Intermedia)", 2: "Fase 3 (Urgente)"}
-
-    if plantillas_sms and len(plantillas_sms) > 0:
-        num_personalizadas = len(plantillas_sms)
-        limite_custom = min(num_personalizadas, 2)
-        if intento <= limite_custom:
-            idx_actual = (indice_variante + (intento - 1)) % num_personalizadas
-            plantilla = plantillas_sms[idx_actual]
-            con_spintax = procesar_spintax(plantilla)
-            mensaje = formatear_variables(con_spintax, {
-                "nombre": nombre_compacto, "nome": nombre_compacto,
-                "fecha": datetime.now().strftime("%d/%m/%Y")
-            })
-            mensaje = aplicar_mutacion_anti_patron(mensaje, nombre_compacto, intento, indice_variante, idioma="es")
-            if len(mensaje) > 285:
-                mensaje = mensaje[:282] + "..."
-            nom = f"Plantilla Personalizada #{idx_actual + 1}" if intento == 1 else f"Plantilla Personalizada (Rotación #{intento})"
-            return mensaje, idx_actual + 1, nom
-
-        salto = (intento - limite_custom - 1) * 3
-        idx_actual = (fase_base * 10) + ((indice_variante + salto) % 10)
-        plantilla = PLANTILLAS_VECS_CORTAS[idx_actual % len(PLANTILLAS_VECS_CORTAS)]
-        con_spintax = procesar_spintax(plantilla)
-        mensaje = formatear_variables(con_spintax, {
-            "nombre": nombre_compacto, "nome": nombre_compacto,
-            "fecha": datetime.now().strftime("%d/%m/%Y")
-        })
-        if len(mensaje) > 285:
-            mensaje = mensaje[:282] + "..."
-        return mensaje, idx_actual + 1, f"Biblioteca {nombres_fases.get(fase_base, 'Fase 1')} (Anti-Interceptación)"
-
-    # Modo estándar con biblioteca VECS
-    salto = (intento - 1) * 3
-    idx_actual = (fase_base * 10) + ((indice_variante + salto) % 10)
-    idx_actual = idx_actual % len(PLANTILLAS_VECS_CORTAS)
-    plantilla = PLANTILLAS_VECS_CORTAS[idx_actual]
-    con_spintax = procesar_spintax(plantilla)
-    mensaje = formatear_variables(con_spintax, {
-        "nombre": nombre_compacto, "nome": nombre_compacto,
-        "fecha": datetime.now().strftime("%d/%m/%Y")
-    })
-    if len(mensaje) > 285:
-        mensaje = mensaje[:282] + "..."
-    return mensaje, idx_actual + 1, nombres_fases.get(fase_base, "Fase 1")
 
 def obtener_mensaje_segun_historial(
     indice_variante: int,
@@ -411,7 +290,7 @@ class SaaSAutomationEngine:
         logger_cb: Función callback (nivel, mensaje, cliente_id=None)
         visual_cb: Función callback (etapa, img_base64, cliente_id=None) para streaming visual
         config_user: Configuración de credenciales de usuario o SMTP
-        plataforma: 'brcs' (brcs.dbaifin.com - mensajes en portugués) o 'vecs' (vecs.dbaifin.com - mensajes en español)
+        plataforma: 'brcs' (brcs.dbaifin.com) o 'brmgr' (brmgr.dbaifin.com - flujo del script PC)
         """
         self.logger_cb = logger_cb or self._default_logger
         self.visual_cb = visual_cb
@@ -422,11 +301,13 @@ class SaaSAutomationEngine:
         self._active_headless_browser = None
         self._active_headless_context = None
         
-        # Plataforma activa: 'brcs' o 'vecs'
+        # Plataforma activa: 'brcs' o 'brmgr'
         self.plataforma = plataforma.lower().strip() if plataforma else "brcs"
-        self.es_vecs = (self.plataforma == "vecs")
-        self.url_home = URL_COBRANZA_VECS if self.es_vecs else URL_COBRANZA_MOVIL
-        self.idioma = "es" if self.es_vecs else "pt"
+        if self.plataforma not in ("brcs", "brmgr"):
+            self.plataforma = "brcs"
+        self.es_brmgr = (self.plataforma == "brmgr")
+        self.url_home = URL_COBRANZA_BRMGR if self.es_brmgr else URL_COBRANZA_MOVIL
+        self.idioma = "pt"
         
         # SMTP info
         self.smtp_server = self.config_user.get("smtp_server") or config.SMTP_SERVER
@@ -481,9 +362,9 @@ class SaaSAutomationEngine:
         # de lo contrario dejar [] para usar la biblioteca escalada por ronda (Fase 1 -> Fase 2 -> Fase 3).
         self.mensajes_sms = (p_info.get("usuario") or {}).get("mensajes_sms") or []
         self.mensajes_whatsapp = p_info.get("globales", {}).get(
-            "mensajes_whatsapp_es" if self.es_vecs else "mensajes_whatsapp", []
+            "mensajes_whatsapp", []
         ) or db_client.DEFAULT_PLANTILLAS_GLOBALES.get(
-            "mensajes_whatsapp_es" if self.es_vecs else "mensajes_whatsapp", []
+            "mensajes_whatsapp", []
         )
         self.indices_hoy = p_info.get("indices_hoy", {})
 
@@ -1015,7 +896,7 @@ class SaaSAutomationEngine:
             self._email_iter_idx += 1
 
             msg = MIMEMultipart("alternative")
-            remitente_nombre = "Central de Regularización" if self.es_vecs else "Central de Cobrança"
+            remitente_nombre = "Central de Cobrança"
             msg["From"] = f"{remitente_nombre} <{self.smtp_user}>"
             msg["To"] = destinatario
             msg["Subject"] = generar_asunto_email(nombre_cliente, self.asuntos_email, idx_asunto)
@@ -1057,28 +938,16 @@ class SaaSAutomationEngine:
                 cerrar_despues = True
 
             msg = MIMEMultipart("related")
-            if self.es_vecs:
-                asuntos_costo_es = [
-                    f"ESTADO DE CUENTA Y ADEUDO PENDIENTE - {nombre_cliente.upper()}",
-                    f"NOTIFICACIÓN DE SALDO DE VENTA - {nombre_cliente.upper()}",
-                    f"ACTUALIZACIÓN DE ADEUDO Y CARGOS - {nombre_cliente.upper()}",
-                ]
-                asunto_costo = asuntos_costo_es[self._email_iter_idx % len(asuntos_costo_es)]
-                self._email_iter_idx += 1
-                msg["From"] = f"Central de Regularización <{self.smtp_user}>"
-                msg["To"] = destinatario
-                msg["Subject"] = asunto_costo
-            else:
-                asuntos_costo_pt = [
-                    f"DEMONSTRATIVO DE DÉBITO E ATUALIZAÇÃO - {nombre_cliente.upper()}",
-                    f"NOTIFICAÇÃO DE SALDO PENDENTE - {nombre_cliente.upper()}",
-                    f"EXTRATO DE COBRANÇA E ENCARGOS - {nombre_cliente.upper()}",
-                ]
-                asunto_costo = asuntos_costo_pt[self._email_iter_idx % len(asuntos_costo_pt)]
-                self._email_iter_idx += 1
-                msg["From"] = f"Central de Regularização <{self.smtp_user}>"
-                msg["To"] = destinatario
-                msg["Subject"] = asunto_costo
+            asuntos_costo_pt = [
+                f"DEMONSTRATIVO DE DÉBITO E ATUALIZAÇÃO - {nombre_cliente.upper()}",
+                f"NOTIFICAÇÃO DE SALDO PENDENTE - {nombre_cliente.upper()}",
+                f"EXTRATO DE COBRANÇA E ENCARGOS - {nombre_cliente.upper()}",
+            ]
+            asunto_costo = asuntos_costo_pt[self._email_iter_idx % len(asuntos_costo_pt)]
+            self._email_iter_idx += 1
+            msg["From"] = f"Central de Regularização <{self.smtp_user}>"
+            msg["To"] = destinatario
+            msg["Subject"] = asunto_costo
 
             if gestor_imap:
                 try:
@@ -1089,7 +958,7 @@ class SaaSAutomationEngine:
                 except Exception:
                     pass
 
-            if self.es_vecs:
+            if False:
                 html = f"""<!DOCTYPE html>
 <html>
 <body style="font-family: Arial, sans-serif; color: #222; margin: 0; padding: 20px;">
@@ -1510,10 +1379,10 @@ class SaaSAutomationEngine:
     def _encontrar_pestana_cobranza(self, browser, dominio_objetivo: str = None):
         """
         Busca en los contextos y páginas del navegador ya abierto la pestaña
-        de la plataforma activa (brcs o vecs). Devuelve (context, page) o (None, None).
+        de la plataforma activa (brcs o brmgr). Devuelve (context, page) o (None, None).
         """
         if dominio_objetivo is None:
-            dominio_objetivo = "vecs.dbaifin.com" if self.es_vecs else "brcs.dbaifin.com"
+            dominio_objetivo = "brmgr.dbaifin.com" if self.es_brmgr else "brcs.dbaifin.com"
         
         if not browser or not browser.contexts:
             return None, None
@@ -1768,105 +1637,10 @@ class SaaSAutomationEngine:
 
         return ruta_facial, ruta_doc, cpf_cliente
 
-    def _extraer_datos_panel_vecs(self, page, solo_correo: bool = False) -> Dict[str, str]:
-        """
-        Extrae ID de venta, nombre, teléfono y correo de la ficha de detalle en vecs.dbaifin.com.
-        VECS usa una estructura diferente a BRCS — detecta ventas (sale/applicationId en la URL)
-        y extrae datos del panel de detalle del vendedor/cliente.
-        """
-        url = page.url or ""
-        # VECS puede usar 'saleId', 'applicationId', 'id' o 'orderId' en la URL
-        m_id = re.search(r"(?:saleId|applicationId|orderId|id)=(\d+)", url)
-        if not m_id:
-            # Fallback: buscar cualquier número en el hash
-            m_id = re.search(r"/(\d+)(?:\?|$|#)", url)
-        id_app = m_id.group(1) if m_id else ""
-
-        # Desenmascarar teléfono si es necesario
-        if not solo_correo:
-            try:
-                tel_btns = page.locator("button[data-field='phone'], .phone-reveal-btn, .info-item button, [class*='phone'] button").all()
-                for btn in tel_btns[:2]:
-                    if btn.is_visible():
-                        self._click_movil(btn)
-                        page.wait_for_timeout(500)
-                        break
-            except Exception:
-                pass
-
-        # Desenmascarar correo
-        try:
-            mail_btns = page.locator("button[data-field='email'], .email-reveal-btn, .info-item:has-text('Correo') button, .info-item:has-text('Email') button").all()
-            for btn in mail_btns[:1]:
-                if btn.is_visible():
-                    self._click_movil(btn)
-                    page.wait_for_timeout(600)
-                    break
-        except Exception:
-            pass
-
-        # Extracción generalizada compatible con la estructura de VECS
-        datos = page.evaluate("""() => {
-            let nombre = 'Cliente', telefono = '', correo = '', id_venta = '';
-
-            // Intentar desde #personalInfo (estructura similar a BRCS)
-            const box = document.querySelector('#personalInfo, .personal-info, .customer-info, .detail-info, .van-cell-group');
-            if (box) {
-                const items = Array.from(box.querySelectorAll('.info-item, .van-cell, .detail-row, [class*="info-item"]'));
-                for (const it of items) {
-                    const lbl = (it.querySelector('.label, .van-cell__title, .field-label')?.innerText || '').toLowerCase();
-                    const val = (it.querySelector('.value, .van-cell__value, .field-value')?.innerText || it.innerText || '').trim();
-                    if (lbl.includes('nombre') || lbl.includes('cliente') || lbl.includes('name')) nombre = val || nombre;
-                    else if (lbl.includes('teléfono') || lbl.includes('telefono') || lbl.includes('phone') || lbl.includes('celular')) telefono = val;
-                    else if (lbl.includes('correo') || lbl.includes('email') || lbl.includes('mail')) correo = val;
-                    else if (lbl.includes('venta') || lbl.includes('pedido') || lbl.includes('orden') || lbl.includes('sale')) id_venta = val;
-                }
-            }
-
-            // Fallback: buscar campos sueltos en el DOM si el box no fue encontrado
-            if (!nombre || nombre === 'Cliente') {
-                const h = document.querySelector('.customer-name, .client-name, .van-nav-bar__title, h2, h3');
-                if (h) nombre = (h.innerText || '').trim() || nombre;
-            }
-
-            // Buscar teléfono en campos de texto visibles
-            if (!telefono) {
-                const phonePat = /\\+?[\\d\\s\\-\\(\\)]{7,}/;
-                const allText = Array.from(document.querySelectorAll('span, p, .value, .van-cell__value'));
-                for (const el of allText) {
-                    const txt = (el.innerText || '').trim();
-                    if (phonePat.test(txt) && txt.length < 20 && txt.length > 6) {
-                        telefono = txt.replace(/\\s/g, '');
-                        break;
-                    }
-                }
-            }
-
-            return { nombre, telefono, correo, id_venta };
-        }""")
-
-        tel_digits = re.sub(r"\D", "", datos.get("telefono") or "")
-        correo_raw = (datos.get("correo") or "").strip()
-        m_mail = re.search(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+", correo_raw)
-        correo = m_mail.group(0) if (m_mail and "*" not in m_mail.group(0)) else ""
-        nombre_raw = (datos.get("nombre") or "Cliente").strip()
-        nombre = nombre_raw.title() if nombre_raw and nombre_raw != "-" else "Cliente"
-
-        return {
-            "id": id_app or datos.get("id_venta", ""),
-            "nombre": nombre,
-            "telefono": tel_digits,
-            "correo": correo,
-        }
-
     def _obtener_sms_segun_plataforma(self, indice: int, nombre_cliente: str, cant_col: int, intento: int = 1):
         """
-        Devuelve el mensaje SMS correcto según la plataforma activa.
-        BRCS → portugués (obtener_mensaje_segun_historial)
-        VECS → español (obtener_mensaje_vecs)
+        Devuelve el mensaje SMS en portugués según historial (BRCS / BRMGR).
         """
-        if self.es_vecs:
-            return obtener_mensaje_vecs(indice, nombre_cliente, cant_col, self.mensajes_sms, intento=intento)
         return obtener_mensaje_segun_historial(indice, nombre_cliente, cant_col, self.mensajes_sms, intento=intento)
 
     def _generar_asunto_email_plataforma(self, nombre_cliente: str) -> str:
@@ -1953,7 +1727,7 @@ class SaaSAutomationEngine:
                 texto_msg, var_num, nom_fase = self._obtener_sms_segun_plataforma(
                     idx_actual, nombre_cliente, cant_hist, intento=intento
                 )
-                plat_tag = "VECS" if self.es_vecs else "brcs"
+                plat_tag = "BRMGR" if self.es_brmgr else "brcs"
                 self.log("INFO", f"SMS Móvil [{plat_tag}]: Intento {intento}/{max_intentos} ({nom_fase} - Var #{var_num})", cliente_id)
 
                 textarea.fill("")
@@ -2194,9 +1968,9 @@ class SaaSAutomationEngine:
             pass
 
         url_actual = page.url or ""
-        dominio_activo = "vecs.dbaifin.com" if self.es_vecs else "brcs.dbaifin.com"
+        dominio_activo = "brmgr.dbaifin.com" if self.es_brmgr else "brcs.dbaifin.com"
         if dominio_activo not in url_actual:
-            self.log("INFO", f"Navegando al panel {'VECS' if self.es_vecs else 'móvil'} {self.url_home}...")
+            self.log("INFO", f"Navegando al panel {'BRMGR' if self.es_brmgr else 'móvil'} {self.url_home}...")
             page.goto(self.url_home, wait_until="domcontentloaded", timeout=20000)
             page.wait_for_timeout(3000)
             url_actual = page.url or ""
@@ -2381,7 +2155,7 @@ class SaaSAutomationEngine:
                     break
 
                 solo_correo = (modo == "4")
-                datos = self._extraer_datos_panel_vecs(page, solo_correo=solo_correo) if self.es_vecs else self._extraer_datos_panel_movil(page, solo_correo=solo_correo)
+                datos = self._extraer_datos_panel_movil(page, solo_correo=solo_correo)
                 id_app = datos["id"] or f"mov_{total_procesados + 1}"
                 if id_app in ids_vistos:
                     self.log("SUCCESS", f"🏁 Cliente {id_app} repetido — se completó la cola pendiente.")
@@ -2695,7 +2469,7 @@ class SaaSAutomationEngine:
         }
 
         # Localizar o recuperar la pestaña de la plataforma activa ya abierta
-        dominio_activo = "vecs.dbaifin.com" if self.es_vecs else "brcs.dbaifin.com"
+        dominio_activo = "brmgr.dbaifin.com" if self.es_brmgr else "brcs.dbaifin.com"
         _, pagina_movil = self._encontrar_pestana_cobranza(browser, dominio_objetivo=dominio_activo)
         if pagina_movil is None:
             pagina_movil = context.new_page()
@@ -2727,8 +2501,8 @@ class SaaSAutomationEngine:
             "via": "extension",
         }
 
-        dominio_activo = "vecs.dbaifin.com" if self.es_vecs else "brcs.dbaifin.com"
-        target_ext_site = "vecs" if self.es_vecs else "mobile"
+        dominio_activo = "brmgr.dbaifin.com" if self.es_brmgr else "brcs.dbaifin.com"
+        target_ext_site = "pc" if self.es_brmgr else "mobile"
         tab = bridge.ensure_cobranza_tab(target_site=target_ext_site, open_if_missing=True)
         self.log("INFO", f"Pestaña móvil activa ({dominio_activo}): {tab.get('url')}")
         bridge.activate()
@@ -3150,6 +2924,326 @@ class SaaSAutomationEngine:
         self.log("SUCCESS", f"🏁 Jornada Móvil (Extensión) finalizada: {stats['exitosos']} éxitos, {stats['omitidos']} omitidos, {stats['fallidos']} fallidos.")
         return stats
 
+    def _sms_brmgr_via_extension(self, bridge, nombre_cliente: str, cant_col: int, contador_rondas: int, max_intentos: int = 4, modo_visual: bool = False):
+        """Envía mensaje corto en el modal 'enviar mensajes' de brmgr.dbaifin.com vía extensión con reintento anti-similitud."""
+        fase_base = min(cant_col, 2)
+        idx_actual = (fase_base * 10) + (contador_rondas % 10)
+        for intento in range(1, max_intentos + 1):
+            self._check_stop()
+            texto_msg, var_num, nom_fase = obtener_mensaje_segun_historial(
+                idx_actual, nombre_cliente, cant_col, self.mensajes_sms, intento=intento
+            )
+            self.log("INFO", f"SMS BRMGR: Intento {intento}/{max_intentos} ({nom_fase} - Var #{var_num:02d})")
+            res = bridge.send_platform_sms(texto_msg, modo_visual=modo_visual) or {}
+            if res.get("ok"):
+                time.sleep(1.0)
+                return True, f"Var #{var_num:02d}"
+            alerta = (res.get("error") or res.get("alert") or "").strip()
+            if alerta and re.search(r"m[aá]ximo|limite|cupo", alerta, re.I):
+                return False, f"Límite alcanzado: {alerta[:60]}"
+            idx_actual = (idx_actual + 4) % len(PLANTILLAS_MENSAJES_CORTOS)
+            time.sleep(1.2)
+        time.sleep(0.8)
+        return False, "Rechazado por filtro de similitud tras varios intentos"
+
+    def _ejecutar_panel_brmgr_via_extension(
+        self,
+        bridge,
+        modo: str,
+        max_clientes: int,
+        modo_visual: bool,
+        nombre_modo: str,
+    ) -> Dict[str, Any]:
+        """Ejecuta el flujo de brmgr.dbaifin.com (automatizacion_Original.py) vía extensión CobranzaFlow Connect (sin Playwright/CDP)."""
+        import base64 as _b64
+
+        stats = {
+            "modo": modo,
+            "target_site": "pc",
+            "nombre_modo": nombre_modo,
+            "total_leidos": 0,
+            "exitosos": 0,
+            "omitidos": 0,
+            "fallidos": 0,
+            "detalles": [],
+            "completado": False,
+            "via": "extension",
+        }
+
+        dominio_activo = "brmgr.dbaifin.com"
+        tab = bridge.ensure_cobranza_tab(target_site="pc", open_if_missing=True)
+        self.log("INFO", f"Pestaña BRMGR activa ({dominio_activo}): {tab.get('url')}")
+        bridge.activate()
+        time.sleep(0.5)
+
+        try:
+            url = bridge.evaluate("window.location.href") or bridge.get_url() or ""
+        except Exception:
+            url = bridge.get_url() or ""
+
+        if dominio_activo not in url or "collection" not in url.lower():
+            self.log("INFO", f"Navegando a la lista BRMGR ({URL_COBRANZA_BRMGR})...")
+            bridge.goto(URL_COBRANZA_BRMGR, timeout=25)
+            time.sleep(2.5)
+            try:
+                url = bridge.evaluate("window.location.href") or bridge.get_url() or ""
+            except Exception:
+                url = bridge.get_url() or ""
+
+        if "login" in url.lower():
+            self.log("ERROR", f"❌ No hay sesión iniciada en {dominio_activo}. Abre {dominio_activo} e inicia sesión primero.")
+            return stats
+
+        solo_correo = (modo == "4")
+        modo_solo_sms = (modo == "5")
+        modo_costo = (modo == "6")
+        modo_whatsapp = (modo == "7")
+        modo_cartel = (modo == "8")
+        modo_telegram = (modo == "9")
+        modo_limite = modo in ("2", "3")
+        necesita_correo = modo in ("1", "2", "4", "6", "8")
+
+        server_smtp = self.crear_conexion_smtp() if necesita_correo else None
+        gestor_imap = None
+        if necesita_correo:
+            try:
+                gestor_imap = GestorHilosIMAP(self.smtp_user, self.smtp_pass, config.IMAP_SERVER)
+                gestor_imap.conectar()
+            except Exception as e_imap:
+                self.log("WARNING", f"IMAP no disponible ({e_imap}); correos saldrán como hilos nuevos.")
+                gestor_imap = None
+
+        limite_clientes = max_clientes if (max_clientes and max_clientes > 0) else 500
+        ids_vistos = set()
+        contador_rondas_msg = 0
+        pagina_num = 0
+        max_paginas = 20
+
+        try:
+            while stats["total_leidos"] < limite_clientes and pagina_num < max_paginas:
+                self._check_stop()
+                pagina_num += 1
+                self.log("INFO", f"📄 Leyendo página {pagina_num} de {dominio_activo}...")
+                try:
+                    bridge.wait_for_selector(".ant-table-row, table tbody tr:not(.ant-table-placeholder)", timeout=18)
+                except Exception:
+                    self.log("WARNING", "No se detectó tabla en la página actual.")
+                    break
+
+                filas = bridge.scrape_rows(max_rows=500, unmask_phone=(modo_whatsapp or modo_telegram))
+                if not filas:
+                    self.log("INFO", "No se encontraron registros en esta página.")
+                    break
+
+                self.log("INFO", f"✅ {len(filas)} registros detectados en página {pagina_num}.")
+
+                for row in filas:
+                    self._check_stop()
+                    if stats["total_leidos"] >= limite_clientes:
+                        break
+                    id_app = str(row.get("id") or "").strip()
+                    if not id_app or id_app in ids_vistos:
+                        continue
+                    ids_vistos.add(id_app)
+
+                    nombre_cliente = (row.get("nombre") or "Cliente").strip() or "Cliente"
+                    correo = (row.get("correo") or "").strip()
+                    telefono = (row.get("telefono") or "").strip()
+                    stats["total_leidos"] += 1
+                    self.log("INFO", f"[{stats['total_leidos']}/{limite_clientes}] BRMGR ID: {id_app} | {nombre_cliente}", id_app)
+
+                    # Modo 4: Solo correo Gmail (no abre ficha)
+                    if solo_correo:
+                        if not correo:
+                            self.log("WARNING", "Sin correo electrónico disponible.", id_app)
+                            stats["omitidos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Omitido", "motivo": "Sin correo"})
+                            continue
+                        ok_mail = self.enviar_correo_smtp(correo, nombre_cliente, server_smtp=server_smtp, gestor_imap=gestor_imap)
+                        if ok_mail:
+                            self._save_client_to_cache(id_app, nombre_cliente, correo, telefono=telefono)
+                            stats["exitosos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "correo": correo, "estado": "Éxito", "tipo": "Solo Correo BRMGR"})
+                            self.log("SUCCESS", f"Correo enviado a {correo}", id_app)
+                        else:
+                            stats["fallidos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Error SMTP"})
+                        continue
+
+                    # Modo 7 (WhatsApp) y Modo 9 (Telegram): no requieren abrir ficha
+                    if modo_whatsapp:
+                        if not telefono:
+                            stats["omitidos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Omitido", "motivo": "Sin teléfono"})
+                            continue
+                        ok_wa, msg_wa = self.enviar_whatsapp_waha(telefono, nombre_cliente, id_app)
+                        if ok_wa:
+                            stats["exitosos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "telefono": telefono, "estado": "Éxito", "tipo": "WhatsApp BRMGR"})
+                        else:
+                            stats["fallidos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": msg_wa})
+                        continue
+
+                    if modo_telegram:
+                        if not telefono:
+                            stats["omitidos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Omitido", "motivo": "Sin teléfono"})
+                            continue
+                        ok_tg, msg_tg = self.enviar_telegram_cliente(telefono, nombre_cliente, id_app)
+                        if ok_tg:
+                            stats["exitosos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "telefono": telefono, "estado": "Éxito", "tipo": "Telegram BRMGR"})
+                        else:
+                            stats["fallidos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": msg_tg})
+                        continue
+
+                    # Modos que abren la ficha de detalle (1, 2, 3, 5, 6, 8)
+                    try:
+                        bridge.open_client_detail(id_app)
+                        # Tiempos alineados con automatizacion_Original.py para verificación visual
+                        espera_detalle = 2.0 if modo_solo_sms else (2.5 if modo_costo else 3.5)
+                        time.sleep(espera_detalle)
+
+                        if modo_costo:
+                            if not correo:
+                                self.log("WARNING", "Sin correo para enviar captura de costo.", id_app)
+                                stats["omitidos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Omitido", "motivo": "Sin correo"})
+                                continue
+                            bridge.pc_scroll_cost()
+                            time.sleep(1.2)
+                            data_url = bridge.screenshot_data_url()
+                            if not data_url or "," not in data_url:
+                                raise RuntimeError("No se pudo capturar pantalla de costo desde la extensión")
+                            ruta_costo = os.path.join(config.DIR_COSTOS, f"costo_{id_app}.png")
+                            with open(ruta_costo, "wb") as f_c:
+                                f_c.write(_b64.b64decode(data_url.split(",", 1)[1]))
+                            if self.enviar_correo_con_costo(correo, nombre_cliente, ruta_costo, server_smtp=server_smtp, gestor_imap=gestor_imap):
+                                self._save_client_to_cache(id_app, nombre_cliente, correo, ruta_costo=ruta_costo)
+                                stats["exitosos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "correo": correo, "estado": "Éxito", "tipo": "Costo Visual BRMGR"})
+                                self.log("SUCCESS", f"Correo con captura de costo enviado a {correo}", id_app)
+                            else:
+                                stats["fallidos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Error SMTP Costo"})
+                            continue
+
+                        if modo_cartel:
+                            if not correo:
+                                self.log("WARNING", "Sin correo para enviar Cartel Legal.", id_app)
+                                stats["omitidos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Omitido", "motivo": "Sin correo"})
+                                continue
+                            ident = bridge.mobile_extract_identity() or {}
+                            cpf_cliente = ident.get("cpf") or "NÃO INFORMADO"
+                            ruta_facial = os.path.join(config.DIR_CARTELES, f"facial_{id_app}.png")
+                            ruta_doc = os.path.join(config.DIR_CARTELES, f"doc_{id_app}.png")
+                            if ident.get("facial_data_url") and "," in ident["facial_data_url"]:
+                                with open(ruta_facial, "wb") as f_f:
+                                    f_f.write(_b64.b64decode(ident["facial_data_url"].split(",", 1)[1]))
+                            if ident.get("doc_data_url") and "," in ident["doc_data_url"]:
+                                with open(ruta_doc, "wb") as f_d:
+                                    f_d.write(_b64.b64decode(ident["doc_data_url"].split(",", 1)[1]))
+                            ruta_cartel = os.path.join(config.DIR_CARTELES, f"cartel_{id_app}.png")
+                            self.generar_cartel_cobranza(None, nombre_cliente, cpf_cliente, ruta_facial, ruta_doc, ruta_cartel)
+                            if self.enviar_correo_con_cartel_legal(correo, nombre_cliente, cpf_cliente, ruta_cartel, server_smtp=server_smtp, gestor_imap=gestor_imap):
+                                self._save_client_to_cache(id_app, nombre_cliente, correo, cpf=cpf_cliente, ruta_cartel=ruta_cartel)
+                                stats["exitosos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "correo": correo, "estado": "Éxito", "tipo": "Cartel Legal BRMGR"})
+                                self.log("SUCCESS", f"⚖️ Correo con Cartel Legal enviado a {correo} (CPF: {cpf_cliente})", id_app)
+                            else:
+                                stats["fallidos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": "Error SMTP Cartel"})
+                            continue
+
+                        cant_col = bridge.count_collections()
+                        self.log("INFO", f"Gestiones previas en Colección: {cant_col}", id_app)
+
+                        if modo_solo_sms:
+                            ok_sms, det_sms = self._sms_brmgr_via_extension(
+                                bridge, nombre_cliente, cant_col, contador_rondas_msg, modo_visual=modo_visual
+                            )
+                            contador_rondas_msg += 1
+                            if ok_sms:
+                                stats["exitosos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "tipo": f"SMS Directo BRMGR ({det_sms})"})
+                            else:
+                                stats["fallidos"] += 1
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": det_sms})
+                            continue
+
+                        if modo_limite and cant_col >= 3:
+                            self.log("WARNING", f"⛔ Ya tiene {cant_col} gestiones (límite máx 3). Omitiendo.", id_app)
+                            stats["omitidos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Omitido", "motivo": f"Límite {cant_col}/3"})
+                            continue
+
+                        if modo in ("1", "2"):
+                            if correo:
+                                self.enviar_correo_smtp(correo, nombre_cliente, server_smtp=server_smtp, gestor_imap=gestor_imap)
+                                self._save_client_to_cache(id_app, nombre_cliente, correo, telefono=telefono)
+                            self._sms_brmgr_via_extension(
+                                bridge, nombre_cliente, cant_col, contador_rondas_msg, modo_visual=modo_visual
+                            )
+                            contador_rondas_msg += 1
+                            time.sleep(1.5)
+                            bridge.add_collection(channel="email", modo_visual=modo_visual)
+                            time.sleep(1.0)
+                            stats["exitosos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "correo": correo, "estado": "Éxito", "tipo": "Email Completo BRMGR"})
+                            self.log("SUCCESS", "✅ Gestión Email completa guardada en BRMGR.", id_app)
+                        elif modo == "3":
+                            self._sms_brmgr_via_extension(
+                                bridge, nombre_cliente, cant_col, contador_rondas_msg, modo_visual=modo_visual
+                            )
+                            contador_rondas_msg += 1
+                            time.sleep(1.5)
+                            bridge.add_collection(channel="sms", modo_visual=modo_visual)
+                            time.sleep(1.0)
+                            stats["exitosos"] += 1
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Éxito", "tipo": "SMS Completo BRMGR"})
+                            self.log("SUCCESS", "✅ Gestión SMS completa guardada en BRMGR.", id_app)
+                    except (StopAutomationError, InterruptedError):
+                        raise
+                    except Exception as e_cli:
+                        self.log("ERROR", f"Error procesando {id_app} en BRMGR: {e_cli}", id_app)
+                        stats["fallidos"] += 1
+                        stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": str(e_cli)[:100]})
+                    finally:
+                        try:
+                            bridge.close_detail()
+                            time.sleep(1.0)
+                        except Exception:
+                            pass
+
+                if stats["total_leidos"] < limite_clientes:
+                    try:
+                        avanzó = bridge.next_page()
+                        if not avanzó:
+                            self.log("INFO", "ℹ️ No hay más páginas en la tabla BRMGR.")
+                            break
+                        time.sleep(3.5)
+                    except Exception:
+                        break
+        finally:
+            if server_smtp:
+                try:
+                    server_smtp.quit()
+                except Exception:
+                    pass
+            if gestor_imap:
+                try:
+                    gestor_imap.cerrar()
+                except Exception:
+                    pass
+            gc.collect()
+
+        stats["completado"] = True
+        self.log("SUCCESS", f"🏁 Jornada BRMGR (Extensión) finalizada: {stats['exitosos']} éxitos, {stats['omitidos']} omitidos, {stats['fallidos']} fallidos.")
+        return stats
+
     def _ejecutar_via_extension(
         self,
         modo: str,
@@ -3189,10 +3283,17 @@ class SaaSAutomationEngine:
             raise ConnectionError("Extensión CobranzaFlow Connect no conectada en este dispositivo")
         self._active_bridge = bridge
 
-        try:
+        def _dispatch_ext():
+            if self.es_brmgr:
+                return self._ejecutar_panel_brmgr_via_extension(
+                    bridge, modo=modo, max_clientes=max_clientes, modo_visual=modo_visual, nombre_modo=nombre_modo
+                )
             return self._ejecutar_panel_movil_via_extension(
                 bridge, modo=modo, max_clientes=max_clientes, modo_visual=modo_visual, nombre_modo=nombre_modo
             )
+
+        try:
+            return _dispatch_ext()
         except (ConnectionError, RuntimeError, TimeoutError) as e_bridge:
             err_txt = str(e_bridge)
             # Si la extensión se desconectó o expiró un RPC mid-run, esperar reconexión y reintentar
@@ -3200,9 +3301,7 @@ class SaaSAutomationEngine:
                 self.log("WARNING", f"⚠️ La extensión se desconectó durante la ejecución ({err_txt or 'sin detalles'}). Esperando reconexión...")
                 if bridge.wait_for_agent(retries=6, delay=2.0):
                     self.log("INFO", "✅ Extensión reconectada. Continuando...")
-                    return self._ejecutar_panel_movil_via_extension(
-                        bridge, modo=modo, max_clientes=max_clientes, modo_visual=modo_visual, nombre_modo=nombre_modo
-                    )
+                    return _dispatch_ext()
                 self.log("ERROR", "❌ La extensión no volvió a conectarse. Recarga la extensión en chrome://extensions y vuelve a pulsar Iniciar.")
                 return {
                     "modo": modo, "nombre_modo": nombre_modo,
@@ -3335,13 +3434,13 @@ class SaaSAutomationEngine:
     def ejecutar(self, modo: str = "2", max_clientes: int = 50, browser_mode: str = "cdp", modo_visual: bool = False, target_site: str = "mobile", event_loop=None, client_ip: Optional[str] = None, client_is_mobile: Optional[bool] = None, force_refresh: bool = False) -> Dict[str, Any]:
         """
         Ejecuta el scraper y automatización de cobranza para el modo seleccionado.
-        Soporta brcs.dbaifin.com (portugués) y vecs.dbaifin.com (español).
+        Soporta brcs.dbaifin.com y brmgr.dbaifin.com (portugués).
         """
         self.stop_requested = False
         self.modo_visual = bool(modo_visual)
-        target_site = "mobile"
+        target_site = "pc" if self.es_brmgr else "mobile"
 
-        plat_label = "VECS (Ventas)" if self.es_vecs else "BRCS (Cobranza)"
+        plat_label = "BRMGR (Lista PC)" if self.es_brmgr else "BRCS (Cobranza)"
         descripciones = {
             "1": "Email Completo (Normal - Sin límite)",
             "2": "Control de Límite (Máx 3 gestiones)",
@@ -3374,7 +3473,7 @@ class SaaSAutomationEngine:
                 return self._ejecutar_desde_cache(modo, max_clientes, nombre_modo)
             self.log("INFO", "ℹ️ Sin caché previa para este modo/usuario; entrando a BRCS para capturar datos por primera vez...")
 
-        plat_url = "vecs.dbaifin.com" if self.es_vecs else "brcs.dbaifin.com"
+        plat_url = "brmgr.dbaifin.com" if self.es_brmgr else "brcs.dbaifin.com"
         # PC/Teléfono local: usar extensión sobre tu pestaña ya logueada si está conectada.
         # NUNCA cae al fallback CDP — si la extensión falla, se muestra el error y se detiene.
         if browser_mode != "headless" and event_loop is not None:
@@ -3467,7 +3566,7 @@ class SaaSAutomationEngine:
             # ------------------------------------------------------------------
             browser_cdp, puerto_usado = self._conectar_cdp(p)
             if browser_cdp:
-                dom_obj = "vecs.dbaifin.com" if self.es_vecs else "brcs.dbaifin.com"
+                dom_obj = "brmgr.dbaifin.com" if self.es_brmgr else "brcs.dbaifin.com"
                 context_cdp, _ = self._encontrar_pestana_cobranza(browser_cdp, dominio_objetivo=dom_obj)
                 if context_cdp is not None:
                     self.log("SUCCESS", f"✅ Navegador activo detectado en puerto {puerto_usado} — operando sobre tu ventana abierta sin abrir ventanas nuevas")
@@ -3498,7 +3597,7 @@ class SaaSAutomationEngine:
                                 time.sleep(3)
                                 browser_cdp, puerto_usado = self._conectar_cdp(p)
                                 if browser_cdp:
-                                    dom_obj = "vecs.dbaifin.com" if self.es_vecs else "brcs.dbaifin.com"
+                                    dom_obj = "brmgr.dbaifin.com" if self.es_brmgr else "brcs.dbaifin.com"
                                     context_cdp, _ = self._encontrar_pestana_cobranza(browser_cdp, dominio_objetivo=dom_obj)
                                     if context_cdp is not None:
                                         self.log("SUCCESS", f"✅ Navegador activo conectado en puerto {puerto_usado} — operando sobre tu ventana abierta")

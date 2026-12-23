@@ -42,29 +42,6 @@ DEFAULT_PLANTILLAS_GLOBALES = {
         "AVISO DIRETO {nome}: Seu contrato está VENCIDO e sem pagamento. Se não pagar HOJE via Pix, vamos ter problemas sérios com bloqueio imediato e negativação do CPF. Responda AGORA para pegar sua chave Pix.",
         "{Prezado(a)|Senhor(a)} {nome}, última chamada antes de medidas mais duras. Pague HOJE via Pix se não quiser seu nome encaminhado para cobrança externa e cartório. Aguardo retorno imediato!",
         "NOTIFICAÇÃO FINAL {nome}: Seu prazo acabou HOJE. Evite restrição no CPF, juros pesados e dor de cabeça quitando agora via Pix. Responda este contato para obter a chave."
-    ],
-    # --- PLANTILLAS EN ESPAÑOL PARA VECS (vecs.dbaifin.com) ---
-    "asuntos_email_es": [
-        "{NOTIFICACIÓN EXTRAJUDICIAL|AVISO DURO DE COBRO|BLOQUEO INMINENTE} - {nombre}: {Si no paga hoy, vamos a tener problemas con su cuenta|Reporte a Buró y Cobro Externo Hoy|Último Plazo Antes de Acción Formal}",
-        "{ÚLTIMO AVISO|ALERTA MÁXIMA}: Venta sin Pago — Acción Inmediata contra {nombre}",
-        "COBRO DIRECTO {nombre}: Pague HOY o pasamos su expediente a Buró y Cobranza Externa",
-        "REQUERIMIENTO EXTRAJUDICIAL - {nombre}: Evite problemas graves liquidando HOY",
-        "AVISO FINAL DE BLOQUEO TOTAL - {nombre}: Última oportunidad antes de ejecución de adeudo"
-    ],
-    "cuerpos_email_es": [
-        "{Estimado(a)|Sr./Sra.} {nombre},\n\n{Constatamos|Confirmamos} que usted sigue SIN PAGAR su venta vencida, ignorando los avisos previos y acumulando recargos e intereses diarios.\n\n{Se lo decimos claro|Le notificamos formalmente}: si el pago no se realiza HOY MISMO, vamos a tener problemas serios — su cuenta será bloqueada totalmente y su expediente pasará de inmediato a cobranza externa/jurídica y reporte negativo en buró de crédito con gastos y honorarios adicionales.\n\nNo deje que la situación escale a ese nivel. Esta es su última oportunidad para liquidar directamente antes de que el proceso salga de esta área.\n\nResponda DE INMEDIATO a este correo pidiendo sus datos de pago o envíe su comprobante hoy mismo.\n\nCentral de Cobranza y Recuperación de Crédito",
-        "AVISO DURO DE COBRO — {nombre}\n\nSu cuenta está en etapa crítica y el tiempo de espera se agotó. Si usted no paga antes de que termine el día de HOY, transferiremos su expediente de inmediato a despacho externo/jurídico y quedará bloqueado definitivamente.\n\nPara evitar problemas, restricciones y gastos adicionales, responda AHORA a este correo solicitando los datos de liquidación inmediata.\n\nNo ignore este aviso si no quiere consecuencias más severas.\n\nDepartamento de Recuperación Financiera",
-        "ÚLTIMO AVISO EXTRAJUDICIAL - REF: VENTA DE {nombre}\n\n{Estimado(a)|Sr./Sra.} {nombre},\n\nSe agotaron todos los avisos amistosos sin respuesta ni pago. El plazo límite vence HOY.\n\nSi no liquida hoy mismo, procederemos con el envío a cobro externo y reporte negativo sin más avisos. Responda este correo con urgencia máxima para recibir las instrucciones de pago.\n\nAsesoría de Cobranza y Gestión de Cartera"
-    ],
-    "mensajes_sms_es": [
-        "{AVISO DIRECTO|URGENTE} {nombre}: Si no paga HOY, vamos a tener problemas con bloqueo total y reporte negativo. Responda AHORA para recibir datos de pago.",
-        "{ÚLTIMO AVISO|BLOQUEO HOY} {nombre}: Cuenta lista para cobro externo y buró por falta de pago. Liquide HOY antes de que empeore. Responda de inmediato.",
-        "PLAZO FINAL {nombre}: Última llamada para pagar HOY antes de cobranza externa/jurídica con recargos altos. Responda ahora."
-    ],
-    "mensajes_whatsapp_es": [
-        "AVISO DIRECTO {nombre}: Su venta figura VENCIDA y sin pago. Si no liquida HOY, vamos a tener problemas serios con bloqueo inmediato y reporte negativo. Responda AHORA para datos de pago.",
-        "{Estimado(a)|Sr./Sra.} {nombre}, última llamada antes de medidas más duras. Pague HOY si no quiere su expediente en cobranza externa y buró. ¡Espero su respuesta inmediata!",
-        "NOTIFICACIÓN FINAL {nombre}: Su plazo venció HOY. Evite restricciones, cargos pesados y problemas mayores liquidando ahora. Responda este mensaje para datos de pago."
     ]
 }
 
@@ -720,14 +697,13 @@ def obtener_plantilla_diaria(lista_plantillas: list, offset: int = 0) -> Tuple[s
 
 def obtener_plantillas(user_id: Optional[str] = None, plataforma: str = "brcs") -> dict:
     """
-    Retorna el repositorio de plantillas:
-    - Plantillas globales del administrador (en portugués para BRCS o español para VECS)
+    Retorna el repositorio de plantillas en portugués (BRCS / BRMGR):
+    - Plantillas globales del administrador
     - Plantillas personalizadas del usuario (si existen)
     - Plantillas activas combinadas listas para usar hoy
     """
     data = _cargar_db_local()
     globales = data.get("plantillas_globales") or dict(DEFAULT_PLANTILLAS_GLOBALES)
-    es_vecs = (plataforma or "brcs").lower().strip() == "vecs"
     
     usuario_plantillas = {"asuntos_email": [], "cuerpos_email": [], "mensajes_sms": []}
     permisos = dict(DEFAULT_PERMISOS)
@@ -741,15 +717,10 @@ def obtener_plantillas(user_id: Optional[str] = None, plataforma: str = "brcs") 
     # Calcular índices activos del día
     dia_del_año = datetime.now(timezone.utc).timetuple().tm_yday
     
-    if es_vecs:
-        asuntos_activos = globales.get("asuntos_email_es") or DEFAULT_PLANTILLAS_GLOBALES["asuntos_email_es"]
-        cuerpos_activos = globales.get("cuerpos_email_es") or DEFAULT_PLANTILLAS_GLOBALES["cuerpos_email_es"]
-        sms_activos = globales.get("mensajes_sms_es") or DEFAULT_PLANTILLAS_GLOBALES["mensajes_sms_es"]
-    else:
-        # Determinar cuáles se usarán en ejecución: Si el usuario tiene personalizadas y permiso, se usan esas o se combinan
-        asuntos_activos = usuario_plantillas.get("asuntos_email") or globales.get("asuntos_email", [])
-        cuerpos_activos = usuario_plantillas.get("cuerpos_email") or globales.get("cuerpos_email", [])
-        sms_activos = usuario_plantillas.get("mensajes_sms") or globales.get("mensajes_sms", [])
+    # Determinar cuáles se usarán en ejecución: Si el usuario tiene personalizadas y permiso, se usan esas o se combinan
+    asuntos_activos = usuario_plantillas.get("asuntos_email") or globales.get("asuntos_email", [])
+    cuerpos_activos = usuario_plantillas.get("cuerpos_email") or globales.get("cuerpos_email", [])
+    sms_activos = usuario_plantillas.get("mensajes_sms") or globales.get("mensajes_sms", [])
 
     idx_asunto = (dia_del_año % len(asuntos_activos)) if asuntos_activos else 0
     idx_cuerpo = (dia_del_año % len(cuerpos_activos)) if cuerpos_activos else 0

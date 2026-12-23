@@ -99,7 +99,7 @@
     </div>
 
     <!-- ============================================================== -->
-    <!-- 2.5 MODAL SELECTOR DE SISTEMA DE COBRANZA (BRCS vs VECS)       -->
+    <!-- 2.5 MODAL SELECTOR DE SISTEMA DE COBRANZA (BRCS vs BRMGR)      -->
     <!-- ============================================================== -->
     <div id="platformSelectModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/95 backdrop-blur-md p-4 pt-safe pb-safe">
         <div class="bg-slate-900 border border-indigo-500/40 rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl space-y-5">
@@ -109,7 +109,7 @@
                 </div>
                 <h2 class="text-xl sm:text-2xl font-extrabold text-white">¿Qué sistema de cobranza vas a usar?</h2>
                 <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                    Selecciona la plataforma donde tienes iniciada sesión. El idioma de los mensajes y la detección de ventas se ajustarán automáticamente.
+                    Selecciona la plataforma donde tienes iniciada sesión. El flujo de lectura y automatización se ajustará automáticamente.
                 </p>
             </div>
 
@@ -117,23 +117,23 @@
                 <button type="button" onclick="seleccionarPlataforma('brcs')"
                     class="group text-left p-4 rounded-2xl bg-sky-950/30 hover:bg-sky-900/40 border-2 border-sky-500/40 hover:border-sky-400 transition active:scale-[0.98] space-y-2">
                     <div class="flex items-center justify-between">
-                        <span class="text-lg">🇧🇷</span>
+                        <span class="text-lg">📱</span>
                         <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30">PORTUGUÉS</span>
                     </div>
                     <h3 class="text-base font-extrabold text-white group-hover:text-sky-300">BRCS</h3>
                     <p class="text-[11px] font-mono text-sky-300/80 break-all">brcs.dbaifin.com</p>
-                    <p class="text-[11px] text-slate-300 leading-snug">Detección estándar de cobranza. Mensajes de plataforma, correo y WhatsApp en <strong>Portugués</strong>.</p>
+                    <p class="text-[11px] text-slate-300 leading-snug">Panel móvil de cobranza (Iniciar Cobranza / Sin Contacto). Mensajes en <strong>Portugués</strong>.</p>
                 </button>
 
-                <button type="button" onclick="seleccionarPlataforma('vecs')"
-                    class="group text-left p-4 rounded-2xl bg-emerald-950/30 hover:bg-emerald-900/40 border-2 border-emerald-500/40 hover:border-emerald-400 transition active:scale-[0.98] space-y-2">
+                <button type="button" onclick="seleccionarPlataforma('brmgr')"
+                    class="group text-left p-4 rounded-2xl bg-amber-950/30 hover:bg-amber-900/40 border-2 border-amber-500/40 hover:border-amber-400 transition active:scale-[0.98] space-y-2">
                     <div class="flex items-center justify-between">
-                        <span class="text-lg">🇲🇽</span>
-                        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">ESPAÑOL</span>
+                        <span class="text-lg">💻</span>
+                        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">SCRIPT PC</span>
                     </div>
-                    <h3 class="text-base font-extrabold text-white group-hover:text-emerald-300">VECS</h3>
-                    <p class="text-[11px] font-mono text-emerald-300/80 break-all">vecs.dbaifin.com</p>
-                    <p class="text-[11px] text-slate-300 leading-snug">Detección de ventas en VECS. Todos los mensajes de plataforma, correo y WhatsApp en <strong>Español</strong>.</p>
+                    <h3 class="text-base font-extrabold text-white group-hover:text-amber-300">BRMGR</h3>
+                    <p class="text-[11px] font-mono text-amber-300/80 break-all">brmgr.dbaifin.com</p>
+                    <p class="text-[11px] text-slate-300 leading-snug">Panel de lista completa con tabla, correo, SMS, costo y cartel legal en <strong>Portugués</strong>.</p>
                 </button>
             </div>
 
@@ -404,10 +404,10 @@
                         <span id="clientTgBtnIcon">✈️</span>
                         <span id="clientTgBtnText">Conectar Telegram</span>
                     </button>
-                    <button type="button" id="siteBadgePill" onclick="abrirSelectorPlataforma()" title="Cambiar sistema de cobranza (BRCS / VECS)"
+                    <button type="button" id="siteBadgePill" onclick="abrirSelectorPlataforma()" title="Cambiar sistema de cobranza (BRCS / BRMGR)"
                         class="text-[11px] font-bold px-3 py-1.5 rounded-full bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-500/40 transition flex items-center gap-1.5 cursor-pointer">
-                        <span id="siteBadgeIcon">🇧🇷</span>
-                        <span id="siteBadgeText">Sistema: BRCS (Portugués) ▾</span>
+                        <span id="siteBadgeIcon">📱</span>
+                        <span id="siteBadgeText">Sistema: BRCS ▾</span>
                     </button>
                     <span id="deviceTypePill" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-800 text-indigo-300 border border-indigo-500/20">
                         📱 Detectando equipo...
@@ -713,7 +713,7 @@
         // 1. Identificación y Dispositivo
         let currentUser = null;
         let selectedSite = 'mobile';
-        let selectedPlatform = sessionStorage.getItem('cobranzaflow_platform') || ''; // 'brcs' | 'vecs'
+        let selectedPlatform = sessionStorage.getItem('cobranzaflow_platform') || ''; // 'brcs' | 'brmgr'
         let token = new URLSearchParams(window.location.search).get('token') || localStorage.getItem('cobranzaflow_token');
 
         function abrirSelectorPlataforma() {
@@ -721,7 +721,8 @@
         }
 
         function seleccionarPlataforma(plat) {
-            selectedPlatform = (plat === 'vecs') ? 'vecs' : 'brcs';
+            selectedPlatform = (plat === 'brmgr') ? 'brmgr' : 'brcs';
+            selectedSite = (selectedPlatform === 'brmgr') ? 'pc' : 'mobile';
             sessionStorage.setItem('cobranzaflow_platform', selectedPlatform);
             document.getElementById('platformSelectModal')?.classList.add('hidden');
             aplicarPlataformaEnUI();
@@ -729,25 +730,26 @@
         }
 
         function aplicarPlataformaEnUI() {
-            const esVecs = (selectedPlatform === 'vecs');
+            const esBrmgr = (selectedPlatform === 'brmgr');
+            selectedSite = esBrmgr ? 'pc' : 'mobile';
             const pill = document.getElementById('siteBadgePill');
             const icon = document.getElementById('siteBadgeIcon');
             const text = document.getElementById('siteBadgeText');
             const flow = document.getElementById('flowBannerText');
             if (pill && icon && text) {
-                if (esVecs) {
-                    pill.className = 'text-[11px] font-bold px-3 py-1.5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/40 transition flex items-center gap-1.5 cursor-pointer';
-                    icon.textContent = '🇲🇽';
-                    text.textContent = 'Sistema: VECS (Español) ▾';
+                if (esBrmgr) {
+                    pill.className = 'text-[11px] font-bold px-3 py-1.5 rounded-full bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 transition flex items-center gap-1.5 cursor-pointer';
+                    icon.textContent = '💻';
+                    text.textContent = 'Sistema: BRMGR ▾';
                 } else {
                     pill.className = 'text-[11px] font-bold px-3 py-1.5 rounded-full bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-500/40 transition flex items-center gap-1.5 cursor-pointer';
-                    icon.textContent = '🇧🇷';
-                    text.textContent = 'Sistema: BRCS (Portugués) ▾';
+                    icon.textContent = '📱';
+                    text.textContent = 'Sistema: BRCS ▾';
                 }
             }
             if (flow) {
-                if (esVecs) {
-                    flow.innerHTML = '<strong>Flujo VECS (Español):</strong> Detecta ventas en <strong>vecs.dbaifin.com</strong> y envía todos los mensajes en <strong>Español</strong>.';
+                if (esBrmgr) {
+                    flow.innerHTML = '<strong>Flujo BRMGR (Script PC):</strong> Lee la tabla en <strong>brmgr.dbaifin.com/#/collection/all/list</strong>, abre cada ficha y ejecuta correo, SMS, costo o cartel legal vía extensión.';
                 } else {
                     flow.innerHTML = '<strong>Flujo BRCS (Portugués):</strong> 1ª ronda usa <strong>Iniciar Cobranza</strong>; al terminar, continúa automáticamente en <strong>Sin Contacto</strong>.';
                 }
@@ -1003,17 +1005,17 @@
         }
 
         function aplicarSitioEnModos() {
-            const esVecs = (selectedPlatform === 'vecs');
-            const tagPlat = esVecs ? 'VECS (Español)' : 'brcs (Portugués)';
+            const esBrmgr = (selectedPlatform === 'brmgr');
+            const tagPlat = esBrmgr ? 'brmgr (Lista PC)' : 'brcs (Móvil)';
             const descMobile = {
-                '2': `Iniciar Cobranza (1ª ronda) o Sin Contacto en ${tagPlat} -> Email + SMS + Estado (e-mail). Omite clientes con >= 3 registros.`,
-                '1': `Panel móvil ${tagPlat} completo: Iniciar Cobranza / Sin Contacto -> Email Gmail + Enviar SMS + Agregar Estado (e-mail) sin límite.`,
-                '3': `Panel móvil ${tagPlat} SMS: Iniciar Cobranza / Sin Contacto -> Enviar SMS + Agregar Estado (Mensaje corto / SMS enviado), máx 3.`,
+                '2': `Gestiona en ${tagPlat} -> Email + SMS + Añadir colección (e-mail). Omite clientes con >= 3 registros.`,
+                '1': `Panel ${tagPlat} completo: Email Gmail + Enviar SMS + Añadir colección (e-mail) sin límite.`,
+                '3': `Panel ${tagPlat} SMS: Enviar SMS + Añadir colección (Mensaje corto / SMS enviado), máx 3.`,
                 '4': `Solo Email Gmail en ${tagPlat}: desenmascara correo, envía SMTP y pasa al siguiente.`,
-                '5': `Solo Enviar SMS en ${tagPlat}: envía SMS sin tocar Agregar Estado y pasa al siguiente.`,
-                '6': `Captura screenshot de Costos (#costInfo) en ${tagPlat} y envía correo HTML con la foto.`,
+                '5': `Solo Enviar SMS en ${tagPlat}: envía SMS sin tocar colección y pasa al siguiente.`,
+                '6': `Captura screenshot de Costos en ${tagPlat} y envía correo HTML con la foto.`,
                 '7': `WhatsApp en ${tagPlat}: envío automático vía WAHA con protección Anti-Baneo o enlace 1-Clic.`,
-                '8': `Extrae foto facial + documento (CNH/RG) + CPF en brcs, genera flyer HD 'ALERTA DE GOLPE' y envía correo legal.`
+                '8': `Extrae foto facial + documento (CNH/RG) + CPF en ${tagPlat}, genera flyer HD 'ALERTA DE GOLPE' y envía correo legal.`
             };
 
             let visibles = 0;
@@ -1098,7 +1100,7 @@
             cambiarVistaMovil('terminal');
 
             const platActiva = selectedPlatform || 'brcs';
-            const platNombre = platActiva === 'vecs' ? 'vecs.dbaifin.com (Español)' : 'brcs.dbaifin.com (Portugués)';
+            const platNombre = platActiva === 'brmgr' ? 'brmgr.dbaifin.com' : 'brcs.dbaifin.com';
             agregarLog("INFO", `Iniciando CobranzaFlow [Panel ${platNombre}] en Modo ${modoSeleccionado}${modoVisual ? ' (Modo Visual Activo)' : ''}...`);
 
             try {
@@ -1339,9 +1341,9 @@
                 const extOk = !!(st.extension && st.extension.ok);
                 const cdpOk = !!st.cdp_ok;
                 const tabs = extOk ? (st.ext_tabs || {}) : (st.cdp_tabs || {});
-                const esVecs = (selectedPlatform === 'vecs');
-                const siteKey = esVecs ? 'vecs' : 'mobile';
-                const siteLabel = esVecs ? 'Panel vecs' : 'Panel brcs';
+                const esBrmgr = (selectedPlatform === 'brmgr');
+                const siteKey = esBrmgr ? 'brmgr' : 'mobile';
+                const siteLabel = esBrmgr ? 'Panel brmgr' : 'Panel brcs';
                 const siteOpen = !!tabs[siteKey];
 
                 if (pBridge) {

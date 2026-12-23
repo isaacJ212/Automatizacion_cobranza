@@ -1149,14 +1149,12 @@
       if (m) cpf = m[1].trim();
     }
 
-    // Scroll previo a #faceRecognition e #identityDocument para activar carga lazy en brcs
-    const faceSec = document.querySelector("#faceRecognition");
-    if (faceSec) {
-      try { faceSec.scrollIntoView({ block: "center", behavior: "instant" }); await sleep(400); } catch (_) {}
-    }
-    const docSec = document.querySelector("#identityDocument");
-    if (docSec) {
-      try { docSec.scrollIntoView({ block: "center", behavior: "instant" }); await sleep(400); } catch (_) {}
+    // Scroll previo a secciones de fotos en brcs (#faceRecognition/#identityDocument) y brmgr (#Certificates/#VerificationCertificate)
+    for (const sel of ["#faceRecognition", "#identityDocument", "#Certificates", "#VerificationCertificate"]) {
+      const sec = document.querySelector(sel);
+      if (sec) {
+        try { sec.scrollIntoView({ block: "center", behavior: "instant" }); await sleep(350); } catch (_) {}
+      }
     }
 
     let facialImg = document.querySelector("#faceRecognition img.van-image__img, #faceRecognition img, #Certificates img[alt*='facial' i], #Certificates img");
@@ -1335,7 +1333,13 @@
     }
 
     // 3. Estado de Comunicación
-    const inpEst = modal.querySelector("input[name='communicationStatus']");
+    const inpEst = modal.querySelector("input[name='communicationStatus']") ||
+      Array.from(modal.querySelectorAll("input")).find((i) =>
+        incluyeAlguno(i.name + " " + i.placeholder, ["communicationStatus", "Select a status", "Seleccione un estado", "estado"])
+      ) ||
+      Array.from(modal.querySelectorAll(".van-field, .van-cell")).find((f) =>
+        incluyeAlguno(textoVisible(f), ["Communication status", "Estado de Comunicación", "Select a status"])
+      );
     if (!inpEst) throw new Error("Falta campo communicationStatus");
     realClick(inpEst);
     await sleep(500);

@@ -447,5 +447,8 @@ class SyncExtensionBridge:
     def mobile_scroll_cost(self) -> bool:
         return bool(self.call("mobile_scroll_cost", {"tab_id": self.tab_id}, timeout=10).get("ok"))
 
+    def pc_scroll_cost(self) -> bool:
+        return bool(self.call("pc_scroll_cost", {"tab_id": self.tab_id}, timeout=10).get("ok"))
+
     def mobile_scrape_sin_contacto(self, max_clientes: int = 50) -> Dict[str, Any]:
         return self.call("mobile_scrape_sin_contacto", {"tab_id": self.tab_id, "max": max_clientes, "timeout": 30000}, timeout=40)

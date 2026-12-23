@@ -146,7 +146,7 @@ class StartAutomationRequest(BaseModel):
     browser_mode: str = "cdp"
     modo_visual: bool = False
     target_site: str = "mobile"
-    plataforma: str = "brcs"  # "brcs" (portugués) o "vecs" (español)
+    plataforma: str = "brcs"  # "brcs" (brcs.dbaifin.com) o "brmgr" (brmgr.dbaifin.com)
     force_refresh: bool = False
 
 class StopAutomationRequest(BaseModel):
@@ -975,8 +975,8 @@ def _detectar_puerto_cdp() -> Optional[int]:
 
 
 def _inspeccionar_tabs_cdp(puerto: Optional[int]) -> Dict[str, Any]:
-    """Consulta /json/list de CDP para detectar si brcs.dbaifin.com o vecs.dbaifin.com están abiertos."""
-    res = {"mobile": False, "brcs": False, "vecs": False, "urls": []}
+    """Consulta /json/list de CDP para detectar si brcs.dbaifin.com o brmgr.dbaifin.com están abiertos."""
+    res = {"mobile": False, "brcs": False, "brmgr": False, "pc": False, "urls": []}
     if not puerto:
         return res
     try:
@@ -989,8 +989,9 @@ def _inspeccionar_tabs_cdp(puerto: Optional[int]) -> Dict[str, Any]:
                 res["mobile"] = True
                 res["brcs"] = True
                 res["urls"].append(u)
-            elif "vecs.dbaifin.com" in u:
-                res["vecs"] = True
+            elif "brmgr.dbaifin.com" in u:
+                res["brmgr"] = True
+                res["pc"] = True
                 res["urls"].append(u)
     except Exception:
         pass
@@ -1296,10 +1297,10 @@ async def api_local_status(request: Request, token: Optional[str] = None, fast: 
     st = brave_session.estado_sesion_local(session_file)
     ext = bridge_hub.status(client_ip=client_ip, is_mobile=is_mobile, user_token=token)
     cdp_port = None if (is_mobile or fast) else _detectar_puerto_cdp()
-    cdp_tabs = {"mobile": False, "brcs": False, "vecs": False, "urls": []} if (is_mobile or fast) else _inspeccionar_tabs_cdp(cdp_port)
+    cdp_tabs = {"mobile": False, "brcs": False, "brmgr": False, "pc": False, "urls": []} if (is_mobile or fast) else _inspeccionar_tabs_cdp(cdp_port)
 
-    # Detectar pestañas de brcs.dbaifin.com y vecs.dbaifin.com vía extensión si está conectada en ESTE dispositivo
-    ext_tabs = {"mobile": False, "brcs": False, "vecs": False}
+    # Detectar pestañas de brcs.dbaifin.com y brmgr.dbaifin.com vía extensión si está conectada en ESTE dispositivo
+    ext_tabs = {"mobile": False, "brcs": False, "brmgr": False, "pc": False}
     if not fast and ext.get("ok") and ext.get("agent_id"):
         try:
             res_tabs = await bridge_hub.rpc("list_tabs", {}, timeout=1.8, agent_id=ext["agent_id"])
@@ -1308,8 +1309,9 @@ async def api_local_status(request: Request, token: Optional[str] = None, fast: 
                 if "brcs.dbaifin.com" in u:
                     ext_tabs["mobile"] = True
                     ext_tabs["brcs"] = True
-                elif "vecs.dbaifin.com" in u:
-                    ext_tabs["vecs"] = True
+                elif "brmgr.dbaifin.com" in u:
+                    ext_tabs["brmgr"] = True
+                    ext_tabs["pc"] = True
         except Exception:
             pass
 
@@ -1435,10 +1437,10 @@ async def api_start_automation(req: StartAutomationRequest, bg_tasks: Background
     queue = asyncio.Queue()
     execution_queues[execution_id] = queue
 
-    target_site = "mobile"
     plataforma = (req.plataforma or "brcs").lower().strip()
-    if plataforma not in ("brcs", "vecs"):
+    if plataforma not in ("brcs", "brmgr"):
         plataforma = "brcs"
+    target_site = "pc" if plataforma == "brmgr" else "mobile"
 
     logger.info(f"▶️ [AUTOMATIZACIÓN] 🚀 Iniciada | Usuario: '{user.get('email_cliente')}' | Plataforma: {plataforma.upper()} | Modo: {req.modo} | Entorno: {req.browser_mode} | Clientes: {req.max_clientes or 'Todos'} | ID: {execution_id[:8]} | IP: {ip}")
 

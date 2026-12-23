@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "CobranzaFlow Connect - Conector Nativo",
-  "version": "2.1.0",
-  "description": "Controla tu pestaña de cobranza YA ABIERTA en Chrome, Edge, Brave, Opera o Firefox (PC Windows/Linux). Sin --remote-debugging-port.",
+  "version": "2.2.0",
+  "description": "Controla tu pestaña de cobranza (BRCS / BRMGR) YA ABIERTA en Chrome, Edge, Brave, Opera, Firefox o Quetta (Android). Compatible con WiFi y red móvil.",
   "browser_specific_settings": {
     "gecko": {
       "id": "cobranzaflow-connect@doxeo.local",
