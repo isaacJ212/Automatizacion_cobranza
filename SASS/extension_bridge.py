@@ -332,16 +332,20 @@ class SyncExtensionBridge:
             timeout=timeout + 5
         )
 
-    def scrape_rows(self, max_rows: int = 500, unmask_phone: bool = False) -> List[Dict[str, Any]]:
+    def scrape_rows(self, max_rows: int = 500, unmask_phone: bool = False, reveal_email: bool = True) -> List[Dict[str, Any]]:
         if self.tab_id is None:
             self.ensure_cobranza_tab()
-        data = self.call("scrape_rows", {"tab_id": self.tab_id, "max": max_rows, "unmask_phone": unmask_phone}, timeout=60)
+        data = self.call(
+            "scrape_rows",
+            {"tab_id": self.tab_id, "max": max_rows, "unmask_phone": unmask_phone, "reveal_email": reveal_email},
+            timeout=125,
+        )
         return data.get("clientes") or []
 
-    def screenshot_data_url(self) -> Optional[str]:
+    def screenshot_data_url(self, target_site: str = "mobile") -> Optional[str]:
         if self.tab_id is None:
             return None
-        data = self.call("screenshot", {"tab_id": self.tab_id}, timeout=15)
+        data = self.call("screenshot", {"tab_id": self.tab_id, "target_site": target_site}, timeout=15)
         return data.get("data_url")
 
     def click_client(self, client_id: str) -> None:
@@ -392,6 +396,11 @@ class SyncExtensionBridge:
             {"tab_id": self.tab_id, "channel": channel, "modo_visual": modo_visual, "timeout": 35000},
             timeout=45,
         )
+
+    def press_escape(self) -> None:
+        if self.tab_id is None:
+            return
+        self.call("press_escape", {"tab_id": self.tab_id}, timeout=5)
 
     def count_collections(self) -> int:
         data = self.call("count_collections", {"tab_id": self.tab_id}, timeout=15)

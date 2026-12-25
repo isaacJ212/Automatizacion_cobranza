@@ -309,12 +309,15 @@
 
   async function revelarEmailEnCelda(celda) {
     let texto = textoVisible(celda);
-    if (!texto.includes("*")) return texto;
-    for (let i = 0; i < 4; i++) {
+    if (!texto || !texto.includes("*")) return texto;
+    try { celda.scrollIntoView({ block: "nearest", behavior: "instant" }); } catch (_) {}
+    for (let i = 0; i < 2; i++) {
       const btn = celda.querySelector("a, button, span[role='button'], i, svg");
       if (btn) {
         realClick(btn);
-        await sleep(450);
+        await sleep(350);
+      } else {
+        break;
       }
       texto = textoVisible(celda);
       if (!texto.includes("*") && texto.includes("@")) break;
@@ -333,7 +336,7 @@
     ).filter((r) => r.querySelectorAll("td").length >= 7);
   }
 
-  async function scrapeRows(max = 500, unmaskPhone = false) {
+  async function scrapeRows(max = 500, unmaskPhone = false, revealEmail = true) {
     abortRequested = false;
     const inicio = Date.now();
     let filas = obtenerFilasTablaPrincipales();
@@ -371,7 +374,7 @@
       }
       if (nombre === "Cliente" && lineas.length) nombre = lineas[lineas.length - 1];
 
-      const emailTxt = await revelarEmailEnCelda(celdas[6]);
+      const emailTxt = revealEmail ? await revelarEmailEnCelda(celdas[6]) : textoVisible(celdas[6]);
       const emailMatch = emailTxt.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
       const email = emailMatch && !emailMatch[0].includes("*") ? emailMatch[0] : null;
 
@@ -460,7 +463,7 @@
     // Verificar alertas de la plataforma bancaria
     let alerta = alertaPlataforma();
     if (/m[aá]ximo tr[eê]s|limite|cupo/i.test(alerta)) {
-      const btnClose = modal.querySelector("button:has-text('Cancelar'), button.ant-modal-close") || botonesModal.find((b) => incluyeAlguno(textoVisible(b), ["cancelar", "cerrar"]));
+      const btnClose = botonesModal.find((b) => incluyeAlguno(textoVisible(b), ["cancelar", "cerrar"])) || modal.querySelector("button.ant-modal-close");
       if (btnClose) realClick(btnClose);
       return { ok: false, reason: "limite", alerta };
     }
@@ -784,7 +787,8 @@
       wrappers.find((w) => /estado\/etiqueta|colecci[oó]n|cole[cç][aã]o/i.test(textoVisible(w)) && !/numero de aplicacion/i.test(textoVisible(w))) ||
       wrappers.find((w) => /colecci[oó]n|cole[cç][aã]o/i.test(textoVisible(w)));
     if (!tabla) return { count: 0 };
-    if (tabla.querySelector(".ant-table-placeholder")) return { count: 0 };
+    const ph = tabla.querySelector(".ant-table-placeholder");
+    if (ph && esVisible(ph)) return { count: 0 };
     const filas = tabla.querySelectorAll("tbody tr:not(.ant-table-placeholder)");
     return { count: filas.length };
   }
@@ -1558,6 +1562,12 @@
   }
 
   function pcScrollCost() {
+    const titulo = Array.from(document.querySelectorAll("div, h1, h2, h3, h4, span")).find(
+      (n) => /^costo$/i.test(textoVisible(n)) && esVisible(n)
+    );
+    if (titulo) {
+      try { titulo.scrollIntoView({ block: "center", behavior: "instant" }); } catch (_) {}
+    }
     const divs = Array.from(document.querySelectorAll("div")).filter((d) => {
       const t = textoVisible(d);
       return t.includes("restante sin pagar") && t.includes("Monto del contrato");
@@ -1603,7 +1613,7 @@
         return { text };
       }
       case "scrape_rows":
-        return await scrapeRows(params.max || 500, Boolean(params.unmask_phone));
+        return await scrapeRows(params.max || 500, Boolean(params.unmask_phone), params.reveal_email !== false);
       case "pc_scroll_cost":
         return pcScrollCost();
       case "mobile_start_collection":

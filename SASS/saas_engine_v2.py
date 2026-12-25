@@ -2938,11 +2938,18 @@ class SaaSAutomationEngine:
             if res.get("ok"):
                 time.sleep(1.0)
                 return True, f"Var #{var_num:02d}"
-            alerta = (res.get("error") or res.get("alert") or "").strip()
-            if alerta and re.search(r"m[aá]ximo|limite|cupo", alerta, re.I):
+            alerta = (res.get("alerta") or res.get("error") or res.get("alert") or "").strip()
+            reason = (res.get("reason") or "").strip().lower()
+            if reason == "limite" or (alerta and re.search(r"m[aá]ximo|limite|cupo", alerta, re.I)):
                 return False, f"Límite alcanzado: {alerta[:60]}"
+            if alerta:
+                self.log("WARNING", f"⚠️ [INTERCEPTADO]: {alerta[:85]}... Probando otra variante...")
             idx_actual = (idx_actual + 4) % len(PLANTILLAS_MENSAJES_CORTOS)
             time.sleep(1.2)
+        try:
+            bridge.press_escape()
+        except Exception:
+            pass
         time.sleep(0.8)
         return False, "Rechazado por filtro de similitud tras varios intentos"
 
@@ -3007,7 +3014,7 @@ class SaaSAutomationEngine:
         gestor_imap = None
         if necesita_correo:
             try:
-                gestor_imap = GestorHilosIMAP(self.smtp_user, self.smtp_pass, config.IMAP_SERVER)
+                gestor_imap = GestorHilosIMAP(config.IMAP_SERVER, self.smtp_user, self.smtp_pass)
                 gestor_imap.conectar()
             except Exception as e_imap:
                 self.log("WARNING", f"IMAP no disponible ({e_imap}); correos saldrán como hilos nuevos.")
@@ -3030,7 +3037,11 @@ class SaaSAutomationEngine:
                     self.log("WARNING", "No se detectó tabla en la página actual.")
                     break
 
-                filas = bridge.scrape_rows(max_rows=500, unmask_phone=(modo_whatsapp or modo_telegram))
+                filas = bridge.scrape_rows(
+                    max_rows=500,
+                    unmask_phone=(modo_whatsapp or modo_telegram),
+                    reveal_email=necesita_correo,
+                )
                 if not filas:
                     self.log("INFO", "No se encontraron registros en esta página.")
                     break
@@ -3047,21 +3058,23 @@ class SaaSAutomationEngine:
                     ids_vistos.add(id_app)
 
                     nombre_cliente = (row.get("nombre") or "Cliente").strip() or "Cliente"
-                    correo = (row.get("correo") or "").strip()
-                    telefono = (row.get("telefono") or "").strip()
+                    correo = (row.get("email") or row.get("correo") or "").strip()
+                    email_raw = (row.get("email_raw") or "").strip()
+                    telefono = (row.get("telefono_raw") or row.get("telefono") or "").strip()
                     stats["total_leidos"] += 1
                     self.log("INFO", f"[{stats['total_leidos']}/{limite_clientes}] BRMGR ID: {id_app} | {nombre_cliente}", id_app)
 
                     # Modo 4: Solo correo Gmail (no abre ficha)
                     if solo_correo:
                         if not correo:
-                            self.log("WARNING", "Sin correo electrónico disponible.", id_app)
+                            motivo_m = f"Correo enmascarado/ilegible ({email_raw})" if email_raw else "Sin correo electrónico disponible."
+                            self.log("WARNING", motivo_m, id_app)
                             stats["omitidos"] += 1
-                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Omitido", "motivo": "Sin correo"})
+                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Omitido", "motivo": motivo_m})
                             continue
                         ok_mail = self.enviar_correo_smtp(correo, nombre_cliente, server_smtp=server_smtp, gestor_imap=gestor_imap)
                         if ok_mail:
-                            self._save_client_to_cache(id_app, nombre_cliente, correo, telefono=telefono)
+                            self._save_client_to_cache(id_app, nombre_cliente, correo)
                             stats["exitosos"] += 1
                             stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "correo": correo, "estado": "Éxito", "tipo": "Solo Correo BRMGR"})
                             self.log("SUCCESS", f"Correo enviado a {correo}", id_app)
@@ -3072,31 +3085,13 @@ class SaaSAutomationEngine:
 
                     # Modo 7 (WhatsApp) y Modo 9 (Telegram): no requieren abrir ficha
                     if modo_whatsapp:
-                        if not telefono:
-                            stats["omitidos"] += 1
-                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Omitido", "motivo": "Sin teléfono"})
-                            continue
-                        ok_wa, msg_wa = self.enviar_whatsapp_waha(telefono, nombre_cliente, id_app)
-                        if ok_wa:
-                            stats["exitosos"] += 1
-                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "telefono": telefono, "estado": "Éxito", "tipo": "WhatsApp BRMGR"})
-                        else:
-                            stats["fallidos"] += 1
-                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": msg_wa})
+                        if not self._procesar_whatsapp_cliente(telefono, nombre_cliente, id_app, stats):
+                            break
                         continue
 
                     if modo_telegram:
-                        if not telefono:
-                            stats["omitidos"] += 1
-                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Omitido", "motivo": "Sin teléfono"})
-                            continue
-                        ok_tg, msg_tg = self.enviar_telegram_cliente(telefono, nombre_cliente, id_app)
-                        if ok_tg:
-                            stats["exitosos"] += 1
-                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "telefono": telefono, "estado": "Éxito", "tipo": "Telegram BRMGR"})
-                        else:
-                            stats["fallidos"] += 1
-                            stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Fallido", "motivo": msg_tg})
+                        if not self._procesar_telegram_cliente(telefono, nombre_cliente, id_app, stats):
+                            break
                         continue
 
                     # Modos que abren la ficha de detalle (1, 2, 3, 5, 6, 8)
@@ -3108,13 +3103,14 @@ class SaaSAutomationEngine:
 
                         if modo_costo:
                             if not correo:
-                                self.log("WARNING", "Sin correo para enviar captura de costo.", id_app)
+                                motivo_c = f"Correo aún enmascarado/vacío ({email_raw})" if email_raw else "Sin correo para enviar captura de costo."
+                                self.log("WARNING", motivo_c, id_app)
                                 stats["omitidos"] += 1
-                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Omitido", "motivo": "Sin correo"})
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Omitido", "motivo": motivo_c})
                                 continue
                             bridge.pc_scroll_cost()
                             time.sleep(1.2)
-                            data_url = bridge.screenshot_data_url()
+                            data_url = bridge.screenshot_data_url(target_site="pc")
                             if not data_url or "," not in data_url:
                                 raise RuntimeError("No se pudo capturar pantalla de costo desde la extensión")
                             ruta_costo = os.path.join(config.DIR_COSTOS, f"costo_{id_app}.png")
@@ -3132,9 +3128,10 @@ class SaaSAutomationEngine:
 
                         if modo_cartel:
                             if not correo:
-                                self.log("WARNING", "Sin correo para enviar Cartel Legal.", id_app)
+                                motivo_k = f"Correo aún enmascarado/vacío ({email_raw})" if email_raw else "Sin correo para enviar Cartel Legal."
+                                self.log("WARNING", motivo_k, id_app)
                                 stats["omitidos"] += 1
-                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Omitido", "motivo": "Sin correo"})
+                                stats["detalles"].append({"id": id_app, "nombre": nombre_cliente, "estado": "Omitido", "motivo": motivo_k})
                                 continue
                             ident = bridge.mobile_extract_identity() or {}
                             cpf_cliente = ident.get("cpf") or "NÃO INFORMADO"
@@ -3183,7 +3180,7 @@ class SaaSAutomationEngine:
                         if modo in ("1", "2"):
                             if correo:
                                 self.enviar_correo_smtp(correo, nombre_cliente, server_smtp=server_smtp, gestor_imap=gestor_imap)
-                                self._save_client_to_cache(id_app, nombre_cliente, correo, telefono=telefono)
+                                self._save_client_to_cache(id_app, nombre_cliente, correo)
                             self._sms_brmgr_via_extension(
                                 bridge, nombre_cliente, cant_col, contador_rondas_msg, modo_visual=modo_visual
                             )
