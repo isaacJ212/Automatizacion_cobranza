@@ -36,8 +36,8 @@ RUN playwright install chromium \
 COPY . .
 
 # Crear directorios de trabajo con permisos correctos
-RUN mkdir -p sessions capturas capturas_costo \
-    && chmod 755 sessions capturas capturas_costo
+RUN mkdir -p sessions capturas capturas_costo capturas_cartel cache_clientes \
+    && chmod 755 sessions capturas capturas_costo capturas_cartel cache_clientes
 
 EXPOSE 8000
 

@@ -43,10 +43,12 @@ services:
       # Dentro de la red interna de Docker, apunta siempre al servicio waha
       - WAHA_URL=http://waha:3000
     volumes:
-      # Sesiones, capturas (purgadas cada 24h por el backend) y DB local
+      # Sesiones, capturas (purgadas cada 24h por el backend), caché y DB local
       - ./sessions:/app/sessions
       - ./capturas:/app/capturas
       - ./capturas_costo:/app/capturas_costo
+      - ./capturas_cartel:/app/capturas_cartel
+      - ./cache_clientes:/app/cache_clientes
       - ./local_db.json:/app/local_db.json
     # Ajustado para convivir con WAHA en VMs Azure (1-2 GB RAM; usa swap si es B1s)
     mem_limit: 650m

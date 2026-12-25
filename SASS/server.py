@@ -226,13 +226,17 @@ async def api_admin_create_user(req: CreateUserRequest, request: Request):
         logger.warning(f"🛡️ [ADMIN] ❌ Creación no autorizada de usuario desde IP: {ip}")
         raise HTTPException(status_code=401, detail="No autorizado")
 
-    nuevo_user = db_client.crear_nuevo_acceso(
-        email_cliente=req.email_cliente,
-        dias_validez=req.dias_validez,
-        limite_dispositivos=req.limite_dispositivos,
-        notas=req.notas or "",
-        telefono_whatsapp=req.telefono_whatsapp or "",
-    )
+    try:
+        nuevo_user = db_client.crear_nuevo_acceso(
+            email_cliente=req.email_cliente,
+            dias_validez=req.dias_validez,
+            limite_dispositivos=req.limite_dispositivos,
+            notas=req.notas or "",
+            telefono_whatsapp=req.telefono_whatsapp or "",
+        )
+    except RuntimeError as e:
+        logger.error(f"👤 [ADMIN] ❌ Error persistiendo usuario '{req.email_cliente}': {e}")
+        return {"success": False, "message": str(e)}
     creds_u = nuevo_user.get("credenciales_smtp") or {}
     waha_sess = creds_u.get("waha_session") or ""
     pair_code = None

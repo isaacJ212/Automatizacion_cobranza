@@ -5,6 +5,7 @@ import logging
 import random
 import re
 import shutil
+import threading
 import urllib.parse
 from datetime import datetime, timezone, timedelta
 from typing import Optional, Tuple, Dict, Any, List
@@ -57,91 +58,108 @@ if config.SUPABASE_URL and config.SUPABASE_KEY and config.SUPABASE_URL != "TU_UR
 
 # Archivo de respaldo local por si Supabase aún no está configurado
 LOCAL_DB_FILE = os.path.join(config.BASE_DIR, "local_db.json")
+_db_lock = threading.RLock()
 
 def _cargar_db_local() -> dict:
-    data = None
-    if os.path.exists(LOCAL_DB_FILE):
+    with _db_lock:
+        data = None
+        if os.path.isdir(LOCAL_DB_FILE):
+            raise RuntimeError(
+                f"'{LOCAL_DB_FILE}' es un DIRECTORIO en lugar de un archivo JSON. "
+                "En Docker esto ocurre si se levantó docker-compose antes de crear local_db.json. "
+                "Elimina la carpeta vacía y crea el archivo con: cp local_db.json.example local_db.json"
+            )
+        if os.path.exists(LOCAL_DB_FILE):
+            try:
+                with open(LOCAL_DB_FILE, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+            except Exception as e:
+                logger.warning(f"⚠️ Error leyendo {LOCAL_DB_FILE}: {e}")
+                bak = LOCAL_DB_FILE + ".bak"
+                if os.path.exists(bak):
+                    try:
+                        with open(bak, "r", encoding="utf-8") as fb:
+                            data = json.load(fb)
+                        logger.info("✅ Base de datos restaurada automáticamente desde backup local_db.json.bak")
+                    except Exception:
+                        pass
+        elif os.path.exists(LOCAL_DB_FILE + ".bak"):
+            try:
+                with open(LOCAL_DB_FILE + ".bak", "r", encoding="utf-8") as fb:
+                    data = json.load(fb)
+                logger.info("✅ Base de datos restaurada desde backup local_db.json.bak")
+            except Exception:
+                pass
+
+        if not data:
+            # Crear estructura inicial con un usuario de prueba
+            ahora = datetime.now(timezone.utc)
+            exp = ahora + timedelta(days=30)
+            data = {
+                "usuarios": [
+                    {
+                        "id": str(uuid.uuid4()),
+                        "email_cliente": "demo@doxeo.app",
+                        "token": "DEMO2026",
+                        "fecha_creacion": ahora.isoformat(),
+                        "fecha_expiracion": exp.isoformat(),
+                        "limite_dispositivos": 2,
+                        "activo": True,
+                        "ultimo_acceso": ahora.isoformat(),
+                        "notas": "Usuario demo inicial"
+                    }
+                ],
+                "dispositivos": [],
+                "ejecuciones": [],
+                "logs": []
+            }
+
+        # Asegurar llaves de plantillas y permisos por compatibilidad
+        if "plantillas_globales" not in data or not data["plantillas_globales"]:
+            data["plantillas_globales"] = dict(DEFAULT_PLANTILLAS_GLOBALES)
+
+        modificado = False
+        for u in data.get("usuarios", []):
+            if "permisos" not in u:
+                u["permisos"] = dict(DEFAULT_PERMISOS)
+                modificado = True
+            if "plantillas_custom" not in u:
+                u["plantillas_custom"] = {"asuntos_email": [], "cuerpos_email": [], "mensajes_sms": []}
+                modificado = True
+            if "credenciales_smtp" not in u:
+                u["credenciales_smtp"] = {}  # vacío = usa los defaults de config.py
+                modificado = True
+
+        if modificado or not os.path.exists(LOCAL_DB_FILE):
+            _guardar_db_local(data)
+        return data
+
+def _guardar_db_local(data: dict) -> bool:
+    with _db_lock:
+        if os.path.isdir(LOCAL_DB_FILE):
+            raise RuntimeError(
+                f"No se puede guardar en '{LOCAL_DB_FILE}': es un DIRECTORIO en lugar de un archivo. "
+                "Corrige el volumen de Docker y asegúrate de que local_db.json sea un archivo."
+            )
+
+        # 1. Copia de respaldo automática antes de sobrescribir
+        if os.path.exists(LOCAL_DB_FILE):
+            try:
+                if os.path.getsize(LOCAL_DB_FILE) > 10:
+                    shutil.copy2(LOCAL_DB_FILE, LOCAL_DB_FILE + ".bak")
+            except Exception as e_bak:
+                logger.warning(f"⚠️ No se pudo actualizar backup {LOCAL_DB_FILE}.bak: {e_bak}")
+
+        # 2. Escritura directa segura con flush y fsync (compatible con Docker bind mounts)
         try:
-            with open(LOCAL_DB_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
+            with open(LOCAL_DB_FILE, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2, ensure_ascii=False)
+                f.flush()
+                os.fsync(f.fileno())
+            return True
         except Exception as e:
-            logger.warning(f"⚠️ Error leyendo {LOCAL_DB_FILE}: {e}")
-            bak = LOCAL_DB_FILE + ".bak"
-            if os.path.exists(bak):
-                try:
-                    with open(bak, "r", encoding="utf-8") as fb:
-                        data = json.load(fb)
-                    logger.info("✅ Base de datos restaurada automáticamente desde backup local_db.json.bak")
-                except Exception:
-                    pass
-    elif os.path.exists(LOCAL_DB_FILE + ".bak"):
-        try:
-            with open(LOCAL_DB_FILE + ".bak", "r", encoding="utf-8") as fb:
-                data = json.load(fb)
-            logger.info("✅ Base de datos restaurada desde backup local_db.json.bak")
-        except Exception:
-            pass
-
-    if not data:
-        # Crear estructura inicial con un usuario de prueba
-        ahora = datetime.now(timezone.utc)
-        exp = ahora + timedelta(days=30)
-        data = {
-            "usuarios": [
-                {
-                    "id": str(uuid.uuid4()),
-                    "email_cliente": "demo@doxeo.app",
-                    "token": "DEMO2026",
-                    "fecha_creacion": ahora.isoformat(),
-                    "fecha_expiracion": exp.isoformat(),
-                    "limite_dispositivos": 2,
-                    "activo": True,
-                    "ultimo_acceso": ahora.isoformat(),
-                    "notas": "Usuario demo inicial"
-                }
-            ],
-            "dispositivos": [],
-            "ejecuciones": [],
-            "logs": []
-        }
-
-    # Asegurar llaves de plantillas y permisos por compatibilidad
-    if "plantillas_globales" not in data or not data["plantillas_globales"]:
-        data["plantillas_globales"] = dict(DEFAULT_PLANTILLAS_GLOBALES)
-
-    modificado = False
-    for u in data.get("usuarios", []):
-        if "permisos" not in u:
-            u["permisos"] = dict(DEFAULT_PERMISOS)
-            modificado = True
-        if "plantillas_custom" not in u:
-            u["plantillas_custom"] = {"asuntos_email": [], "cuerpos_email": [], "mensajes_sms": []}
-            modificado = True
-        if "credenciales_smtp" not in u:
-            u["credenciales_smtp"] = {}  # vacío = usa los defaults de config.py
-            modificado = True
-
-    if modificado or not os.path.exists(LOCAL_DB_FILE):
-        _guardar_db_local(data)
-    return data
-
-def _guardar_db_local(data: dict):
-    # 1. Copia de respaldo automática antes de sobrescribir
-    if os.path.exists(LOCAL_DB_FILE):
-        try:
-            if os.path.getsize(LOCAL_DB_FILE) > 10:
-                shutil.copy2(LOCAL_DB_FILE, LOCAL_DB_FILE + ".bak")
-        except Exception:
-            pass
-
-    # 2. Escritura directa segura con flush y fsync (compatible con Docker bind mounts)
-    try:
-        with open(LOCAL_DB_FILE, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2, ensure_ascii=False)
-            f.flush()
-            os.fsync(f.fileno())
-    except Exception as e:
-        logger.error(f"Error guardando base de datos local: {e}")
+            logger.error(f"❌ Error guardando base de datos local ({LOCAL_DB_FILE}): {e}")
+            raise RuntimeError(f"Error guardando local_db.json: {e}") from e
 
 
 def calcular_tiempo_restante(fecha_exp_str: str) -> dict:
@@ -373,15 +391,16 @@ def registrar_heartbeat(user_id: str, device_id: str) -> bool:
             logger.error(f"Error en heartbeat Supabase: {e}")
             
     # Local fallback
-    data = _cargar_db_local()
-    for d in data["dispositivos"]:
-        if d.get("usuario_id") == user_id and d.get("device_id") == device_id:
-            d["ultima_actividad"] = ahora_iso
-            d["conectado"] = True
-    for u in data["usuarios"]:
-        if u.get("id") == user_id:
-            u["ultimo_acceso"] = ahora_iso
-    _guardar_db_local(data)
+    with _db_lock:
+        data = _cargar_db_local()
+        for d in data["dispositivos"]:
+            if d.get("usuario_id") == user_id and d.get("device_id") == device_id:
+                d["ultima_actividad"] = ahora_iso
+                d["conectado"] = True
+        for u in data["usuarios"]:
+            if u.get("id") == user_id:
+                u["ultimo_acceso"] = ahora_iso
+        _guardar_db_local(data)
     return True
 
 
@@ -456,10 +475,11 @@ def crear_nuevo_acceso(
             logger.error(f"Error creando usuario en Supabase: {e}")
 
     # Local fallback
-    data = _cargar_db_local()
-    nuevo_usuario["id"] = str(uuid.uuid4())
-    data["usuarios"].append(nuevo_usuario)
-    _guardar_db_local(data)
+    with _db_lock:
+        data = _cargar_db_local()
+        nuevo_usuario["id"] = str(uuid.uuid4())
+        data["usuarios"].append(nuevo_usuario)
+        _guardar_db_local(data)
     nuevo_usuario["invite_url"] = f"{config.APP_BASE_URL}/?token={token}"
     return nuevo_usuario
 
@@ -470,26 +490,27 @@ def habilitar_whatsapp_usuario(
     waha_session: Optional[str] = None,
 ) -> Optional[dict]:
     """Activa Modo 7 y asigna sesión WAHA dedicada para usuarios existentes que aún no la tenían."""
-    data = _cargar_db_local()
-    for u in data.get("usuarios", []):
-        if u.get("id") == user_id:
-            perms = dict(u.get("permisos") or DEFAULT_PERMISOS)
-            modos = [str(m) for m in perms.get("modos_habilitados", [])]
-            if "7" not in modos:
-                modos.append("7")
-            perms["modos_habilitados"] = modos
-            u["permisos"] = perms
+    with _db_lock:
+        data = _cargar_db_local()
+        for u in data.get("usuarios", []):
+            if u.get("id") == user_id:
+                perms = dict(u.get("permisos") or DEFAULT_PERMISOS)
+                modos = [str(m) for m in perms.get("modos_habilitados", [])]
+                if "7" not in modos:
+                    modos.append("7")
+                perms["modos_habilitados"] = modos
+                u["permisos"] = perms
 
-            creds = dict(u.get("credenciales_smtp") or {})
-            sess_final = (waha_session or creds.get("waha_session") or f"wa_{u.get('token', user_id[:8])}").strip()
-            creds["waha_session"] = sess_final
-            if telefono_whatsapp is not None:
-                tel_limpio = re.sub(r"\D", "", telefono_whatsapp or "")
-                if tel_limpio:
-                    creds["waha_phone"] = tel_limpio
-            u["credenciales_smtp"] = creds
-            _guardar_db_local(data)
-            return u
+                creds = dict(u.get("credenciales_smtp") or {})
+                sess_final = (waha_session or creds.get("waha_session") or f"wa_{u.get('token', user_id[:8])}").strip()
+                creds["waha_session"] = sess_final
+                if telefono_whatsapp is not None:
+                    tel_limpio = re.sub(r"\D", "", telefono_whatsapp or "")
+                    if tel_limpio:
+                        creds["waha_phone"] = tel_limpio
+                u["credenciales_smtp"] = creds
+                _guardar_db_local(data)
+                return u
     return None
 
 
@@ -819,16 +840,17 @@ def actualizar_permisos_usuario(user_id: str, permisos: dict) -> bool:
     - puede_editar_plantillas: Booleano
     - modo_ejecucion: "ambos", "headless", "cdp"
     """
-    data = _cargar_db_local()
-    for u in data.get("usuarios", []):
-        if u["id"] == user_id:
-            u["permisos"] = {
-                "modos_habilitados": [str(m) for m in permisos.get("modos_habilitados", ["1","2","3","4","5","6","7","8","9"])],
-                "puede_editar_plantillas": bool(permisos.get("puede_editar_plantillas", True)),
-                "modo_ejecucion": permisos.get("modo_ejecucion", "ambos")
-            }
-            _guardar_db_local(data)
-            return True
+    with _db_lock:
+        data = _cargar_db_local()
+        for u in data.get("usuarios", []):
+            if u["id"] == user_id:
+                u["permisos"] = {
+                    "modos_habilitados": [str(m) for m in permisos.get("modos_habilitados", ["1","2","3","4","5","6","7","8","9"])],
+                    "puede_editar_plantillas": bool(permisos.get("puede_editar_plantillas", True)),
+                    "modo_ejecucion": permisos.get("modo_ejecucion", "ambos")
+                }
+                _guardar_db_local(data)
+                return True
     return False
 
 
@@ -859,14 +881,15 @@ def guardar_credenciales_smtp(user_id: str, credenciales: dict) -> bool:
             logger.error(f"Error guardando credenciales SMTP en Supabase: {e}")
 
     # Fallback local
-    data = _cargar_db_local()
-    for u in data.get("usuarios", []):
-        if u["id"] == user_id:
-            merged = dict(u.get("credenciales_smtp") or {})
-            merged.update(credenciales)
-            u["credenciales_smtp"] = merged
-            _guardar_db_local(data)
-            return True
+    with _db_lock:
+        data = _cargar_db_local()
+        for u in data.get("usuarios", []):
+            if u["id"] == user_id:
+                merged = dict(u.get("credenciales_smtp") or {})
+                merged.update(credenciales)
+                u["credenciales_smtp"] = merged
+                _guardar_db_local(data)
+                return True
     return False
 
 

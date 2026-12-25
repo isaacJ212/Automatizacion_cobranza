@@ -10,10 +10,15 @@ cd "$(dirname "$0")"
 echo "🚀 Preparando despliegue de CobranzaFlow 360 + WAHA en Azure VM..."
 
 # 1. Crear carpetas persistentes (evita que Docker cree directorios inválidos)
-mkdir -p sessions capturas capturas_costo waha_sessions
-chmod 755 sessions capturas capturas_costo waha_sessions
+mkdir -p sessions capturas capturas_costo capturas_cartel cache_clientes waha_sessions
+chmod 755 sessions capturas capturas_costo capturas_cartel cache_clientes waha_sessions
 
 # 2. Inicializar local_db.json si aún no existe (crucial antes de montar en Docker)
+if [ -d local_db.json ]; then
+  echo "❌ Error: 'local_db.json' es una carpeta (probablemente creada por Docker)."
+  echo "   Elimínala con: sudo rm -rf local_db.json && cp local_db.json.example local_db.json"
+  exit 1
+fi
 if [ ! -f local_db.json ]; then
   if [ -f local_db.json.example ]; then
     cp local_db.json.example local_db.json
@@ -23,6 +28,7 @@ if [ ! -f local_db.json ]; then
     echo "✅ local_db.json vacío inicializado"
   fi
 fi
+chmod 666 local_db.json
 
 # 3. Verificar .env
 if [ ! -f .env ]; then
